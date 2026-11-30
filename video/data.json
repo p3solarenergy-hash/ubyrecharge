@@ -1,0 +1,19 @@
+{
+  "fonte": "Plataforma UBY (Supabase): recharge_monthly_summary, recharge_sessions, obra_finance_reports. Consultado em 30/11/2026.",
+  "pontos": [
+    { "id": "malassise", "nome": "Posto Robert Koch", "inicio": "2026-06-08", "desc": "60 kW DC · CCS2", "capex": 160000, "margem": 0.22, "margem_fonte": "relatório fechado jul/26" },
+    { "id": "posto-central-jk", "nome": "Posto Central JK", "inicio": "2026-08-05", "desc": "DC rápido + AC · 80 kW DC desde 19/11", "capex": 160000, "margem": 0.11, "margem_fonte": "relatório de investidor ago/26", "inclui": ["posto-central-jk", "ac-posto-central-jk"] },
+    { "id": "aurora", "nome": "Shopping Aurora", "inicio": "2026-09-25", "desc": "5 × 30 kW DC + 2 AC", "capex": 400000, "margem": 0.37, "margem_fonte": "relatório fechado set/26", "inclui": ["aurora-dc", "shopping-aurora"] },
+    { "id": "prospect-29", "nome": "Posto Araguaia", "inicio": null, "desc": "Em obras · previsão 60 kW", "capex": 0 }
+  ],
+  "meses": [
+    { "mes": "2026-06", "rotulo": "jun", "receita": 2809,  "por_ponto": { "malassise": 2809 } },
+    { "mes": "2026-07", "rotulo": "jul", "receita": 9488,  "por_ponto": { "malassise": 9488 } },
+    { "mes": "2026-08", "rotulo": "ago", "receita": 13901, "por_ponto": { "malassise": 8829, "posto-central-jk": 5072 } },
+    { "mes": "2026-09", "rotulo": "set", "receita": 18017, "por_ponto": { "malassise": 7366, "posto-central-jk": 9306, "aurora": 1345 } },
+    { "mes": "2026-10", "rotulo": "out", "receita": 31073, "por_ponto": { "malassise": 7422, "posto-central-jk": 8643, "aurora": 15008 } },
+    { "mes": "2026-11", "rotulo": "nov", "receita": 29155, "por_ponto": { "malassise": 5856, "posto-central-jk": 7859, "aurora": 15441 } }
+  ],
+  "acumulado": { "receita": 104443, "recargas": 3219, "kwh": 57661, "clientes": 714 },
+  "meta_pontos": 50
+}
