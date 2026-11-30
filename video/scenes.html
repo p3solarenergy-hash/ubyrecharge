@@ -123,11 +123,13 @@ body.cotista .pv{display:none!important}body:not(.cotista) .cv{display:none!impo
   <!-- 3 Projeto piloto -->
   <div class="scene" id="s3">
     <div class="kicker">O início · projeto piloto</div>
-    <div class="h1">Quem acreditou primeiro<br><span class="volt">ficou com a melhor condição.</span></div>
+    <div class="h1 cv">Quem acreditou primeiro<br><span class="volt">ficou com a melhor condição.</span></div>
+    <div class="h1 pv">O piloto tirou<br><span class="volt">a rede do papel.</span></div>
     <div class="big3">
       <div class="stat"><div class="v volt">10</div><div class="l">unidades no projeto piloto</div></div>
       <div class="stat"><div class="v">8 + 2</div><div class="l">8 dos investidores e 2 dos desenvolvedores</div></div>
-      <div class="stat"><div class="v solar">100%</div><div class="l">do resultado da unidade, para sempre</div></div>
+      <div class="stat cv"><div class="v solar">100%</div><div class="l">do resultado da unidade, para sempre</div></div>
+      <div class="stat pv"><div class="v solar">10/10</div><div class="l">unidades vendidas: a rede saiu do papel</div></div>
     </div>
   </div>
 
@@ -170,14 +172,14 @@ body.cotista .pv{display:none!important}body:not(.cotista) .cv{display:none!impo
   <!-- 7 Retorno -->
   <div class="scene" id="s7">
     <div class="kicker">Retorno</div>
-    <div class="h2">Buscávamos 1% ao mês. <span class="volt">Chegamos, e vamos além.</span></div>
-    <div class="chart" id="cRoi"><div class="axis"></div><div class="goal" id="goal"><span>meta buscada: 1% a.m.</span></div></div>
+    <div class="h2">Já passamos de 1% ao mês. <span class="volt">E seguimos crescendo.</span></div>
+    <div class="chart" id="cRoi"><div class="axis"></div></div>
     <div class="side">
-      <div class="stat"><div class="v volt" id="k_roi">0,0%</div><div class="l">ao mês: resultado operacional da rede (nov/26)</div></div>
-      <div class="stat"><div class="v solar" id="k_meta1">0%</div><div class="l">ao mês: a meta que buscávamos, alcançada</div></div>
+      <div class="stat"><div class="v volt" id="k_roi_out">0,0%</div><div class="l">ao mês: resultado operacional da rede em out/26</div></div>
+      <div class="stat"><div class="v volt" id="k_roi">0,0%</div><div class="l">ao mês: resultado operacional da rede em nov/26</div></div>
       <div class="stat"><div class="v" id="k_cap">R$ 0</div><div class="l">investidos em 3 locais</div></div>
     </div>
-    <div class="foot">Resultado operacional estimado com as margens dos relatórios fechados na plataforma (Robert Koch 22%, Central JK 11%, Shopping Aurora 37%) sobre o investimento em operação no mês. Por cota, após impostos e fundo de reserva, o resultado fica um pouco abaixo de 1% a.m. Resultado passado não garante resultado futuro.</div>
+    <div class="foot">Resultado operacional estimado com as margens dos relatórios fechados na plataforma (Robert Koch 22%, Central JK 11%, Shopping Aurora 37%) sobre o investimento em operação no mês. Por cota, o valor considera ainda impostos e fundo de reserva. Resultado passado não garante resultado futuro.</div>
   </div>
 
   <!-- 8 Dois caminhos -->
@@ -285,7 +287,7 @@ window.render=function(t){
   // 2 tese
   {const a=T[1][0];appear($('s2').querySelector('.h1'),a+0.1,t);seq('#s2 .card',a+1.2,0.6,t,60)}
   // 3 piloto
-  {const a=T[2][0];appear($('s3').querySelector('.h1'),a+0.1,t);seq('#s3 .stat',a+1.0,0.9,t,50)}
+  {const a=T[2][0];$$('#s3 .h1').forEach(h=>appear(h,a+0.1,t));seq(window.VARIANT==='cotista'?'#s3 .stat:not(.pv)':'#s3 .stat:not(.cv)',a+1.0,0.9,t,50)}
   // 4 onde instala
   {const a=T[3][0],l=t-a;appear($('s4').querySelector('.h2'),a+0.1,t);seq('#s4 .amen .card',a+1.0,0.5,t,40);
    const ph=$('s4').querySelector('.photo');const q=out((l-(T[3][1]-a)*0.75)/0.9);ph.style.opacity=q;ph.style.transform=`scale(${1.06-0.06*q})`;
@@ -306,8 +308,7 @@ window.render=function(t){
   // 7 retorno
   {const a=T[6][0],d=T[6][1]-a,l=t-a;appear($('s7').querySelector('.h2'),a+0.1,t);const p=clamp((l-0.5)/Math.min(4.5,d*0.55));drawBars(BR,p,.14);
    anns.forEach(o=>{const bar=BR.bars[o.i];const q=clamp((p-(o.i*0.14))*4);o.e.style.left=(bar.x)+'px';o.e.style.bottom=(60+BR.H()*(bar.v/BR.maxV)+60)+'px';o.e.style.opacity=q});
-   const last=meses[meses.length-1];const k=ease((l-1.0)/Math.min(3,d*0.4));$('k_roi').textContent=pct(last.roi*k,2);$('k_meta1').textContent=pct(1*k,0);$('k_cap').textContent=brl(last.capex*k);
-   const g=$('goal');g.style.bottom=(60+BR.H()*(1/BR.maxV))+'px';g.style.opacity=clamp((l-1.5)/0.8);
+   const last=meses[meses.length-1],prev=meses[meses.length-2];const k=ease((l-1.0)/Math.min(3,d*0.4));$('k_roi_out').textContent=pct(prev.roi*k,2);$('k_roi').textContent=pct(last.roi*k,2);$('k_cap').textContent=brl(last.capex*k);
    seq('#s7 .stat',a+0.9,0.3,t,30);appear($('s7').querySelector('.foot'),a+1.6,t,0)}
   // 8 dois caminhos
   {const a=T[7][0],d=T[7][1]-a;appear($('s8').querySelector('.h2'),a+0.1,t);[0.1,0.48,0.8].forEach((f,k)=>appear($$('#s8 .card')[k],a+d*f,t,50));

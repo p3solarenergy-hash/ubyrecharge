@@ -4,13 +4,13 @@ const { spawn } = require('child_process');
 const fs = require('fs'), path = require('path');
 const VARIANT = process.argv.includes('--cotista') ? 'cotista' : 'captacao';
 const FPS = 30;
-let DUR = 141;
-let SCENES = [[0,3.6],[3.6,11.3],[11.3,25.0],[25.0,48.1],[48.1,62.2],[62.2,74.0],[74.0,80.8],[80.8,110.9],[110.9,DUR]];
-let TL_KEYS = [[50.3,'2026-06-08'],[52.6,'2026-08-05'],[55.3,'2026-09-25'],[60.0,'2026-11-30']];
+let DUR = 135;
+let SCENES = [[0, 3.6], [3.6, 11.3], [11.3, 20.05], [20.05, 43.15], [43.15, 57.25], [57.25, 69.05], [69.05, 74.89], [74.89, 104.99],[104.99,DUR]];
+let TL_KEYS = [[45.35, '2026-06-08'], [47.65, '2026-08-05'], [50.35, '2026-09-25'], [55.05, '2026-11-30']];
 // Versão para quem já é cotista: narração e tempos próprios.
-const COT = { dur: 150,
-  scenes: [[0,7.2],[7.2,15.2],[15.2,29.0],[29.0,52.0],[52.0,66.2],[66.2,78.0],[78.0,84.8],[84.8,115.2],[115.2,150]],
-  tl: [[54.3,'2026-06-08'],[56.6,'2026-08-05'],[59.2,'2026-09-25'],[64.0,'2026-11-30']] };
+const COT = { dur: 149,
+  scenes: [[0, 7.2], [7.2, 15.2], [15.2, 29.0], [29.0, 52.0], [52.0, 66.2], [66.2, 78.0], [78.0, 83.86], [83.86, 114.26], [114.26, 149]],
+  tl: [[54.3, '2026-06-08'], [56.6, '2026-08-05'], [59.2, '2026-09-25'], [64.0, '2026-11-30']] };
 const AUDIO = VARIANT === 'cotista' ? 'narracao-cotistas.mp3' : 'narracao.mp3';
 const OUT = VARIANT === 'cotista' ? 'uby-cotistas.mp4' : 'uby-historia-investidores.mp4';
 if (VARIANT === 'cotista') { DUR = COT.dur; SCENES = COT.scenes; TL_KEYS = COT.tl; }
