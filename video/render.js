@@ -2,9 +2,9 @@
 const { chromium } = require('playwright');
 const { spawn } = require('child_process');
 const fs = require('fs'), path = require('path');
-const FPS = 30, DUR = 91.5;
-const SCENES = [[0,3.7],[3.7,12.8],[12.8,24.65],[24.65,40.9],[40.9,56.75],[56.75,76.85],[76.85,DUR]];
-const TL_KEYS = [[24.9,'2026-06-08'],[30.7,'2026-08-05'],[33.6,'2026-09-25'],[38.4,'2026-11-30']];
+const FPS = 30, DUR = 117;
+const SCENES = [[0,3.6],[3.6,12.9],[12.9,24.8],[24.8,41.7],[41.7,57.9],[57.9,76.9],[76.9,99.5],[99.5,DUR]];
+const TL_KEYS = [[25.0,'2026-06-08'],[31.0,'2026-08-05'],[34.2,'2026-09-25'],[39.6,'2026-11-30']];
 (async () => {
   const dir = __dirname;
   const html = fs.readFileSync(path.join(dir,'scenes.html'),'utf8')

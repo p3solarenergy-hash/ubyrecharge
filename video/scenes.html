@@ -59,6 +59,19 @@ html,body{width:1920px;height:1080px;overflow:hidden;background:var(--deep);font
 .big3{display:flex;gap:36px;margin-top:70px}
 .big3 .stat{flex:1;padding:40px}
 .big3 .v{font-size:96px}
+.club{display:flex;gap:48px;margin-top:60px}
+.clist{flex:1.25;display:flex;flex-direction:column;gap:24px}
+.clist .card{display:flex;gap:30px;align-items:flex-start;min-height:0;padding:30px 36px}
+.clist .card h3{margin-top:0;font-size:34px}.clist .card p{font-size:23px;margin-top:8px}
+.clist .ic{flex:none}
+.logos{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:22px;align-content:start}
+.logo{height:170px;border-radius:24px;display:flex;align-items:center;justify-content:center;padding:22px;border:1px solid var(--border);overflow:hidden}
+.logo img{max-width:100%;max-height:100%;object-fit:contain}
+.logo.more{flex-direction:column;background:rgba(16,33,58,.85);font-size:26px;font-weight:600;text-align:center;color:var(--mist);line-height:1.3}
+.logo.more b{font-size:56px;display:block}
+#photo{position:absolute;right:140px;top:96px;width:640px;height:308px;border-radius:26px;overflow:hidden;border:1px solid var(--border);box-shadow:0 30px 80px rgba(0,0,0,.45)}
+#photo img{width:100%;height:100%;object-fit:cover}
+#photo span{position:absolute;left:20px;bottom:16px;font-size:20px;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:#fff;background:rgba(6,16,31,.75);padding:6px 14px;border-radius:999px}
 .cta{margin-top:60px;display:inline-flex;align-items:center;gap:24px;background:var(--volt);color:var(--mid);font-size:40px;font-weight:700;padding:26px 48px;border-radius:999px}
 </style>
 </head>
@@ -131,10 +144,32 @@ html,body{width:1920px;height:1080px;overflow:hidden;background:var(--deep);font
     <div class="foot">Resultado operacional estimado com as margens dos relatórios fechados na plataforma (Robert Koch jul/26 22%, Central JK ago/26 11%, Shopping Aurora set/26 37%) sobre o investimento em operação no mês (Robert Koch R$ 160 mil, Central JK R$ 160 mil, Shopping Aurora R$ 400 mil). Resultado passado não garante resultado futuro.</div>
   </div>
 
-  <!-- 7 Hoje -->
+  <!-- 7 Clube UBY -->
   <div class="scene" id="s7">
+    <div class="kicker">Melhorando a operação</div>
+    <div class="h2">Mais marcas, <span class="volt">mais receita por ponto</span>.</div>
+    <div class="club">
+      <div class="clist">
+        <div class="card"><div class="ic">★</div><div><h3>Clube UBY</h3><p>Quem recarrega na rede ganha benefícios nas marcas parceiras, ranking do mês e cashback por consumo.</p></div></div>
+        <div class="card"><div class="ic">◎</div><div><h3>Marketing e divulgação</h3><p>Marcas se vinculam à UBY e anunciam nos pontos de recarga: uma nova fonte de receita.</p></div></div>
+        <div class="card"><div class="ic">↗</div><div><h3>Mais faturamento por eletroposto</h3><p>Rede mais atrativa para o motorista e receita além da venda de energia.</p></div></div>
+      </div>
+      <div class="logos">
+        <div class="logo" style="background:#1e2866"><img src="assets/partner-muffatao.webp"></div>
+        <div class="logo" style="background:#0d2a1c"><img src="assets/partner-mv9mcrw8.webp"></div>
+        <div class="logo" style="background:#000"><img src="assets/partner-bancouros.webp"></div>
+        <div class="logo" style="background:#fff"><img src="assets/partner-mvio31k0.webp"></div>
+        <div class="logo more">+ novas marcas<br>em negociação</div>
+        <div class="logo more">parceiros ativos<br><b class="volt">4</b></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 8 Hoje -->
+  <div class="scene" id="s8">
     <div class="kicker">Hoje e o próximo passo</div>
     <div class="h1">Uma rede funcionando,<br><span class="volt">pronta para crescer.</span></div>
+    <div id="photo"><img src="assets/aurora-subsolo.jpg"><span>Shopping Aurora · Londrina</span></div>
     <div class="big3">
       <div class="stat"><div class="v volt" id="k_loc">0</div><div class="l">locais em operação em Londrina</div></div>
       <div class="stat"><div class="v solar">1</div><div class="l">em obras: Posto Araguaia</div></div>
@@ -148,7 +183,7 @@ html,body{width:1920px;height:1080px;overflow:hidden;background:var(--deep);font
 <script>
 const DATA = __DATA__;
 // Cenas: [início, fim] em segundos — sobrescrito pelo render.js conforme a narração.
-let T = window.SCENE_TIMES || [[0,5],[5,14],[14,25],[25,45],[45,62],[62,82],[82,96]];
+let T = window.SCENE_TIMES || [[0,5],[5,14],[14,25],[25,45],[45,62],[62,82],[82,100],[100,114]];
 const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
 const ease=x=>{x=clamp(x);return x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2};
 const out=x=>1-Math.pow(1-clamp(x),3);
@@ -198,7 +233,7 @@ function fade(el,i,t){const {a,b}={a:T[i][0],b:T[i][1]};let o=clamp((t-a)/0.6)*c
 
 window.render=function(t){
   $('grid').style.transform=`translate(${-(t*6)%80}px,${-(t*3)%80}px)`;
-  for(let i=0;i<7;i++)fade($('s'+(i+1)),i,t);
+  for(let i=0;i<8;i++)fade($('s'+(i+1)),i,t);
   // 1
   {const l=t-T[0][0];const p=out(l/1.0);$('badge').style.transform=`scale(${0.6+0.4*p}) rotate(${(1-p)*-20}deg)`;$('badge').style.opacity=p;
    const w=out((l-0.5)/0.9);$('word').style.opacity=w;$('word').style.transform=`translateX(${(1-w)*60}px)`;
@@ -226,9 +261,12 @@ window.render=function(t){
    $('k_aa').textContent='≈ '+pct((Math.pow(1+last.roi/100,12)-1)*100*k,0);$('k_cap').textContent=brl(last.capex*k);
    document.querySelectorAll('#s6 .stat').forEach((s,i)=>appear(s,a+1.2+i*0.3,t,30));appear($('s6').querySelector('.foot'),a+2,t,0)}
   // 7
-  {const a=T[6][0],l=t-a;appear($('s7').querySelector('.h1'),a+0.1,t);document.querySelectorAll('#s7 .stat').forEach((s,i)=>appear(s,a+0.8+i*0.4,t,40));
+  {const a=T[6][0];appear($('s7').querySelector('.h2'),a+0.1,t);document.querySelectorAll('#s7 .card').forEach((c,k)=>appear(c,a+0.8+k*0.5,t,50));
+   document.querySelectorAll('#s7 .logo').forEach((c,k)=>{const q=out((t-(a+1.6+k*0.35))/0.6);c.style.opacity=q;c.style.transform=`scale(${0.85+0.15*q})`})}
+  {const a=T[7][0],l=t-a;appear($('s8').querySelector('.h1'),a+0.1,t);const ph=$('photo');const q=out((l-0.4)/0.9);ph.style.opacity=q;ph.style.transform=`scale(${1.06-0.06*q})`;
+   document.querySelectorAll('#s8 .stat').forEach((s,i)=>appear(s,a+0.8+i*0.4,t,40));
    const k=ease((l-1)/2.5);$('k_loc').textContent=Math.round(3*k);$('k_meta').textContent=Math.round(DATA.meta_pontos*k);
-   appear($('s7').querySelector('.cta'),a+2.6,t,30);appear($('s7').querySelector('.foot'),a+3,t,0)}
+   appear($('s8').querySelector('.cta'),a+2.6,t,30);appear($('s8').querySelector('.foot'),a+3,t,0)}
 };
 window.__meses=meses;
 </script>
