@@ -72,6 +72,10 @@ html,body{width:1920px;height:1080px;overflow:hidden;background:var(--deep);font
 #photo{position:absolute;right:140px;top:96px;width:640px;height:308px;border-radius:26px;overflow:hidden;border:1px solid var(--border);box-shadow:0 30px 80px rgba(0,0,0,.45)}
 #photo img{width:100%;height:100%;object-fit:cover}
 #photo span{position:absolute;left:20px;bottom:16px;font-size:20px;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:#fff;background:rgba(6,16,31,.75);padding:6px 14px;border-radius:999px}
+body.cotista .pv{display:none!important}body:not(.cotista) .cv{display:none!important}
+#tag2{position:absolute;left:0;right:0;top:880px;text-align:center;font-size:30px;font-weight:600;letter-spacing:6px;text-transform:uppercase;color:var(--volt)}
+.goal{position:absolute;left:0;right:0;height:0;border-top:3px dashed var(--solar);opacity:0}
+.goal{z-index:3}.goal span{position:absolute;left:-6px;top:-46px;font-size:22px;font-weight:700;color:var(--mid);background:var(--solar);padding:4px 14px;border-radius:999px}
 .cta{margin-top:60px;display:inline-flex;align-items:center;gap:24px;background:var(--volt);color:var(--mid);font-size:40px;font-weight:700;padding:26px 48px;border-radius:999px}
 </style>
 </head>
@@ -86,11 +90,12 @@ html,body{width:1920px;height:1080px;overflow:hidden;background:var(--deep);font
       <div class="word" id="word">uby<small>RECHARGE</small></div>
     </div>
     <div id="tag">Energia que move.</div>
+    <div id="tag2" class="cv">Para os cotistas da SCP UBY</div>
   </div>
 
   <!-- 2 Oportunidade -->
   <div class="scene" id="s2">
-    <div class="kicker">Por que agora</div>
+    <div class="kicker pv">Por que agora</div><div class="kicker cv">A aposta de quem entrou</div>
     <div class="h1">Os carros elétricos já chegaram.<br><span class="volt">A recarga rápida ainda está sendo construída.</span></div>
     <div class="cards">
       <div class="card"><div class="ic">↗</div><h3>A frota elétrica cresce</h3><p>Cada vez mais motoristas trocam a combustão por elétrico ou híbrido plug-in.</p></div>
@@ -101,7 +106,7 @@ html,body{width:1920px;height:1080px;overflow:hidden;background:var(--deep);font
 
   <!-- 3 Projeto -->
   <div class="scene" id="s3">
-    <div class="kicker">Maio de 2026 · Londrina (PR)</div>
+    <div class="kicker pv">Maio de 2026 · Londrina (PR)</div><div class="kicker cv">Maio de 2026 · com o capital dos cotistas</div>
     <div class="h1">A UBY sai do papel.</div>
     <div class="cards">
       <div class="card"><div class="ic">1</div><h3>Estudo de locais</h3><p>Fluxo, perfil de público e energia disponível em cada ponto.</p></div>
@@ -133,15 +138,22 @@ html,body{width:1920px;height:1080px;overflow:hidden;background:var(--deep);font
 
   <!-- 6 Retorno -->
   <div class="scene" id="s6">
-    <div class="kicker">Retorno sobre o investimento</div>
-    <div class="h2">O retorno amadurece <span class="volt">junto com a rede</span>.</div>
-    <div class="chart" id="c6"><div class="axis"></div></div>
-    <div class="side">
+    <div class="kicker pv">Retorno sobre o investimento</div><div class="kicker cv">Resultado para o cotista</div>
+    <div class="h2 pv">O retorno amadurece <span class="volt">junto com a rede</span>.</div>
+    <div class="h2 cv">O resultado já está <span class="volt">na faixa que projetamos</span>.</div>
+    <div class="chart" id="c6"><div class="axis"></div><div class="goal cv" id="goal"><span>meta buscada: 1% a.m.</span></div></div>
+    <div class="side cv">
+      <div class="stat"><div class="v volt" id="c_op">0,0%</div><div class="l">ao mês: resultado operacional da rede (nov/26)</div></div>
+      <div class="stat"><div class="v solar" id="c_cota">0,0%</div><div class="l" id="c_cota_l">ao mês por cota, após retenções</div></div>
+      <div class="stat"><div class="v" id="c_meta">0%</div><div class="l">ao mês: a meta que buscávamos, sem prometer</div></div>
+    </div>
+    <div class="side pv">
       <div class="stat"><div class="v volt" id="k_roi">0,0%</div><div class="l">ao mês sobre o capital investido (nov/26)</div></div>
       <div class="stat"><div class="v" id="k_aa">0%</div><div class="l">equivalente ao ano</div></div>
       <div class="stat"><div class="v solar" id="k_cap">R$ 0</div><div class="l">investidos em 3 locais</div></div>
     </div>
-    <div class="foot">Resultado operacional estimado com as margens dos relatórios fechados na plataforma (Robert Koch jul/26 22%, Central JK ago/26 11%, Shopping Aurora set/26 37%) sobre o investimento em operação no mês (Robert Koch R$ 160 mil, Central JK R$ 160 mil, Shopping Aurora R$ 400 mil). Resultado passado não garante resultado futuro.</div>
+    <div class="foot cv" id="foot6c"></div>
+    <div class="foot pv">Resultado operacional estimado com as margens dos relatórios fechados na plataforma (Robert Koch jul/26 22%, Central JK ago/26 11%, Shopping Aurora set/26 37%) sobre o investimento em operação no mês (Robert Koch R$ 160 mil, Central JK R$ 160 mil, Shopping Aurora R$ 400 mil). Resultado passado não garante resultado futuro.</div>
   </div>
 
   <!-- 7 Clube UBY -->
@@ -167,16 +179,23 @@ html,body{width:1920px;height:1080px;overflow:hidden;background:var(--deep);font
 
   <!-- 8 Hoje -->
   <div class="scene" id="s8">
-    <div class="kicker">Hoje e o próximo passo</div>
-    <div class="h1">Uma rede funcionando,<br><span class="volt">pronta para crescer.</span></div>
+    <div class="kicker pv">Hoje e o próximo passo</div><div class="kicker cv">O próximo passo é de vocês</div>
+    <div class="h1 pv">Uma rede funcionando,<br><span class="volt">pronta para crescer.</span></div>
+    <div class="h1 cv">A rede cresce<br><span class="volt">com quem já está nela.</span></div>
     <div id="photo"><img src="assets/aurora-subsolo.jpg"><span>Shopping Aurora · Londrina</span></div>
-    <div class="big3">
+    <div class="big3 cv">
+      <div class="stat"><div class="v volt" id="c_sold">10/10</div><div class="l">cotas da primeira rodada vendidas</div></div>
+      <div class="stat"><div class="v solar">11ª</div><div class="l">em diante: novas cotas abertas para expandir a rede</div></div>
+      <div class="stat"><div class="v cyan" id="c_pct">80%</div><div class="l">do resultado de cada nova cota vai para o cotista</div></div>
+    </div>
+    <div class="big3 pv">
       <div class="stat"><div class="v volt" id="k_loc">0</div><div class="l">locais em operação em Londrina</div></div>
       <div class="stat"><div class="v solar">1</div><div class="l">em obras: Posto Araguaia</div></div>
       <div class="stat"><div class="v cyan" id="k_meta">0</div><div class="l">eletropostos: a meta no Sul e Sudeste</div></div>
     </div>
-    <div class="cta">Seja sócio da SCP UBY &nbsp;→&nbsp; ubyrecharge.net.br</div>
-    <div class="foot">Conteúdo institucional. Não é oferta pública de valores mobiliários nem promessa de rentabilidade. Condições e contrato da SCP apresentados somente em conversa privada.</div>
+    <div class="cta pv">Seja sócio da SCP UBY &nbsp;→&nbsp; ubyrecharge.net.br</div><div class="cta cv">Reserve sua nova cota &nbsp;→&nbsp; fale com a UBY</div>
+    <div class="foot cv">Obrigado por fazer parte da rede UBY. Condições das novas cotas conforme o contrato da SCP. Resultado passado não garante resultado futuro.</div>
+    <div class="foot pv">Conteúdo institucional. Não é oferta pública de valores mobiliários nem promessa de rentabilidade. Condições e contrato da SCP apresentados somente em conversa privada.</div>
   </div>
 </div>
 
@@ -231,6 +250,9 @@ function drawBars(B,p,stagger=.12){B.bars.forEach((o,i)=>{const q=ease((p-i*stag
 function sceneP(i,t){const [a,b]=T[i];return {a,b,local:t-a,dur:b-a,vis:t>=a-0.001&&t<b+0.6}}
 function fade(el,i,t){const {a,b}={a:T[i][0],b:T[i][1]};let o=clamp((t-a)/0.6)*clamp((b+0.6-t)/0.6);if(i===T.length-1)o=clamp((t-a)/0.6);el.style.opacity=o;el.style.display=o>0?'block':'none'}
 
+if(window.VARIANT==='cotista'){document.body.classList.add('cotista');const C=DATA.cotista;
+  $('foot6c').textContent=`Operacional: resultado estimado com as margens dos relatórios fechados (Robert Koch 22%, Central JK 11%, Shopping Aurora 37%) sobre R$ 720 mil investidos. Por cota: média ${C.periodo} após retenções (impostos e fundo de reserva), ${C.nota}. Resultado passado não garante resultado futuro.`;
+  $('c_cota_l').textContent=`ao mês por cota, após retenções (média ${C.periodo})`;}
 window.render=function(t){
   $('grid').style.transform=`translate(${-(t*6)%80}px,${-(t*3)%80}px)`;
   for(let i=0;i<8;i++)fade($('s'+(i+1)),i,t);
@@ -238,7 +260,7 @@ window.render=function(t){
   {const l=t-T[0][0];const p=out(l/1.0);$('badge').style.transform=`scale(${0.6+0.4*p}) rotate(${(1-p)*-20}deg)`;$('badge').style.opacity=p;
    const w=out((l-0.5)/0.9);$('word').style.opacity=w;$('word').style.transform=`translateX(${(1-w)*60}px)`;
    const bl=$('bolt');const L=520;bl.style.strokeDasharray=L;bl.style.strokeDashoffset=L*(1-ease((l-0.3)/1.0));bl.style.fillOpacity=clamp((l-1.0)/0.6);
-   appear($('tag'),T[0][0]+1.6,t,20)}
+   appear($('tag'),T[0][0]+1.6,t,20);appear($('tag2'),T[0][0]+2.4,t,20)}
   // 2 e 3: cards em sequência
   [[2,1],[3,2]].forEach(([s,i])=>{const a=T[i][0];const sc=$('s'+s);appear(sc.querySelector('.h1'),a+0.1,t);sc.querySelectorAll('.card').forEach((c,k)=>appear(c,a+0.9+k*0.6,t,60))});
   // 4 timeline
@@ -259,14 +281,17 @@ window.render=function(t){
    anns.forEach(o=>{const bar=B6.bars[o.i];const q=clamp((p-(o.i*0.14))*4);o.e.style.left=(bar.x)+'px';o.e.style.bottom=(60+B6.H()*(bar.v/B6.maxV)+60)+'px';o.e.style.opacity=q});
    const last=meses[meses.length-1];const k=ease((l-1.5)/Math.min(5,d*0.5));$('k_roi').textContent=pct(last.roi*k,2);
    $('k_aa').textContent='≈ '+pct((Math.pow(1+last.roi/100,12)-1)*100*k,0);$('k_cap').textContent=brl(last.capex*k);
-   document.querySelectorAll('#s6 .stat').forEach((s,i)=>appear(s,a+1.2+i*0.3,t,30));appear($('s6').querySelector('.foot'),a+2,t,0)}
+   document.querySelectorAll('#s6 .stat').forEach((s,i)=>appear(s,a+1.2+i*0.3,t,30));document.querySelectorAll('#s6 .foot').forEach(f=>appear(f,a+2,t,0));
+   document.querySelectorAll('#s6 .h2').forEach(h=>appear(h,a+0.1,t));
+   if(DATA.cotista){const C=DATA.cotista;$('c_op').textContent=pct(last.roi*k,2);$('c_cota').textContent='≈ '+pct(C.media_cota_pct*k,1);$('c_meta').textContent=pct(C.meta_pct*k,0);
+     const g=$('goal');g.style.bottom=(60+B6.H()*(C.meta_pct/B6.maxV))+'px';g.style.opacity=clamp((l-2.5)/0.8)}}
   // 7
   {const a=T[6][0];appear($('s7').querySelector('.h2'),a+0.1,t);document.querySelectorAll('#s7 .card').forEach((c,k)=>appear(c,a+0.8+k*0.5,t,50));
    document.querySelectorAll('#s7 .logo').forEach((c,k)=>{const q=out((t-(a+1.6+k*0.35))/0.6);c.style.opacity=q;c.style.transform=`scale(${0.85+0.15*q})`})}
-  {const a=T[7][0],l=t-a;appear($('s8').querySelector('.h1'),a+0.1,t);const ph=$('photo');const q=out((l-0.4)/0.9);ph.style.opacity=q;ph.style.transform=`scale(${1.06-0.06*q})`;
+  {const a=T[7][0],l=t-a;document.querySelectorAll('#s8 .h1').forEach(h=>appear(h,a+0.1,t));const ph=$('photo');const q=out((l-0.4)/0.9);ph.style.opacity=q;ph.style.transform=`scale(${1.06-0.06*q})`;
    document.querySelectorAll('#s8 .stat').forEach((s,i)=>appear(s,a+0.8+i*0.4,t,40));
    const k=ease((l-1)/2.5);$('k_loc').textContent=Math.round(3*k);$('k_meta').textContent=Math.round(DATA.meta_pontos*k);
-   appear($('s8').querySelector('.cta'),a+2.6,t,30);appear($('s8').querySelector('.foot'),a+3,t,0)}
+   document.querySelectorAll('#s8 .cta').forEach(c=>appear(c,a+2.6,t,30));document.querySelectorAll('#s8 .foot').forEach(f=>appear(f,a+3,t,0))}
 };
 window.__meses=meses;
 </script>

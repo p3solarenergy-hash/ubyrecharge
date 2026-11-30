@@ -1,0 +1,12 @@
+Versão para quem já é cotista (uby-cotistas.mp4). Gerar: node video/render.js --cotista
+Voz: Eric - Professional Brazilian Narrator (ElevenLabs, eleven_v4). "UBY" escrito como "Ubi" para a pronúncia.
+Para atualizar a média por cota: video/data.json -> cotista.media_cota_pct / periodo / nota (não precisa regravar a narração, ela fala "um pouco abaixo de 1%").
+
+Olá, cotista. Esta é a Ubi Recharge, a rede que você ajudou a construir. Energia que move.
+Quando você entrou, a aposta era clara. Os carros elétricos já chegaram, e a recarga rápida ainda estava sendo construída. Quem ocupasse os melhores pontos primeiro, sairia na frente.
+Em maio de 2026, com o capital dos cotistas, a Ubi saiu do papel. Estudo de locais em Londrina, projeto elétrico, e uma plataforma própria, que registra cada recarga, cada custo e cada real.
+Em junho, o Posto Robert Koch entrou em operação, com 60 kW de recarga rápida. Em agosto, chegou o Posto Central JK. Em setembro, o Shopping Aurora, com cinco carregadores rápidos e recarga AC. E o Posto Araguaia já está em obras.
+O faturamento acompanhou a rede. De R$ 2.800 no primeiro mês, para mais de R$ 31 mil em outubro. Até aqui, são mais de R$ 104 mil faturados, 3.200 recargas, e 714 clientes.
+A meta que buscávamos era 1% ao mês, sem nunca prometer. Hoje, a operação da rede já rende acima de 1% ao mês sobre os R$ 720 mil investidos. Depois das retenções, a média dos últimos meses ficou um pouco abaixo de 1% ao mês por cota. O resultado já está na faixa que projetamos.
+E seguimos melhorando a operação. Criamos o Clube Ubi: quem recarrega na rede ganha benefícios em marcas parceiras, como Muffatão Autocenter, R2 Choperia e Bancouros. Cada nova marca que se vincula à Ubi deixa a rede mais atrativa, e abre uma nova fonte de receita: parcerias de marketing e divulgação nos pontos de recarga, aumentando o faturamento de cada eletroposto.
+As dez cotas da primeira rodada foram todas vendidas. Agora, abrimos novas cotas, a partir da 11ª, para que vocês mesmos continuem aumentando a rede. Nas novas cotas, o cotista recebe 80% do resultado de cada cota. Fale com a gente para reservar a sua. Obrigado por fazer parte. Ubi Recharge. Energia que move.
