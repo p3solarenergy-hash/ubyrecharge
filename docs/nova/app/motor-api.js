@@ -1414,8 +1414,8 @@
   }
 
   // Evolução e gestão da base (gráficos da aba Inteligência). Todo o histórico da operação UBY.
-  function clientTrends() {
-    return JSON.parse(JSON.stringify(window.UBY_ANALYTICS_CORE.clientTrends(analyticsSessions("uby"))));
+  function clientTrends(opts) {
+    return JSON.parse(JSON.stringify(window.UBY_ANALYTICS_CORE.clientTrends(analyticsSessions("uby"), opts || {})));
   }
 
   // ---------------------------------------------------------------------

@@ -52,5 +52,31 @@ assert.strictEqual(r.weeks.length, 16);
 assert.strictEqual(r.weeks.at(-1).active, 3);
 assert.strictEqual(r.weeks.at(-1).fresh, 1);
 
+// ---- filtro de carregador: só JK (bia vira nova no JK em setembro) ----
+const j = core.clientTrends(sessions, { site: 'JK' });
+assert.deepStrictEqual(j.months.map(m => [m.key, m.active, m.fresh, m.retained, m.reactivated, m.lost]),
+  [['2026-07', 2, 2, 0, 0, 0], ['2026-08', 0, 0, 0, 0, 2], ['2026-09', 3, 2, 0, 1, 0]]);
+assert.deepStrictEqual(j.sitesAll, ['JK', 'RK'], 'lista de carregadores ignora o filtro');
+assert.ok(core.clientTrends(sessions, { site: 'JK', from: '2026-07-01' }).sites.some(x => x.site === 'RK'), 'comparação por carregador ignora o filtro');
+
+// ---- filtro de período: setembro ----
+const p = core.clientTrends(sessions, { from: '2026-09-01' });
+assert.deepStrictEqual(p.months.map(m => m.key), ['2026-09']);
+assert.deepStrictEqual([p.months[0].fresh, p.months[0].retained, p.months[0].reactivated], [1, 1, 1], 'histórico anterior vale para novo/voltou');
+assert.deepStrictEqual([p.periodTotals.clients, p.periodTotals.fresh, p.periodTotals.sessions], [3, 1, 4]);
+assert.strictEqual(p.frequency.find(f => f.id === '2-3').clients, 1, 'ana: 2 recargas no período');
+assert.strictEqual(p.clients.find(x => x.key === 'caio').nP, 0);
+assert.strictEqual(p.clients.find(x => x.key === 'duda').isNew, true);
+assert.strictEqual(p.clients[0].revP >= p.clients[1].revP, true, 'ordenado pela receita do período');
+assert.strictEqual(p.sitesWindow, 'period');
+assert.deepStrictEqual(core.clientTrends(sessions, { lastDays: 15 }).range.from, '2026-09-01');
+
+// ---- fim do período: até agosto, setembro não existe ----
+const ago2 = core.clientTrends(sessions, { to: '2026-08-31' });
+assert.strictEqual(ago2.months.at(-1).key, '2026-08');
+assert.strictEqual(ago2.clients.find(x => x.key === 'bia').status, 'ativo');
+assert.strictEqual(ago2.clients.find(x => x.key === 'duda'), undefined);
+
 assert.deepStrictEqual(core.clientTrends([]).months, []);
+assert.deepStrictEqual(core.clientTrends(sessions, { site: 'XX' }).months, []);
 console.log('clientTrends OK');
