@@ -69,14 +69,30 @@ html,body{width:1920px;height:1080px;overflow:hidden;background:var(--deep);font
 .logo img{max-width:100%;max-height:100%;object-fit:contain}
 .logo.more{flex-direction:column;background:rgba(16,33,58,.85);font-size:26px;font-weight:600;text-align:center;color:var(--mist);line-height:1.3}
 .logo.more b{font-size:56px;display:block}
-#photo{position:absolute;right:140px;top:96px;width:640px;height:308px;border-radius:26px;overflow:hidden;border:1px solid var(--border);box-shadow:0 30px 80px rgba(0,0,0,.45)}
-#photo img{width:100%;height:100%;object-fit:cover}
-#photo span{position:absolute;left:20px;bottom:16px;font-size:20px;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:#fff;background:rgba(6,16,31,.75);padding:6px 14px;border-radius:999px}
+#photo,.photo{position:absolute;right:140px;top:96px;width:640px;height:308px;border-radius:26px;overflow:hidden;border:1px solid var(--border);box-shadow:0 30px 80px rgba(0,0,0,.45)}
+#photo img,.photo img{width:100%;height:100%;object-fit:cover}
+#photo span,.photo span{position:absolute;left:20px;bottom:16px;font-size:20px;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:#fff;background:rgba(6,16,31,.75);padding:6px 14px;border-radius:999px}
 body.cotista .pv{display:none!important}body:not(.cotista) .cv{display:none!important}
 #tag2{position:absolute;left:0;right:0;top:880px;text-align:center;font-size:30px;font-weight:600;letter-spacing:6px;text-transform:uppercase;color:var(--volt)}
 .goal{position:absolute;left:0;right:0;height:0;border-top:3px dashed var(--solar);opacity:0}
 .goal{z-index:3}.goal span{position:absolute;left:-6px;top:-46px;font-size:22px;font-weight:700;color:var(--mid);background:var(--solar);padding:4px 14px;border-radius:999px}
 .cta{margin-top:60px;display:inline-flex;align-items:center;gap:24px;background:var(--volt);color:var(--mid);font-size:40px;font-weight:700;padding:26px 48px;border-radius:999px}
+/* cena 4: onde instala */
+.amen{position:absolute;left:140px;top:330px;width:780px;display:grid;grid-template-columns:1fr 1fr;gap:28px}
+.amen .card{min-height:0;padding:30px 32px;display:flex;align-items:center;gap:24px}
+.amen .card .em{font-size:52px;line-height:1}
+.amen .card h3{margin:0;font-size:34px}
+.amen .wide{grid-column:1/3;border-color:rgba(0,255,133,.45)}
+.amen .wide h3{font-size:30px;font-weight:600}
+.photo.p4{left:980px;right:auto;top:330px;width:800px;height:400px}
+.photo.p4 span{background:var(--solar);color:var(--mid)}
+.street{position:absolute;left:980px;top:760px;width:800px;padding:28px 34px}
+.street .v{font-size:30px;font-weight:700;letter-spacing:0}
+/* destaque do Aurora na linha do tempo */
+.pin.hl{border-top-color:var(--solar);box-shadow:0 0 0 2px rgba(255,214,0,.35),0 24px 70px rgba(255,214,0,.18)}
+.pin.hl .d{color:var(--solar)}
+.pin .seal{display:inline-block;margin-top:12px;background:var(--solar);color:var(--mid);font-size:18px;font-weight:700;padding:5px 14px;border-radius:999px}
+.h1.t2{font-size:72px}
 </style>
 </head>
 <body>
@@ -93,10 +109,10 @@ body.cotista .pv{display:none!important}body:not(.cotista) .cv{display:none!impo
     <div id="tag2" class="cv">Para os cotistas da SCP UBY</div>
   </div>
 
-  <!-- 2 Oportunidade -->
+  <!-- 2 A tese -->
   <div class="scene" id="s2">
-    <div class="kicker pv">Por que agora</div><div class="kicker cv">A aposta de quem entrou</div>
-    <div class="h1">Os carros elétricos já chegaram.<br><span class="volt">A recarga rápida ainda está sendo construída.</span></div>
+    <div class="kicker">A tese</div>
+    <div class="h1 t2">O carro elétrico ia chegar.<br><span class="volt">Quem construísse a infraestrutura antes, pegaria a demanda.</span></div>
     <div class="cards">
       <div class="card"><div class="ic">↗</div><h3>A frota elétrica cresce</h3><p>Cada vez mais motoristas trocam a combustão por elétrico ou híbrido plug-in.</p></div>
       <div class="card"><div class="ic">⚡</div><h3>Recarga rápida é o gargalo</h3><p>Viagens, frotas e quem não tem garagem dependem de pontos rápidos públicos.</p></div>
@@ -104,67 +120,75 @@ body.cotista .pv{display:none!important}body:not(.cotista) .cv{display:none!impo
     </div>
   </div>
 
-  <!-- 3 Projeto -->
+  <!-- 3 Projeto piloto -->
   <div class="scene" id="s3">
-    <div class="kicker pv">Maio de 2026 · Londrina (PR)</div><div class="kicker cv">Maio de 2026 · com o capital dos cotistas</div>
-    <div class="h1">A UBY sai do papel.</div>
-    <div class="cards">
-      <div class="card"><div class="ic">1</div><h3>Estudo de locais</h3><p>Fluxo, perfil de público e energia disponível em cada ponto.</p></div>
-      <div class="card"><div class="ic">2</div><h3>Projeto elétrico</h3><p>Projeto, homologação com a concessionária e implantação.</p></div>
-      <div class="card"><div class="ic">3</div><h3>Plataforma própria</h3><p>Cada recarga, custo de energia e conta registrados para prestar contas aos sócios.</p></div>
+    <div class="kicker">O início · projeto piloto</div>
+    <div class="h1">Quem acreditou primeiro<br><span class="volt">ficou com a melhor condição.</span></div>
+    <div class="big3">
+      <div class="stat"><div class="v volt">10</div><div class="l">unidades no projeto piloto</div></div>
+      <div class="stat"><div class="v">8 + 2</div><div class="l">8 dos investidores e 2 dos desenvolvedores</div></div>
+      <div class="stat"><div class="v solar">100%</div><div class="l">do resultado da unidade, para sempre</div></div>
     </div>
   </div>
 
-  <!-- 4 Linha do tempo -->
+  <!-- 4 Onde a UBY instala -->
   <div class="scene" id="s4">
-    <div class="kicker">Entrada em operação</div>
+    <div class="kicker">Onde a UBY instala</div>
+    <div class="h2">Não é <span class="volt">qualquer lugar</span>.</div>
+    <div class="amen">
+      <div class="card"><div class="em">🛒</div><h3>Conveniência</h3></div>
+      <div class="card"><div class="em">🚻</div><h3>Banheiro</h3></div>
+      <div class="card"><div class="em">📶</div><h3>Wi‑Fi</h3></div>
+      <div class="card"><div class="em">🛡️</div><h3>Segurança</h3></div>
+      <div class="card wide"><div class="em">＋</div><h3>Outras fontes de receita no mesmo endereço</h3></div>
+    </div>
+    <div class="photo p4"><img src="assets/aurora-subsolo.jpg"><span>Dentro do Shopping Aurora · o grande diferencial</span></div>
+    <div class="stat street"><div class="v">Postos de rua bem localizados</div><div class="l">Robert Koch · Central JK · Araguaia</div></div>
+  </div>
+
+  <!-- 5 Linha do tempo -->
+  <div class="scene" id="s5">
+    <div class="kicker">A tese virou operação</div>
     <div class="h2">De um ponto a uma rede em <span class="volt">seis meses</span>.</div>
     <div id="tl"><div id="tlfill"></div></div>
   </div>
 
-  <!-- 5 Faturamento -->
-  <div class="scene" id="s5">
+  <!-- 6 Faturamento -->
+  <div class="scene" id="s6">
     <div class="kicker">Faturamento mensal da rede</div>
     <div class="h2">De <span class="volt">R$ 2,8 mil</span> para <span class="volt">R$ 31 mil</span> por mês.</div>
-    <div class="chart" id="c5"><div class="axis"></div></div>
+    <div class="chart" id="cFat"><div class="axis"></div></div>
     <div class="side">
       <div class="stat"><div class="v volt" id="k_rev">R$ 0</div><div class="l">faturados até nov/2026</div></div>
-      <div class="stat"><div class="v" id="k_rec">0</div><div class="l">recargas realizadas</div></div>
-      <div class="stat"><div class="v" id="k_cli">0</div><div class="l">clientes diferentes</div></div>
-      <div class="stat"><div class="v cyan" id="k_kwh">0</div><div class="l">MWh entregues</div></div>
+      <div class="stat"><div class="v" id="k_rec">0</div><div class="l">recargas só em outubro</div></div>
+      <div class="stat"><div class="v cyan" id="k_kwh">0</div><div class="l">MWh entregues só em outubro</div></div>
+      <div class="stat"><div class="v" id="k_cli">0</div><div class="l">clientes desde o início</div></div>
     </div>
     <div class="foot">Receita bruta de recargas dos pontos UBY (Robert Koch, Central JK, Shopping Aurora). Nov/2026 até o dia 30.</div>
   </div>
 
-  <!-- 6 Retorno -->
-  <div class="scene" id="s6">
-    <div class="kicker pv">Retorno sobre o investimento</div><div class="kicker cv">Resultado para o cotista</div>
-    <div class="h2 pv">O retorno amadurece <span class="volt">junto com a rede</span>.</div>
-    <div class="h2 cv">O resultado já está <span class="volt">na faixa que projetamos</span>.</div>
-    <div class="chart" id="c6"><div class="axis"></div><div class="goal cv" id="goal"><span>meta buscada: 1% a.m.</span></div></div>
-    <div class="side cv">
-      <div class="stat"><div class="v volt" id="c_op">0,0%</div><div class="l">ao mês: resultado operacional da rede (nov/26)</div></div>
-      <div class="stat"><div class="v solar" id="c_cota">0,0%</div><div class="l" id="c_cota_l">ao mês por cota, após retenções</div></div>
-      <div class="stat"><div class="v" id="c_meta">0%</div><div class="l">ao mês: a meta que buscávamos, sem prometer</div></div>
+  <!-- 7 Retorno -->
+  <div class="scene" id="s7">
+    <div class="kicker">Retorno</div>
+    <div class="h2">Buscávamos 1% ao mês. <span class="volt">Chegamos, e vamos além.</span></div>
+    <div class="chart" id="cRoi"><div class="axis"></div><div class="goal" id="goal"><span>meta buscada: 1% a.m.</span></div></div>
+    <div class="side">
+      <div class="stat"><div class="v volt" id="k_roi">0,0%</div><div class="l">ao mês: resultado operacional da rede (nov/26)</div></div>
+      <div class="stat"><div class="v solar" id="k_meta1">0%</div><div class="l">ao mês: a meta que buscávamos, alcançada</div></div>
+      <div class="stat"><div class="v" id="k_cap">R$ 0</div><div class="l">investidos em 3 locais</div></div>
     </div>
-    <div class="side pv">
-      <div class="stat"><div class="v volt" id="k_roi">0,0%</div><div class="l">ao mês sobre o capital investido (nov/26)</div></div>
-      <div class="stat"><div class="v" id="k_aa">0%</div><div class="l">equivalente ao ano</div></div>
-      <div class="stat"><div class="v solar" id="k_cap">R$ 0</div><div class="l">investidos em 3 locais</div></div>
-    </div>
-    <div class="foot cv" id="foot6c"></div>
-    <div class="foot pv">Resultado operacional estimado com as margens dos relatórios fechados na plataforma (Robert Koch jul/26 22%, Central JK ago/26 11%, Shopping Aurora set/26 37%) sobre o investimento em operação no mês (Robert Koch R$ 160 mil, Central JK R$ 160 mil, Shopping Aurora R$ 400 mil). Resultado passado não garante resultado futuro.</div>
+    <div class="foot">Resultado operacional estimado com as margens dos relatórios fechados na plataforma (Robert Koch 22%, Central JK 11%, Shopping Aurora 37%) sobre o investimento em operação no mês. Por cota, após impostos e fundo de reserva, o resultado fica um pouco abaixo de 1% a.m. Resultado passado não garante resultado futuro.</div>
   </div>
 
-  <!-- 7 Clube UBY -->
-  <div class="scene" id="s7">
-    <div class="kicker">Melhorando a operação</div>
-    <div class="h2">Mais marcas, <span class="volt">mais receita por ponto</span>.</div>
+  <!-- 8 Dois caminhos -->
+  <div class="scene" id="s8">
+    <div class="kicker">Rentabilização</div>
+    <div class="h2">Dois caminhos, <span class="volt">e os dois só crescem</span>.</div>
     <div class="club">
       <div class="clist">
-        <div class="card"><div class="ic">★</div><div><h3>Clube UBY</h3><p>Quem recarrega na rede ganha benefícios nas marcas parceiras, ranking do mês e cashback por consumo.</p></div></div>
-        <div class="card"><div class="ic">◎</div><div><h3>Marketing e divulgação</h3><p>Marcas se vinculam à UBY e anunciam nos pontos de recarga: uma nova fonte de receita.</p></div></div>
-        <div class="card"><div class="ic">↗</div><div><h3>Mais faturamento por eletroposto</h3><p>Rede mais atrativa para o motorista e receita além da venda de energia.</p></div></div>
+        <div class="card"><div class="ic">⚡</div><div><h3>Recarga</h3><p>Ocupação média perto de 10%: cada ponto a mais vira resultado quase inteiro, sem novo investimento. A frota cresce mais rápido que a rede.</p></div></div>
+        <div class="card"><div class="ic">◎</div><div><h3>Marketing nos pontos</h3><p>Mídia local premium: o motorista fica de 20 a 30 minutos parado. Margem alta sobre a estrutura que já existe.</p></div></div>
+        <div class="card"><div class="ic">★</div><div><h3>Clube UBY</h3><p>Marcas parceiras dão benefícios a quem recarrega e se vinculam à rede.</p></div></div>
       </div>
       <div class="logos">
         <div class="logo" style="background:#1e2866"><img src="assets/partner-muffatao.webp"></div>
@@ -177,39 +201,42 @@ body.cotista .pv{display:none!important}body:not(.cotista) .cv{display:none!impo
     </div>
   </div>
 
-  <!-- 8 Hoje -->
-  <div class="scene" id="s8">
-    <div class="kicker pv">Hoje e o próximo passo</div><div class="kicker cv">O próximo passo é de vocês</div>
-    <div class="h1 pv">Uma rede funcionando,<br><span class="volt">pronta para crescer.</span></div>
-    <div class="h1 cv">A rede cresce<br><span class="volt">com quem já está nela.</span></div>
-    <div id="photo"><img src="assets/aurora-subsolo.jpg"><span>Shopping Aurora · Londrina</span></div>
+  <!-- 9 Final -->
+  <div class="scene" id="s9">
+    <div class="kicker cv">Seguimos juntos</div><div class="kicker pv">Para onde vamos</div>
+    <div class="h1">Uma rede, não um ponto.<br><span class="volt cv">Seguimos crescendo juntos.</span><span class="volt pv">Venha construir com a gente.</span></div>
     <div class="big3 cv">
-      <div class="stat"><div class="v volt" id="c_sold">10/10</div><div class="l">cotas da primeira rodada vendidas</div></div>
-      <div class="stat"><div class="v solar">11ª</div><div class="l">em diante: novas cotas abertas para expandir a rede</div></div>
-      <div class="stat"><div class="v cyan" id="c_pct">80%</div><div class="l">do resultado de cada nova cota vai para o cotista</div></div>
+      <div class="stat"><div class="v volt">100%</div><div class="l">Rodada 1: do resultado da unidade, para sempre</div></div>
+      <div class="stat"><div class="v solar">80/20</div><div class="l">Rodada 2: sem aumento no valor da unidade</div></div>
+      <div class="stat"><div class="v cyan">50</div><div class="l">eletropostos: a meta no Sul e Sudeste</div></div>
     </div>
     <div class="big3 pv">
-      <div class="stat"><div class="v volt" id="k_loc">0</div><div class="l">locais em operação em Londrina</div></div>
-      <div class="stat"><div class="v solar">1</div><div class="l">em obras: Posto Araguaia</div></div>
-      <div class="stat"><div class="v cyan" id="k_meta">0</div><div class="l">eletropostos: a meta no Sul e Sudeste</div></div>
+      <div class="stat"><div class="v volt">Rede</div><div class="l">você participa do resultado da rede inteira, não de um endereço</div></div>
+      <div class="stat"><div class="v solar">80/20</div><div class="l">Rodada 2: sem aumento no valor da unidade</div></div>
+      <div class="stat"><div class="v cyan">50</div><div class="l">eletropostos: a meta no Sul e Sudeste</div></div>
     </div>
-    <div class="cta pv">Seja sócio da SCP UBY &nbsp;→&nbsp; ubyrecharge.net.br</div><div class="cta cv">Reserve sua nova cota &nbsp;→&nbsp; fale com a UBY</div>
-    <div class="foot cv">Obrigado por fazer parte da rede UBY. Condições das novas cotas conforme o contrato da SCP. Resultado passado não garante resultado futuro.</div>
+    <div class="cta cv">Vamos seguir crescendo juntos</div>
+    <div class="cta pv">Seja sócio da SCP UBY &nbsp;→&nbsp; ubyrecharge.net.br</div>
+    <div class="foot cv">Obrigado por fazer parte da rede UBY. Condições da rodada 2 conforme o contrato da SCP. Resultado passado não garante resultado futuro.</div>
     <div class="foot pv">Conteúdo institucional. Não é oferta pública de valores mobiliários nem promessa de rentabilidade. Condições e contrato da SCP apresentados somente em conversa privada.</div>
   </div>
 </div>
 
 <script>
 const DATA = __DATA__;
-// Cenas: [início, fim] em segundos — sobrescrito pelo render.js conforme a narração.
-let T = window.SCENE_TIMES || [[0,5],[5,14],[14,25],[25,45],[45,62],[62,82],[82,100],[100,114]];
+// Cenas: [início, fim] em segundos — vem do render.js, ajustado à narração.
+let T = window.SCENE_TIMES || [[0,4],[4,14],[14,28],[28,46],[46,64],[64,80],[80,88],[88,112],[112,135]];
 const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
 const ease=x=>{x=clamp(x);return x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2};
 const out=x=>1-Math.pow(1-clamp(x),3);
 const brl=v=>'R$ '+Math.round(v).toLocaleString('pt-BR');
 const pct=(v,d=1)=>v.toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d})+'%';
 const $=id=>document.getElementById(id);
-function appear(el,t0,t,dy=40){const p=out((t-t0)/0.7);el.style.opacity=p;el.style.transform=`translateY(${(1-p)*dy}px)`}
+const $$=s=>document.querySelectorAll(s);
+function appear(el,t0,t,dy=40){if(!el)return;const p=out((t-t0)/0.7);el.style.opacity=p;el.style.transform=`translateY(${(1-p)*dy}px)`}
+function seq(sel,t0,step,t,dy=50){$$(sel).forEach((e,k)=>appear(e,t0+k*step,t,dy))}
+
+if(window.VARIANT==='cotista')document.body.classList.add('cotista');
 
 // ---- dados derivados
 const capexDe = m => DATA.pontos.filter(p=>p.capex && p.inicio && p.inicio.slice(0,7)<=m).reduce((s,p)=>s+p.capex,0);
@@ -219,79 +246,76 @@ const meses = DATA.meses.map(m=>{
   return {...m, liquido:liq, capex:cap, roi:liq/cap*100};
 });
 
-// ---- construção da linha do tempo
+// ---- linha do tempo
 const tl=$('tl'); const t0=new Date('2026-06-01'), t1=new Date('2026-12-15');
 const xOf=d=>(new Date(d)-t0)/(t1-t0);
 ['jun','jul','ago','set','out','nov','dez'].forEach((m,i)=>{const e=document.createElement('div');e.className='mon';e.textContent=m;e.style.left=(xOf(new Date(2026,5+i,1))*100)+'%';tl.appendChild(e)});
 const events=[
   {d:'2026-06-08',lbl:'08 jun 2026',n:'Posto Robert Koch',s:'60 kW DC · recarga rápida',low:false},
   {d:'2026-08-05',lbl:'05 ago 2026',n:'Posto Central JK',s:'DC rápido + AC · 80 kW em nov',low:true},
-  {d:'2026-09-25',lbl:'25–30 set 2026',n:'Shopping Aurora',s:'5 × 30 kW DC + 2 AC',low:false},
-  {d:'2026-11-25',lbl:'Em obras',n:'Posto Araguaia',s:'previsão 60 kW',low:true,build:true},
+  {d:'2026-09-25',lbl:'25–30 set 2026',n:'Shopping Aurora',s:'5 × 30 kW DC + 2 AC',low:true,hl:true,seal:'Diferencial: dentro do shopping'},
+  {d:'2026-11-25',lbl:'Em obras',n:'Posto Araguaia',s:'previsão 60 kW',low:false,build:true},
 ];
 events.forEach(ev=>{const n=document.createElement('div');n.className='node';n.style.left=(xOf(ev.d)*100)+'%';tl.appendChild(n);ev.node=n;
-  const p=document.createElement('div');p.className='pin'+(ev.low?' low':'')+(ev.build?' b':'');p.style.left=`clamp(195px, ${xOf(ev.d)*100}%, calc(100% - 195px))`;
-  p.innerHTML=`<div class="d">${ev.lbl}</div><div class="n">${ev.n}</div><div class="s">${ev.s}</div>`;tl.appendChild(p);ev.pin=p});
+  const p=document.createElement('div');p.className='pin'+(ev.low?' low':'')+(ev.build?' b':'')+(ev.hl?' hl':'');p.style.left=`clamp(195px, ${xOf(ev.d)*100}%, calc(100% - 195px))`;
+  p.innerHTML=`<div class="d">${ev.lbl}</div><div class="n">${ev.n}</div><div class="s">${ev.s}</div>${ev.seal?`<div class="seal">${ev.seal}</div>`:''}`;tl.appendChild(p);ev.pin=p});
 
-// ---- gráfico de faturamento
-function buildBars(id,vals,fmt,maxV,color){const c=$(id);const W=1140,H=c.clientHeight||600,n=vals.length,step=W/n;const bars=[];
-  vals.forEach((v,i)=>{const b=document.createElement('div');b.className='bar'+(i===n-1&&id==='c5'?'':'');b.style.left=(i*step+(step-120)/2)+'px';if(color)b.style.background=color(i);c.appendChild(b);
+// ---- gráficos
+function buildBars(id,vals,fmt,maxV,color){const c=$(id);const W=1140,n=vals.length,step=W/n;const bars=[];
+  vals.forEach((v,i)=>{const b=document.createElement('div');b.className='bar';b.style.left=(i*step+(step-120)/2)+'px';if(color)b.style.background=color(i);c.appendChild(b);
     const tv=document.createElement('div');tv.className='bv';tv.style.left=(i*step+(step-120)/2)+'px';c.appendChild(tv);
     const l=document.createElement('div');l.className='bl';l.style.left=(i*step+(step-120)/2)+'px';l.textContent=DATA.meses[i].rotulo;c.appendChild(l);
     bars.push({b,tv,v,x:i*step+(step-120)/2})});
   return {bars,maxV,H:()=>c.clientHeight-140,fmt}}
-const B5=buildBars('c5',meses.map(m=>m.receita),v=>v>=1000?'R$ '+(v/1000).toLocaleString('pt-BR',{maximumFractionDigits:1})+' mil':brl(v),34000);
-const B6=buildBars('c6',meses.map(m=>m.roi),v=>pct(v,2),1.6,i=>meses[i].roi>=1?'linear-gradient(180deg,#00FF85,#00D96F)':'linear-gradient(180deg,#00E5FF,#0aa6c4)');
-// anotações de novos investimentos no gráfico de retorno
-const anns=[{i:2,t:'+ Central JK'},{i:3,t:'+ Shopping Aurora'}].map(a=>{const e=document.createElement('div');e.className='ann';e.textContent=a.t;$('c6').appendChild(e);return {...a,e}});
-
+const BF=buildBars('cFat',meses.map(m=>m.receita),v=>v>=1000?'R$ '+(v/1000).toLocaleString('pt-BR',{maximumFractionDigits:1})+' mil':brl(v),34000);
+const BR=buildBars('cRoi',meses.map(m=>m.roi),v=>pct(v,2),1.6,i=>meses[i].roi>=1?'linear-gradient(180deg,#00FF85,#00D96F)':'linear-gradient(180deg,#00E5FF,#0aa6c4)');
+const anns=[{i:2,t:'+ Central JK'},{i:3,t:'+ Shopping Aurora'}].map(a=>{const e=document.createElement('div');e.className='ann';e.textContent=a.t;$('cRoi').appendChild(e);return {...a,e}});
 function drawBars(B,p,stagger=.12){B.bars.forEach((o,i)=>{const q=ease((p-i*stagger)/(1-stagger*(B.bars.length-1)));const h=Math.max(0,B.H()*(o.v/B.maxV)*q);o.b.style.height=h+'px';o.tv.style.bottom=(60+h+12)+'px';o.tv.style.opacity=clamp(q*3-1.5);o.tv.textContent=B.fmt(o.v*q)})}
 
-function sceneP(i,t){const [a,b]=T[i];return {a,b,local:t-a,dur:b-a,vis:t>=a-0.001&&t<b+0.6}}
-function fade(el,i,t){const {a,b}={a:T[i][0],b:T[i][1]};let o=clamp((t-a)/0.6)*clamp((b+0.6-t)/0.6);if(i===T.length-1)o=clamp((t-a)/0.6);el.style.opacity=o;el.style.display=o>0?'block':'none'}
+function fade(el,i,t){const a=T[i][0],b=T[i][1];let o=clamp((t-a)/0.6)*clamp((b+0.6-t)/0.6);if(i===T.length-1)o=clamp((t-a)/0.6);el.style.opacity=o;el.style.display=o>0?'block':'none'}
 
-if(window.VARIANT==='cotista'){document.body.classList.add('cotista');const C=DATA.cotista;
-  $('foot6c').textContent=`Operacional: resultado estimado com as margens dos relatórios fechados (Robert Koch 22%, Central JK 11%, Shopping Aurora 37%) sobre R$ 720 mil investidos. Por cota: média ${C.periodo} após retenções (impostos e fundo de reserva), ${C.nota}. Resultado passado não garante resultado futuro.`;
-  $('c_cota_l').textContent=`ao mês por cota, após retenções (média ${C.periodo})`;}
 window.render=function(t){
   $('grid').style.transform=`translate(${-(t*6)%80}px,${-(t*3)%80}px)`;
-  for(let i=0;i<8;i++)fade($('s'+(i+1)),i,t);
-  // 1
+  for(let i=0;i<9;i++)fade($('s'+(i+1)),i,t);
+  // 1 abertura
   {const l=t-T[0][0];const p=out(l/1.0);$('badge').style.transform=`scale(${0.6+0.4*p}) rotate(${(1-p)*-20}deg)`;$('badge').style.opacity=p;
    const w=out((l-0.5)/0.9);$('word').style.opacity=w;$('word').style.transform=`translateX(${(1-w)*60}px)`;
    const bl=$('bolt');const L=520;bl.style.strokeDasharray=L;bl.style.strokeDashoffset=L*(1-ease((l-0.3)/1.0));bl.style.fillOpacity=clamp((l-1.0)/0.6);
    appear($('tag'),T[0][0]+1.6,t,20);appear($('tag2'),T[0][0]+2.4,t,20)}
-  // 2 e 3: cards em sequência
-  [[2,1],[3,2]].forEach(([s,i])=>{const a=T[i][0];const sc=$('s'+s);appear(sc.querySelector('.h1'),a+0.1,t);sc.querySelectorAll('.card').forEach((c,k)=>appear(c,a+0.9+k*0.6,t,60))});
-  // 4 timeline
-  {const a=T[3][0],d=T[3][1]-a;const l=t-a;appear($('s4').querySelector('.h2'),a+0.1,t);
+  // 2 tese
+  {const a=T[1][0];appear($('s2').querySelector('.h1'),a+0.1,t);seq('#s2 .card',a+1.2,0.6,t,60)}
+  // 3 piloto
+  {const a=T[2][0];appear($('s3').querySelector('.h1'),a+0.1,t);seq('#s3 .stat',a+1.0,0.9,t,50)}
+  // 4 onde instala
+  {const a=T[3][0],l=t-a;appear($('s4').querySelector('.h2'),a+0.1,t);seq('#s4 .amen .card',a+1.0,0.5,t,40);
+   const ph=$('s4').querySelector('.photo');const q=out((l-(T[3][1]-a)*0.75)/0.9);ph.style.opacity=q;ph.style.transform=`scale(${1.06-0.06*q})`;
+   appear($('s4').querySelector('.street'),a+(T[3][1]-a)*0.68,t,30)}
+  // 5 linha do tempo
+  {const a=T[4][0];const l=t-a;appear($('s5').querySelector('.h2'),a+0.1,t);
    const K=window.TL_KEYS||[[a+0.3,'2026-06-08'],[a+6,'2026-08-05'],[a+9,'2026-09-25'],[a+13.5,'2026-11-30']];
    const fillTo=xOf('2026-11-30');let fx;
    if(t<=K[0][0]){fx=xOf(K[0][1])*clamp((l-0.2)/(K[0][0]-a-0.2))}else{fx=fillTo;for(let j=0;j<K.length-1;j++){if(t<K[j+1][0]){const q=ease((t-K[j][0])/(K[j+1][0]-K[j][0]));fx=xOf(K[j][1])+(xOf(K[j+1][1])-xOf(K[j][1]))*q;break}}}
    const prog=fx/fillTo;$('tlfill').style.width=(fx*100)+'%';
    events.forEach((ev,k)=>{const reached=prog*fillTo>=xOf(ev.d)-0.002 || (ev.build && prog>=0.98);ev.node.className='node'+(reached?(ev.build?' build':' on'):'');
      const q=reached?out((t-K[k][0])/0.6):0;ev.pin.style.opacity=q;ev.pin.style.transform=`translateY(${(1-q)*(ev.low?-30:30)}px)`})}
-  // 5 faturamento
-  {const a=T[4][0],d=T[4][1]-a,l=t-a;appear($('s5').querySelector('.h2'),a+0.1,t);const p=clamp((l-0.6)/Math.min(6,d*0.5));drawBars(B5,p);
-   const k=ease((l-1.5)/Math.min(5,d*0.5));$('k_rev').textContent=brl(DATA.acumulado.receita*k);$('k_rec').textContent=Math.round(DATA.acumulado.recargas*k).toLocaleString('pt-BR');
-   $('k_cli').textContent=Math.round(DATA.acumulado.clientes*k).toLocaleString('pt-BR');$('k_kwh').textContent=(DATA.acumulado.kwh/1000*k).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1});
-   document.querySelectorAll('#s5 .stat').forEach((s,i)=>appear(s,a+1.2+i*0.3,t,30));appear($('s5').querySelector('.foot'),a+2,t,0)}
-  // 6 retorno
-  {const a=T[5][0],d=T[5][1]-a,l=t-a;appear($('s6').querySelector('.h2'),a+0.1,t);const p=clamp((l-0.6)/Math.min(7,d*0.55));drawBars(B6,p,.14);
-   anns.forEach(o=>{const bar=B6.bars[o.i];const q=clamp((p-(o.i*0.14))*4);o.e.style.left=(bar.x)+'px';o.e.style.bottom=(60+B6.H()*(bar.v/B6.maxV)+60)+'px';o.e.style.opacity=q});
-   const last=meses[meses.length-1];const k=ease((l-1.5)/Math.min(5,d*0.5));$('k_roi').textContent=pct(last.roi*k,2);
-   $('k_aa').textContent='≈ '+pct((Math.pow(1+last.roi/100,12)-1)*100*k,0);$('k_cap').textContent=brl(last.capex*k);
-   document.querySelectorAll('#s6 .stat').forEach((s,i)=>appear(s,a+1.2+i*0.3,t,30));document.querySelectorAll('#s6 .foot').forEach(f=>appear(f,a+2,t,0));
-   document.querySelectorAll('#s6 .h2').forEach(h=>appear(h,a+0.1,t));
-   if(DATA.cotista){const C=DATA.cotista;$('c_op').textContent=pct(last.roi*k,2);$('c_cota').textContent='≈ '+pct(C.media_cota_pct*k,1);$('c_meta').textContent=pct(C.meta_pct*k,0);
-     const g=$('goal');g.style.bottom=(60+B6.H()*(C.meta_pct/B6.maxV))+'px';g.style.opacity=clamp((l-2.5)/0.8)}}
-  // 7
-  {const a=T[6][0];appear($('s7').querySelector('.h2'),a+0.1,t);document.querySelectorAll('#s7 .card').forEach((c,k)=>appear(c,a+0.8+k*0.5,t,50));
-   document.querySelectorAll('#s7 .logo').forEach((c,k)=>{const q=out((t-(a+1.6+k*0.35))/0.6);c.style.opacity=q;c.style.transform=`scale(${0.85+0.15*q})`})}
-  {const a=T[7][0],l=t-a;document.querySelectorAll('#s8 .h1').forEach(h=>appear(h,a+0.1,t));const ph=$('photo');const q=out((l-0.4)/0.9);ph.style.opacity=q;ph.style.transform=`scale(${1.06-0.06*q})`;
-   document.querySelectorAll('#s8 .stat').forEach((s,i)=>appear(s,a+0.8+i*0.4,t,40));
-   const k=ease((l-1)/2.5);$('k_loc').textContent=Math.round(3*k);$('k_meta').textContent=Math.round(DATA.meta_pontos*k);
-   document.querySelectorAll('#s8 .cta').forEach(c=>appear(c,a+2.6,t,30));document.querySelectorAll('#s8 .foot').forEach(f=>appear(f,a+3,t,0))}
+  // 6 faturamento
+  {const a=T[5][0],d=T[5][1]-a,l=t-a;appear($('s6').querySelector('.h2'),a+0.1,t);drawBars(BF,clamp((l-0.6)/Math.min(6,d*0.5)));
+   const k=ease((l-1.5)/Math.min(5,d*0.5));$('k_rev').textContent=brl(DATA.acumulado.receita*k);$('k_rec').textContent=Math.round(DATA.outubro.recargas*k).toLocaleString('pt-BR');
+   $('k_kwh').textContent=(DATA.outubro.kwh/1000*k).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1});$('k_cli').textContent=Math.round(DATA.acumulado.clientes*k).toLocaleString('pt-BR');
+   seq('#s6 .stat',a+1.2,0.3,t,30);appear($('s6').querySelector('.foot'),a+2,t,0)}
+  // 7 retorno
+  {const a=T[6][0],d=T[6][1]-a,l=t-a;appear($('s7').querySelector('.h2'),a+0.1,t);const p=clamp((l-0.5)/Math.min(4.5,d*0.55));drawBars(BR,p,.14);
+   anns.forEach(o=>{const bar=BR.bars[o.i];const q=clamp((p-(o.i*0.14))*4);o.e.style.left=(bar.x)+'px';o.e.style.bottom=(60+BR.H()*(bar.v/BR.maxV)+60)+'px';o.e.style.opacity=q});
+   const last=meses[meses.length-1];const k=ease((l-1.0)/Math.min(3,d*0.4));$('k_roi').textContent=pct(last.roi*k,2);$('k_meta1').textContent=pct(1*k,0);$('k_cap').textContent=brl(last.capex*k);
+   const g=$('goal');g.style.bottom=(60+BR.H()*(1/BR.maxV))+'px';g.style.opacity=clamp((l-1.5)/0.8);
+   seq('#s7 .stat',a+0.9,0.3,t,30);appear($('s7').querySelector('.foot'),a+1.6,t,0)}
+  // 8 dois caminhos
+  {const a=T[7][0],d=T[7][1]-a;appear($('s8').querySelector('.h2'),a+0.1,t);[0.1,0.48,0.8].forEach((f,k)=>appear($$('#s8 .card')[k],a+d*f,t,50));
+   $$('#s8 .logo').forEach((c,k)=>{const q=out((t-(a+d*0.83+k*0.3))/0.6);c.style.opacity=q;c.style.transform=`scale(${0.85+0.15*q})`})}
+  // 9 final
+  {const a=T[8][0],l=t-a;appear($('s9').querySelector('.h1'),a+0.1,t);
+   seq(window.VARIANT==='cotista'?'#s9 .big3.cv .stat':'#s9 .big3.pv .stat',a+1.0,0.8,t,40);
+   $$('#s9 .cta').forEach(c=>appear(c,a+3.4,t,30));$$('#s9 .foot').forEach(f=>appear(f,a+3.8,t,0))}
 };
 window.__meses=meses;
 </script>

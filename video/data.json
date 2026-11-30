@@ -110,11 +110,13 @@
   "meta_pontos": 50,
   "cotista": {
     "meta_pct": 1,
-    "media_cota_pct": 0.9,
-    "periodo": "out–nov/26",
-    "nota": "estimativa a confirmar no fechamento do relatório de cotistas",
-    "cotas_rodada1": 10,
-    "valor_cota": 80000,
-    "pct_novas_cotas": 80
+    "nota_por_cota": "após impostos e fundo de reserva, um pouco abaixo de 1% a.m.",
+    "rodada1": "100% do resultado da unidade, para sempre",
+    "rodada2": "80/20, sem aumento no valor da unidade",
+    "valor_unidade": 80000
+  },
+  "outubro": {
+    "recargas": 1067,
+    "kwh": 16100
   }
 }

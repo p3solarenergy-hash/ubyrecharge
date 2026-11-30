@@ -1,10 +1,12 @@
-Voz: Eric - Professional Brazilian Narrator (ElevenLabs, eleven_v4). "UBY" escrito como "Ubi" para a pronúncia. Cenas sincronizadas em video/render.js (SCENES, TL_KEYS).
+Versão para novos investidores (uby-historia-investidores.mp4). Gerar: node video/render.js
+Voz: Eric - Professional Brazilian Narrator (ElevenLabs, eleven_v4). "UBY" escrito como "Ubi" para a pronúncia. Tempos das cenas em video/render.js (SCENES, TL_KEYS).
 
 Esta é a Ubi Recharge. Energia que move.
-Os carros elétricos já chegaram. A recarga rápida ainda está sendo construída. E quem ocupa os melhores pontos agora, sai na frente.
-Em maio de 2026, a Ubi saiu do papel. Estudo de locais em Londrina, projeto elétrico, e uma plataforma própria, que registra cada recarga, cada custo e cada real.
-Em junho, o Posto Robert Koch entrou em operação, com 60 kW de recarga rápida. Em agosto, chegou o Posto Central JK. Em setembro, o Shopping Aurora, com cinco carregadores rápidos e recarga AC. E o Posto Araguaia já está em obras.
-O faturamento acompanhou a rede. De R$ 2.800 no primeiro mês, para mais de R$ 31 mil em outubro. Até aqui, são mais de R$ 104 mil faturados, 3.200 recargas, e 714 clientes.
-E o retorno amadurece junto com a rede. Com R$ 720 mil investidos em três locais, o rendimento operacional saiu de 0,4% ao mês, no início, para cerca de 1,1% ao mês hoje. Cada novo ponto começa diluindo o resultado e, em poucos meses, passa a puxá-lo para cima.
-E seguimos melhorando a operação. Criamos o Clube Ubi: quem recarrega na rede ganha benefícios em marcas parceiras, como Muffatão Autocenter, R2 Choperia e Bancouros. Cada nova marca que se vincula à Ubi deixa a rede mais atrativa, e abre uma nova fonte de receita: parcerias de marketing e divulgação nos pontos de recarga, aumentando o faturamento de cada eletroposto.
-Agora, a Ubi está pronta para crescer. A meta é chegar a 50 eletropostos no Sul e Sudeste. Venha ser sócio da infraestrutura da mobilidade elétrica. Ubi Recharge. Energia que move.
+A Ubi começou com uma tese: o carro elétrico ia chegar, e quem construísse a infraestrutura antes pegaria a demanda.
+O projeto piloto foram dez unidades: oito dos investidores e duas dos desenvolvedores. Quem acreditou primeiro ficou com a melhor condição que vai existir: cem por cento do resultado da sua unidade, para sempre.
+A Ubi não coloca carregador em qualquer lugar. Cada ponto é escolhido onde existem outras fontes de receita e algo a mais para o motorista: conveniência, banheiro, wi-fi e segurança. Hoje isso pode parecer detalhe; no futuro, vai fazer diferença. Por isso estamos em postos de rua bem localizados e, como grande diferencial, dentro do Shopping Aurora.
+A tese virou operação. Em junho, o Posto Robert Koch. Em agosto, o Posto Central JK. Em setembro, a rede chegou ao Shopping Aurora, com cinco carregadores rápidos. E o Posto Araguaia já está entrando.
+Só em outubro, foram mil e sessenta e sete recargas e mais de dezesseis mil quilowatts-hora. Desde o início, mais de cento e quatro mil reais faturados e setecentos e catorze clientes.
+Buscávamos um por cento ao mês de retorno. A rede já chegou nesse número, e agora trabalhamos para aumentar.
+A rentabilidade tem dois caminhos, e os dois só crescem. A recarga: com ocupação média perto de dez por cento, cada ponto a mais vira resultado quase inteiro, sem novo investimento, e a frota cresce todo mês mais rápido que a rede. E o marketing nos pontos: um motorista parado vinte a trinta minutos é mídia local de alto valor, com margem alta sobre uma estrutura que já existe. O Clube Ubi já reúne marcas como Muffatão Autocenter, R2 Choperia e Bancouros.
+A Ubi não é um ponto, é uma rede: quem entra não aposta em um endereço, participa do resultado da rede inteira. A segunda rodada abre no modelo oitenta e vinte, sem aumento no valor da unidade: oitenta por cento do resultado para o investidor, e vinte para os desenvolvedores, que constroem e operam a rede. A meta é chegar a cinquenta eletropostos no Sul e Sudeste. Venha construir essa rede com a gente. Ubi Recharge. Energia que move.
