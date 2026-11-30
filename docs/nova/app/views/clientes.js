@@ -23,17 +23,33 @@
         <span class="spacer"></span><label><input type="checkbox" id="maskToggle" ${ui.mask ? "checked" : ""}> Modo apresentação</label></div>`;
   }
 
-  function visao(r) {
+  // ---------------------------------------------------------------------
+  // Inteligência: evolução e gestão da base. Gráficos usam TODO o histórico da
+  // operação UBY (motor: clientTrends); os cartões do topo seguem o mês do seletor.
+  // ---------------------------------------------------------------------
+  const MES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+  const mLabel = k => `${MES[Number(k.slice(5, 7)) - 1]}/${k.slice(2, 4)}`;
+  const dLabel = t => { const d = new Date(t); return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`; };
+  const COL = { green: "#187457", blue: "#3d6f8e", gold: "#b98527", red: "#b75450", purple: "#77637d", teal: "#2e8c8c", gray: "#8a95a5" };
+  const STATUS_COL = { ativo: COL.green, esfriando: COL.gold, risco: COL.red, perdido: COL.gray };
+  const STATUS_TIP = { ativo: "recarregou nos últimos 30 dias", esfriando: "31 a 60 dias sem recarga", risco: "61 a 90 dias sem recarga", perdido: "mais de 90 dias sem recarga" };
+
+  function trendsData() { try { return UBY.data("clientTrends"); } catch (err) { return { error: err.message }; } }
+  // Últimos 12 meses; o mês corrente (parcial) entra marcado.
+  const lastMonths = t => t.months.slice(-12);
+  const fullMonths = t => t.months.filter(m => !m.partial);
+
+  function visao(r, t) {
     const s = r.summary, g = r.signals;
     const signals = [];
     if (g.latest) signals.push({ cls: g.latest.growthPct >= 0 ? "ok" : "warn", t: "Ritmo mais recente", d: `${fmt.brl(g.latest.revenue)} em ${g.latest.label}; ${g.latest.growthPct >= 0 ? "+" : ""}${fmt.pct1(g.latest.growthPct)} frente ao dia anterior.` });
     signals.push(g.hasPrevWeek ? { cls: g.growth >= 0 ? "ok" : "warn", t: "Tendência de 7 dias", d: `${g.growth >= 0 ? "+" : ""}${fmt.pct1(g.growth)}: ${fmt.brl(g.seven)} nos últimos 7 dias contra ${fmt.brl(g.previous)} no período anterior.` }
       : { cls: "neutral", t: "Tendência de 7 dias", d: `${fmt.brl(g.seven)} nos últimos 7 dias. Sem histórico anterior confirmado para comparar.` });
-    signals.push({ cls: s.recurrence.pct >= 30 ? "ok" : "neutral", t: "Recorrência", d: `${s.recurrence.recurring} de ${s.recurrence.total} clientes históricos voltaram (${fmt.pct1(s.recurrence.pct)}).` });
-    if (g.spottAbsent) signals.push({ cls: "warn", t: "Recuperação de receita", d: `${g.spottAbsent} recorrente(s) Spott ausentes há 7+ dias. Veja a aba Recuperação.` });
+    signals.push({ cls: s.recurrence.pct >= 30 ? "ok" : "neutral", t: "Recorrência", d: `${s.recurrence.recurring} de ${s.recurrence.total} clientes históricos voltaram (${fmt.pct1(s.recurrence.pct)}).`, go: "coortes" });
+    if (g.spottAbsent) signals.push({ cls: "warn", t: "Recuperação de receita", d: `${g.spottAbsent} recorrente(s) Spott ausentes há 7+ dias.`, go: "ausentes" });
     try {
       const w = UBY.data("customerWatch");
-      if (w.counts.critico) signals.push({ cls: "warn", t: "Clientes importantes em risco", d: `${w.counts.critico} cliente(s) pesados reduziram ou pararam de carregar. Veja quem são na aba Alertas e risco.` });
+      if (w.counts.critico) signals.push({ cls: "warn", t: "Clientes importantes em risco", d: `${w.counts.critico} cliente(s) pesados reduziram ou pararam de carregar.`, go: "alertas" });
     } catch (_) {}
     if (g.failures7) signals.push({ cls: "warn", t: "Operação", d: `${g.failures7} falha(s) nos últimos 7 dias. Confira antes de fazer campanhas.` });
 
@@ -48,9 +64,10 @@
           ${kpi("Recorrentes ausentes", fmt.int(s.absentOfficial), `regra Spott · +${s.absent - s.absentOfficial} só na Move para conferir`, "", s.absentOfficial ? "warn" : "")}
         </div>
       </section>
+      ${trendsHtml(t)}
       <div class="split" style="margin-bottom:18px">
-        <section class="section"><div class="section-head"><div><p class="kicker">Leitura automática</p><h2>Sinais da base</h2><p>Só dados registrados; não inventa previsão nem altera o financeiro.</p></div></div>
-          <div class="list">${signals.map(x => `<div class="list-row"><span><strong style="color:var(--uby-ink)">${esc(x.t)}</strong><small style="display:block;color:var(--uby-muted);white-space:normal">${esc(x.d)}</small></span><span class="badge ${x.cls}">${x.cls === "warn" ? "ação" : "leitura"}</span></div>`).join("")}</div>
+        <section class="section"><div class="section-head"><div><p class="kicker">Leitura automática</p><h2>Sinais da base</h2><p>Só dados registrados; não inventa previsão nem altera o financeiro. Clique para abrir a aba.</p></div></div>
+          <div class="list">${signals.map(x => `<div class="list-row"${x.go ? ` data-go="${x.go}" style="cursor:pointer"` : ""}><span><strong style="color:var(--uby-ink)">${esc(x.t)}</strong><small style="display:block;color:var(--uby-muted);white-space:normal">${esc(x.d)}${x.go ? " <b>Abrir →</b>" : ""}</small></span><span class="badge ${x.cls}">${x.cls === "warn" ? "ação" : "leitura"}</span></div>`).join("")}</div>
         </section>
         <section class="section"><div class="section-head"><div><p class="kicker">Entradas</p><h2>Novos clientes (${r.newClients.length})</h2><p>Onde começou e por onde já passou.</p></div></div>
           <div class="table-wrap" style="max-height:340px"><table><thead><tr><th>Cliente</th><th>Tipo</th><th>Trilha</th><th>1ª recarga</th></tr></thead>
@@ -58,6 +75,112 @@
               <td style="white-space:normal">${n.type === "network" ? `começou em ${esc(n.startedAt)}` : `já usava ${esc(n.previous.join(" · ") || "a rede")}; começou em ${esc(n.startedAt)}`}<small>usa: ${esc(n.stations.join(" · "))}</small></td><td>${fmt.dt(n.firstDate)}</td></tr>`).join("") || `<tr><td colspan="4" class="empty">Nenhuma entrada no período.</td></tr>`}</tbody></table></div>
         </section>
       </div>`;
+  }
+
+  function trendsHtml(t) {
+    if (!t || t.error) return `<section class="section"><div class="note">Não foi possível montar os gráficos da base${t?.error ? `: ${esc(t.error)}` : ""}.</div></section>`;
+    if (!t.months.length) return `<section class="section"><div class="empty">Sem recargas válidas para montar a evolução da base.</div></section>`;
+    const full = fullMonths(t), lm = full.at(-1), pm = full.at(-2);
+    const cur = t.months.at(-1);
+    const delta = (a, b) => b ? (a / b - 1) * 100 : null;
+    const dTxt = (v, suf = "vs mês anterior") => v === null ? "sem mês anterior" : `${v >= 0 ? "+" : ""}${fmt.pct1(v)} ${suf}`;
+    const st = Object.fromEntries(t.status.map(x => [x.id, x]));
+    const base = t.status.reduce((a, x) => a + x.clients, 0);
+    const wk = t.weeks.at(-1), wkPrev = t.weeks.at(-2);
+    const fr = t.firstReturn, top = t.frequency.find(f => f.id === "10+"), one = t.frequency.find(f => f.id === "1");
+    const asOf = t.asOf ? fmt.dt(new Date(t.asOf).toISOString()) : "—";
+    return `
+      <section class="section"><div class="section-head"><div><p class="kicker">Gestão da base</p><h2>Como a base está andando</h2><p>Todo o histórico da operação UBY, até a última recarga importada (${esc(asOf)}). Não depende do mês escolhido no topo.</p></div>
+          <div class="meta">${fmt.int(base)} clientes já atendidos</div></div>
+        <div class="grid g6">
+          ${kpi("Base ativa (30 dias)", fmt.int(st.ativo?.clients || 0), `${fmt.pct1(base ? (st.ativo?.clients || 0) / base * 100 : 0)} da base · ${fmt.int(st.ativo?.recurring || 0)} recorrentes`, "", "lead")}
+          ${kpi("Clientes na semana", fmt.int(wk?.active || 0), wkPrev ? `${dTxt(delta(wk.active, wkPrev.active), "vs semana anterior")} · ${fmt.int(wk.fresh)} novos` : "", "", wk && wkPrev && wk.active < wkPrev.active ? "warn" : "")}
+          ${kpi(`Retenção ${lm ? mLabel(lm.key) : ""}`, lm?.retentionPct == null ? "—" : fmt.pct1(lm.retentionPct), lm ? `ficaram ${fmt.int(lm.retained)} de ${fmt.int(lm.retained + lm.lost)} do mês anterior` : "", "", lm && lm.retentionPct !== null && lm.retentionPct < 40 ? "warn" : "")}
+          ${kpi(`R$ por cliente ${lm ? mLabel(lm.key) : ""}`, lm ? fmt.brl(lm.perClient) : "—", lm && pm ? dTxt(delta(lm.perClient, pm.perClient)) : "", "")}
+          ${kpi("Voltam para a 2ª recarga", fmt.pct1(fr.returnPct), `${fmt.int(fr.returned)} de ${fmt.int(fr.mature)} · mediana ${fr.medianDays == null ? "—" : fmt.int(fr.medianDays) + " dias"}`, "", fr.returnPct < 40 ? "warn" : "")}
+          ${kpi("Em risco ou esfriando", fmt.int((st.esfriando?.clients || 0) + (st.risco?.clients || 0)), `${fmt.int((st.esfriando?.recurring || 0) + (st.risco?.recurring || 0))} recorrentes para reativar`, "", "warn")}
+        </div>
+      </section>
+      <div class="split" style="margin-bottom:18px">
+        <section class="section"><div class="section-head"><div><p class="kicker">Mês a mês</p><h2>Entradas, permanência e saídas</h2><p>Cada barra é o mês: quem ficou do mês anterior, quem voltou depois de sumir, quem chegou e (para baixo) quem estava no mês anterior e não voltou.${cur?.partial ? ` ${esc(mLabel(cur.key))} ainda em andamento.` : ""}</p></div></div>
+          <div class="chart-box" style="height:300px"><canvas id="chBaseFlow"></canvas></div></section>
+        <section class="section"><div class="section-head"><div><p class="kicker">Valor do cliente</p><h2>Receita e uso por cliente ativo</h2><p>Quanto cada cliente ativo deixou no mês e quantas vezes carregou.</p></div></div>
+          <div class="chart-box" style="height:300px"><canvas id="chBaseValue"></canvas></div></section>
+      </div>
+      <section class="section"><div class="section-head"><div><p class="kicker">Acompanhamento semanal</p><h2>Clientes por semana (últimas ${t.weeks.length})</h2><p>Janelas de 7 dias terminando na última recarga: clientes atendidos (novos + que já eram da casa) e faturamento.</p></div>
+          <div class="meta">${wk ? `${fmt.int(wk.active)} clientes · ${fmt.brl(wk.revenue)} na última semana` : ""}</div></div>
+        <div class="chart-box" style="height:260px"><canvas id="chBaseWeeks"></canvas></div></section>
+      <div class="grid g3" style="margin-bottom:18px">
+        <section class="section" style="margin:0"><div class="section-head"><div><p class="kicker">Situação hoje</p><h2>Saúde da base</h2><p>Pela última recarga de cada cliente.</p></div></div>
+          <div class="chart-box sm"><canvas id="chBaseStatus"></canvas></div>
+          <div class="list" style="margin-top:10px">${t.status.map(x => `<div class="list-row"${x.id !== "ativo" ? ` data-go="alertas" style="cursor:pointer"` : ""}><span><strong style="color:${STATUS_COL[x.id]}">●</strong> ${esc(x.label)}<small style="display:block;color:var(--uby-muted)">${esc(STATUS_TIP[x.id])} · ${fmt.int(x.recurring)} recorrentes</small></span><span><strong>${fmt.int(x.clients)}</strong></span></div>`).join("")}</div></section>
+        <section class="section" style="margin:0"><div class="section-head"><div><p class="kicker">Onde está o dinheiro</p><h2>Frequência × receita</h2><p>${top ? `${fmt.pct1(top.clientsPct)} dos clientes (10+ recargas) geram ${fmt.pct1(top.revenuePct)} da receita.` : ""}</p></div></div>
+          <div class="chart-box"><canvas id="chBaseFreq"></canvas></div>
+          <small>${one ? `${fmt.int(one.clients)} clientes (${fmt.pct1(one.clientsPct)}) fizeram só uma recarga: é o público de conversão.` : ""}</small></section>
+        <section class="section" style="margin:0"><div class="section-head"><div><p class="kicker">Conversão</p><h2>Tempo até a 2ª recarga</h2><p>Clientes com 30+ dias desde a primeira recarga. ${fmt.int(fr.never)} ainda não voltaram.</p></div></div>
+          <div class="chart-box"><canvas id="chBaseReturn"></canvas></div>
+          <small>${fr.medianDays == null ? "" : `Metade dos que voltam faz isso em até ${fmt.int(fr.medianDays)} dia(s): é a janela ideal para o lembrete.`}</small></section>
+      </div>
+      <div class="grid g2" style="margin-bottom:18px">
+        <section class="section" style="margin:0"><div class="section-head"><div><p class="kicker">Concentração</p><h2>Dependência dos maiores clientes</h2><p>Receita dos últimos 90 dias acumulada do maior para o menor cliente. Quanto mais a curva sobe cedo, mais a receita depende de poucos.</p></div>
+            <div class="meta">${t.pareto.clients ? `20% dos clientes = ${fmt.pct1(t.pareto.top20)} da receita` : ""}</div></div>
+          <div class="chart-box"><canvas id="chBasePareto"></canvas></div></section>
+        <section class="section" style="margin:0"><div class="section-head"><div><p class="kicker">Por carregador</p><h2>Clientes nos últimos 30 dias</h2><p>Novos no carregador (primeira vez ali) e recorrentes. Passe o mouse para ver R$ por cliente.</p></div></div>
+          <div class="chart-box" style="height:${Math.max(220, t.sites.length * 34 + 60)}px"><canvas id="chBaseSites"></canvas></div></section>
+      </div>`;
+  }
+
+  function trendsCharts(t) {
+    if (!t || t.error || !t.months.length) return;
+    const ms = lastMonths(t), labels = ms.map(m => mLabel(m.key) + (m.partial ? "*" : ""));
+    const money = v => fmt.brl(v);
+    UBY.chart("chBaseFlow", { type: "bar", data: { labels, datasets: [
+      { label: "Ficaram", data: ms.map(m => m.retained), backgroundColor: COL.green, stack: "s", borderRadius: 3 },
+      { label: "Voltaram", data: ms.map(m => m.reactivated), backgroundColor: COL.blue, stack: "s", borderRadius: 3 },
+      { label: "Novos", data: ms.map(m => m.fresh), backgroundColor: COL.gold, stack: "s", borderRadius: 3 },
+      { label: "Não voltaram", data: ms.map(m => -m.lost), backgroundColor: COL.red + "b3", stack: "s", borderRadius: 3 }
+    ] }, options: UBY.baseChartOptions({ scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, ticks: { precision: 0, callback: v => Math.abs(v) } } },
+      plugins: { legend: { labels: { boxWidth: 10, font: { size: 11 } } }, tooltip: { callbacks: { label: c => `${c.dataset.label}: ${Math.abs(c.raw)}`,
+        footer: items => { const m = ms[items[0].dataIndex]; return `Ativos: ${m.active}${m.retentionPct == null ? "" : ` · retenção ${fmt.pct1(m.retentionPct)}`}`; } } } } }) });
+    UBY.chart("chBaseValue", { type: "line", data: { labels, datasets: [
+      { label: "R$ por cliente", data: ms.map(m => m.perClient), borderColor: COL.green, backgroundColor: COL.green + "26", fill: true, tension: 0.4, pointRadius: 3, borderWidth: 2, yAxisID: "y" },
+      { label: "Recargas por cliente", data: ms.map(m => m.sessionsPerClient), borderColor: COL.blue, backgroundColor: "transparent", tension: 0.4, pointRadius: 3, borderWidth: 2, yAxisID: "y1" }
+    ] }, options: UBY.baseChartOptions({ scales: { x: { grid: { display: false } }, y: { beginAtZero: true, ticks: { callback: v => `R$ ${v}` } },
+      y1: { beginAtZero: true, position: "right", grid: { display: false } } },
+      plugins: { legend: { labels: { boxWidth: 10, font: { size: 11 } } }, tooltip: { callbacks: { label: c => c.datasetIndex === 0 ? `R$ por cliente: ${money(c.raw)}` : `Recargas por cliente: ${fmt.n1(c.raw)}` } } } }) });
+    const w = t.weeks, wl = w.map(x => dLabel(x.end));
+    UBY.chart("chBaseWeeks", { type: "bar", data: { labels: wl, datasets: [
+      { type: "bar", label: "Já eram clientes", data: w.map(x => x.returning), backgroundColor: COL.green, stack: "c", borderRadius: 3, yAxisID: "y", order: 2 },
+      { type: "bar", label: "Novos", data: w.map(x => x.fresh), backgroundColor: COL.gold, stack: "c", borderRadius: 3, yAxisID: "y", order: 2 },
+      { type: "line", label: "Faturamento", data: w.map(x => x.revenue), borderColor: COL.blue, backgroundColor: "transparent", tension: 0.4, pointRadius: 2, borderWidth: 2, yAxisID: "y1", order: 1 }
+    ] }, options: UBY.baseChartOptions({ scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, beginAtZero: true, ticks: { precision: 0 }, title: { display: true, text: "clientes" } },
+      y1: { beginAtZero: true, position: "right", grid: { display: false }, ticks: { callback: v => `R$ ${Math.round(v / 100) / 10}k` } } },
+      plugins: { legend: { labels: { boxWidth: 10, font: { size: 11 } } }, tooltip: { callbacks: { title: items => `Semana até ${items[0].label}`, label: c => c.dataset.yAxisID === "y1" ? `Faturamento: ${money(c.raw)}` : `${c.dataset.label}: ${c.raw}` } } } }) });
+    UBY.chart("chBaseStatus", { type: "doughnut", data: { labels: t.status.map(x => x.label), datasets: [{ data: t.status.map(x => x.clients), backgroundColor: t.status.map(x => STATUS_COL[x.id]), borderWidth: 0 }] },
+      options: { responsive: true, maintainAspectRatio: false, cutout: "62%", plugins: { legend: { display: false },
+        tooltip: { callbacks: { label: c => { const x = t.status[c.dataIndex]; return `${x.label}: ${x.clients} (${x.recurring} recorrentes)`; } } } } } });
+    UBY.chart("chBaseFreq", { type: "bar", data: { labels: t.frequency.map(f => f.label), datasets: [
+      { label: "% dos clientes", data: t.frequency.map(f => +f.clientsPct.toFixed(1)), backgroundColor: COL.gray, borderRadius: 3 },
+      { label: "% da receita", data: t.frequency.map(f => +f.revenuePct.toFixed(1)), backgroundColor: COL.green, borderRadius: 3 }
+    ] }, options: UBY.baseChartOptions({ scales: { x: { grid: { display: false } }, y: { beginAtZero: true, ticks: { callback: v => `${v}%` } } },
+      plugins: { legend: { labels: { boxWidth: 10, font: { size: 11 } } }, tooltip: { callbacks: { label: c => { const f = t.frequency[c.dataIndex]; return c.datasetIndex === 0 ? `${f.clients} clientes (${fmt.pct1(f.clientsPct)})` : `${money(f.revenue)} (${fmt.pct1(f.revenuePct)})`; } } } } }) });
+    const fr = t.firstReturn;
+    UBY.chart("chBaseReturn", { type: "bar", data: { labels: [...fr.buckets.map(b => b.label), "não voltou"], datasets: [
+      { label: "Clientes", data: [...fr.buckets.map(b => b.clients), fr.never], backgroundColor: [...fr.buckets.map(() => COL.blue), COL.gray], borderRadius: 3 }
+    ] }, options: UBY.baseChartOptions({ plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => `${c.raw} clientes (${fmt.pct1(fr.mature ? c.raw / fr.mature * 100 : 0)})` } } },
+      scales: { x: { grid: { display: false } }, y: { beginAtZero: true, ticks: { precision: 0 } } } }) });
+    const pp = t.pareto.points;
+    UBY.chart("chBasePareto", { type: "line", data: { labels: pp.map(p => `${p.x}%`), datasets: [
+      { label: "% da receita (90 dias)", data: pp.map(p => +p.y.toFixed(1)), borderColor: COL.green, backgroundColor: COL.green + "26", fill: true, tension: 0.3, pointRadius: 3, borderWidth: 2 },
+      { label: "Receita igual entre todos", data: pp.map(p => p.x), borderColor: COL.gray, borderDash: [5, 4], backgroundColor: "transparent", pointRadius: 0, borderWidth: 1.5 }
+    ] }, options: UBY.baseChartOptions({ scales: { x: { grid: { display: false }, title: { display: true, text: "% dos clientes (do maior para o menor)" } }, y: { beginAtZero: true, max: 100, ticks: { callback: v => `${v}%` } } },
+      plugins: { legend: { labels: { boxWidth: 10, font: { size: 11 } } }, tooltip: { callbacks: { title: items => `${items[0].label} dos clientes`, label: c => `${c.dataset.label}: ${c.raw}%` } } } }) });
+    UBY.chart("chBaseSites", { type: "bar", data: { labels: t.sites.map(x => x.site), datasets: [
+      { label: "Recorrentes no carregador", data: t.sites.map(x => x.recurring), backgroundColor: COL.green, stack: "s", borderRadius: 3 },
+      { label: "Novos no carregador", data: t.sites.map(x => x.fresh), backgroundColor: COL.gold, stack: "s", borderRadius: 3 }
+    ] }, options: UBY.baseChartOptions({ indexAxis: "y", interaction: { mode: "index", intersect: false, axis: "y" },
+      scales: { x: { stacked: true, beginAtZero: true, ticks: { precision: 0 } }, y: { stacked: true, grid: { display: false } } },
+      plugins: { legend: { labels: { boxWidth: 10, font: { size: 11 } } }, tooltip: { callbacks: { footer: items => { const x = t.sites[items[0].dataIndex]; return `${x.clients} clientes · ${money(x.revenue)} · ${money(x.perClient)} por cliente`; } } } } }) });
   }
 
   // Ranking por período (mês do seletor ou datas de/até) e por estação.
@@ -401,7 +524,8 @@
     let wd = null, prof = null;
     if (tab === "todos" && params[1]) { prof = UBY.data("customerProfile", params[1]); body = ficha(prof); }
     else if (tab === "todos") body = todos(UBY.data("customerDirectory"));
-    else if (tab === "visao") body = visao(r);
+    let trends = null;
+    if (tab === "visao") { trends = trendsData(); body = visao(r, trends); }
     else if (tab === "alertas") { wd = watchData(); body = alertas(wd); }
     else if (tab === "ranking") body = ranking(UBY.data("clientRanking", monthArg(), ui.rk.from, ui.rk.to, ui.rk.station));
     else if (tab === "ausentes") body = ausentes(r);
@@ -418,6 +542,10 @@
     target.innerHTML = head(r.period.label, tab) + body;
     target.querySelectorAll("#cliTabs button").forEach(b => b.onclick = () => UBY.go(`#/clientes/${b.dataset.tab}`));
     target.querySelector("#maskToggle").onchange = e => { ui.mask = e.target.checked; writeMask(ui.mask); render(target, params); };
+    if (tab === "visao") {
+      trendsCharts(trends);
+      target.querySelectorAll("[data-go]").forEach(el => el.onclick = () => UBY.go(`#/clientes/${el.dataset.go}`));
+    }
     if (tab === "todos") {
       if (params[1]) {
         target.querySelector("#fichaBack")?.addEventListener("click", () => UBY.go("#/clientes/todos"));

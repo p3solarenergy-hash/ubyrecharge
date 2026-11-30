@@ -428,6 +428,118 @@
   }
 
   // ------------------------------------------------------------------
+  // Evolução e gestão da base (aba Inteligência de Clientes)
+  //   months:   por mês, quem ficou (retidos), quem voltou depois de um mês fora
+  //             (reativados), quem chegou (novos) e quem estava no mês anterior e não
+  //             voltou (perdidos). Mais receita e recargas por cliente ativo.
+  //   weeks:    últimas N janelas de 7 dias até a última recarga (clientes, novos, R$).
+  //   status:   situação da base hoje pela última recarga (ativo, esfriando, em risco, perdido).
+  //   frequency: faixas de recargas no histórico × receita (onde está o dinheiro).
+  //   firstReturn: dias entre a 1ª e a 2ª recarga (só clientes com 30+ dias de casa).
+  //   pareto:   % da receita dos últimos 90 dias nas mãos de x% dos clientes.
+  //   sites:    clientes de cada carregador nos últimos 30 dias (novos × recorrentes).
+  // ------------------------------------------------------------------
+  const STATUS = [["ativo", "Ativo", 0, 30], ["esfriando", "Esfriando", 31, 60], ["risco", "Em risco", 61, 90], ["perdido", "Perdido", 91, Infinity]];
+  const FREQ = [["1", "1 recarga", 1, 1], ["2-3", "2 a 3", 2, 3], ["4-9", "4 a 9", 4, 9], ["10+", "10 ou mais", 10, Infinity]];
+  const RETURN = [["7", "até 7 dias", 0, 7], ["15", "8 a 15", 8, 15], ["30", "16 a 30", 16, 30], ["60", "31 a 60", 31, 60], ["60+", "mais de 60", 61, Infinity]];
+
+  function clientTrends(sessions, o) {
+    const c = Object.assign({ weeks: 16, maturityDays: 30 }, o || {});
+    const valid = sessions.filter(s => s.valid && s.key && s.day);
+    const asOf = valid.reduce((t, s) => Math.max(t, s.t), 0);
+    const empty = { asOf: 0, months: [], weeks: [], status: [], frequency: [], firstReturn: { buckets: [], never: 0, mature: 0, returned: 0, medianDays: null }, pareto: { points: [], top20: 0, clients: 0 }, sites: [] };
+    if (!valid.length) return empty;
+    const sorted = valid.slice().sort((a, b) => a.t - b.t);
+    const cli = new Map();
+    sorted.forEach(s => {
+      let p = cli.get(s.key);
+      if (!p) { p = { key: s.key, first: s.t, firstDay: s.day, last: s.t, n: 0, revenue: 0, days: [], months: new Set(), firstSite: {} }; cli.set(s.key, p); }
+      p.n += 1; p.revenue += num(s.revenue); p.last = s.t;
+      if (p.days[p.days.length - 1] !== s.day) p.days.push(s.day);
+      p.months.add(s.day.slice(0, 7));
+      if (p.firstSite[s.site] === undefined) p.firstSite[s.site] = s.t;
+    });
+    const all = [...cli.values()];
+
+    // ---- meses (contínuos do primeiro ao último) ----
+    const mkOf = d => d.slice(0, 7);
+    const firstMk = mkOf(sorted[0].day), lastDay = sorted[sorted.length - 1].day, lastMk = mkOf(lastDay);
+    const mks = [];
+    for (let [y, m] = firstMk.split("-").map(Number); ; ) {
+      const k = `${y}-${String(m).padStart(2, "0")}`; mks.push(k);
+      if (k >= lastMk || mks.length > 240) break;
+      m += 1; if (m > 12) { m = 1; y += 1; }
+    }
+    const mAgg = new Map(mks.map(k => [k, { key: k, active: new Set(), revenue: 0, sessions: 0, kwh: 0 }]));
+    valid.forEach(s => { const m = mAgg.get(mkOf(s.day)); m.active.add(s.key); m.revenue += num(s.revenue); m.sessions += 1; m.kwh += num(s.kwh); });
+    const firstMonth = new Map(all.map(p => [p.key, mkOf(p.firstDay)]));
+    const daysInMonth = k => { const [y, m] = k.split("-").map(Number); return new Date(Date.UTC(y, m, 0)).getUTCDate(); };
+    const months = mks.map((k, i) => {
+      const m = mAgg.get(k), prev = i ? mAgg.get(mks[i - 1]).active : new Set();
+      let fresh = 0, retained = 0, reactivated = 0, lost = 0;
+      m.active.forEach(key => { if (firstMonth.get(key) === k) fresh += 1; else if (prev.has(key)) retained += 1; else reactivated += 1; });
+      prev.forEach(key => { if (!m.active.has(key)) lost += 1; });
+      const active = m.active.size;
+      return { key: k, active, fresh, retained, reactivated, lost, revenue: r2(m.revenue), sessions: m.sessions, kwh: r2(m.kwh),
+        perClient: active ? r2(m.revenue / active) : 0, sessionsPerClient: active ? Math.round(m.sessions / active * 100) / 100 : 0,
+        retentionPct: prev.size ? (prev.size - lost) / prev.size * 100 : null,
+        partial: k === lastMk && Number(lastDay.slice(8, 10)) < daysInMonth(k) };
+    });
+
+    // ---- semanas: janelas de 7 dias terminando na última recarga ----
+    const weeks = [];
+    for (let i = c.weeks - 1; i >= 0; i--) {
+      const end = asOf - i * 7 * DAY, start = end - 7 * DAY;
+      const inWin = valid.filter(s => s.t > start && s.t <= end);
+      const act = new Set(inWin.map(s => s.key));
+      let fresh = 0; act.forEach(k => { const f = cli.get(k).first; if (f > start && f <= end) fresh += 1; });
+      weeks.push({ end, active: act.size, fresh, returning: act.size - fresh, revenue: r2(inWin.reduce((t, s) => t + num(s.revenue), 0)), sessions: inWin.length });
+    }
+
+    // ---- situação da base hoje ----
+    const status = STATUS.map(([id, label, from, to]) => {
+      const list = all.filter(p => { const d = Math.floor((asOf - p.last) / DAY); return d >= from && d <= to; });
+      const rec = list.filter(p => p.n >= 2);
+      return { id, label, from, to: Number.isFinite(to) ? to : null, clients: list.length, recurring: rec.length, single: list.length - rec.length, revenue: r2(list.reduce((t, p) => t + p.revenue, 0)) };
+    });
+
+    // ---- frequência × receita ----
+    const totalRev = all.reduce((t, p) => t + p.revenue, 0) || 1;
+    const frequency = FREQ.map(([id, label, from, to]) => {
+      const list = all.filter(p => p.n >= from && p.n <= to), rev = list.reduce((t, p) => t + p.revenue, 0);
+      return { id, label, clients: list.length, clientsPct: list.length / all.length * 100, revenue: r2(rev), revenuePct: rev / totalRev * 100 };
+    });
+
+    // ---- tempo até a 2ª recarga (dias distintos) ----
+    const mature = all.filter(p => asOf - p.first >= c.maturityDays * DAY);
+    const gaps = mature.filter(p => p.days.length >= 2).map(p => dayIndex(p.days[1]) - dayIndex(p.days[0]));
+    const firstReturn = { mature: mature.length, returned: gaps.length, never: mature.length - gaps.length, medianDays: median(gaps),
+      returnPct: mature.length ? gaps.length / mature.length * 100 : 0,
+      buckets: RETURN.map(([id, label, from, to]) => ({ id, label, clients: gaps.filter(g => g >= from && g <= to).length })) };
+
+    // ---- concentração (receita dos últimos 90 dias) ----
+    const rev90 = new Map();
+    valid.forEach(s => { if (asOf - s.t < 90 * DAY) rev90.set(s.key, (rev90.get(s.key) || 0) + num(s.revenue)); });
+    const r90 = [...rev90.values()].filter(v => v > 0).sort((a, b) => b - a), tot90 = r90.reduce((t, v) => t + v, 0);
+    const shareTop = pct => { const n = Math.max(1, Math.round(r90.length * pct / 100)); return tot90 ? r90.slice(0, n).reduce((t, v) => t + v, 0) / tot90 * 100 : 0; };
+    const pareto = { clients: r90.length, total: r2(tot90), top20: shareTop(20), points: [0, 5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map(x => ({ x, y: x ? shareTop(x) : 0 })) };
+
+    // ---- clientes por carregador nos últimos 30 dias ----
+    const siteMap = new Map();
+    valid.forEach(s => {
+      if (asOf - s.t >= 30 * DAY) return;
+      const x = siteMap.get(s.site) || siteMap.set(s.site, { site: s.site, clients: new Set(), revenue: 0, sessions: 0 }).get(s.site);
+      x.clients.add(s.key); x.revenue += num(s.revenue); x.sessions += 1;
+    });
+    const sites = [...siteMap.values()].map(x => {
+      let fresh = 0; x.clients.forEach(k => { if (asOf - cli.get(k).firstSite[x.site] < 30 * DAY) fresh += 1; });
+      return { site: x.site, clients: x.clients.size, fresh, recurring: x.clients.size - fresh, revenue: r2(x.revenue), sessions: x.sessions, perClient: x.clients.size ? r2(x.revenue / x.clients.size) : 0 };
+    }).sort((a, b) => b.clients - a.clients);
+
+    return { asOf, months, weeks, status, frequency, firstReturn, pareto, sites };
+  }
+
+  // ------------------------------------------------------------------
   // Pacote completo para a tela de Clientes
   // ------------------------------------------------------------------
   function customerWatch(sessions, o) {
@@ -446,5 +558,5 @@
   }
 
   global.UBY_ANALYTICS_CORE = Object.freeze({ DEFAULTS, customerProfiles, customerAlerts, segmentSummary, concentration, keyClients, siteTrend, loadProfile, kwhInHours,
-    priceLadder, listPrice, priceEvents, margin, breakeven, scenario, sweep, segmentScenario, customerWatch, comparePeriods });
+    priceLadder, listPrice, priceEvents, margin, breakeven, scenario, sweep, segmentScenario, customerWatch, comparePeriods, clientTrends });
 })(typeof window !== "undefined" ? window : globalThis);
