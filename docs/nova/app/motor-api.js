@@ -849,6 +849,9 @@
     return PAY_LABEL[key] || (/stripe|card|cart/i.test(raw) ? "Cartão" : /pix/i.test(raw) ? "Pix" : raw);
   }
   const isPriced = c => isExecutedCharge(c) && Number(c.energyKWh) >= 1 && Number(c.revenue) > 0;
+  const isRaioCharge = c => /^raio$/i.test(String(c.paymentType || c.sourcePlatform || "").trim());
+  // Dia local AAAA-MM-DD (as regras de taxa da Raio mudam por data).
+  const localDayKey = d => d instanceof Date && !Number.isNaN(d.getTime()) ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}` : "";
   function chargeBreakdown(charges = []) {
     const clientKey = c => safeText(c.userEmail).trim().toLowerCase() || safeText(c.userName).trim().toLowerCase();
     const totals = { revenue: sumBy(charges, c => c.revenue), energy: sumBy(charges, c => c.energyKWh), sessions: charges.filter(isExecutedCharge).length,
@@ -2071,11 +2074,6 @@
   // Nada aqui grava: é leitura e cálculo.
   // =====================================================================
   const CORE = () => window.UBY_FINANCE_CORE;
-  // Raio: recarga da operadora Raio; desde 01/12/2026 com split (taxa por pagamento + P3 na origem).
-  const isRaioCharge = c => /^raio$/i.test(String(c.paymentType || c.sourcePlatform || "").trim());
-  const RAIO_SPLIT_FROM = new Date(2026, 11, 1);
-  const raioSplit = c => { const d = c.startDate instanceof Date ? c.startDate : new Date(c.startDate); return !Number.isNaN(d.getTime()) && d >= RAIO_SPLIT_FROM; };
-  const raioPixFee = v => (Number(v) > 0 ? Math.round(Math.max(0.49 + Number(v) * 0.03, 1.49) * 100) / 100 : 0);
   const n0 = v => { const x = Number(v); return Number.isFinite(x) ? x : 0; };
   const FV2 = { stamp: "", rows: null, unitData: null, months: [], rowMonths: new Map(), eligible: new Map(), matrix: new Map(), results: new Map() };
   const FIX_LABELS = {
@@ -2288,6 +2286,7 @@
   // Regra fixa do carregador ↔ conta mensal do mesmo tipo (mesma ligação de Parâmetros · Custos e contas).
   // De out/2026 em diante o resultado usa a conta do mês (pago, ou previsto sem baixa); setembro já fechado fica.
   const BILL_RULES_FROM = "2026-10";
+  const ENERGY_AVG_FROM = "2026-11";
   const COST_KINDS = [/internet|dados|chip|camera|câmera/i, /alug|loca|vaga/i, /segur/i, /manut/i, /limpez|conserva/i, /monitor|telemetr/i, /licen|software/i];
   const costKindOf = txt => COST_KINDS.findIndex(re => re.test(String(txt || "")));
   function billRuleValues(row, mk, rules) {
@@ -2322,7 +2321,10 @@
         // Mês em andamento com a fatura dele já lançada: a projeção é kWh vendidos até agora × custo médio por kWh
         // da fatura (Copel + usina/arrendamento), não a fatura inteira — ela só vale inteira no fechamento
         // (usuário, 09/11/2026).
-        if (mk === monthKey(new Date()) && energyInvoice.parts?.length) {
+        // De nov/2026 em diante vale também no mês fechado (usuário, 01/12/2026: "manter o raciocínio, diluir no
+        // mês seguinte, não ficar pro mês anterior"): a fatura cobre a leitura (ex.: RK 06/10–06/11), então cada
+        // mês paga só os kWh que vendeu × o custo médio; o resto da leitura já foi custo do mês dele.
+        if ((mk === monthKey(new Date()) || mk >= ENERGY_AVG_FROM) && energyInvoice.parts?.length) {
           const del = energyInvoice.parts.reduce((s, p) => s + n0(p.deliveredKWh), 0);
           const kwh = charges.reduce((s, c) => s + n0(c.energyKWh), 0);
           if (del > 0) {
@@ -2361,9 +2363,8 @@
       dcRevenue: charges.filter(c => chargerKind(c) === "dc").reduce((s, c) => s + c.revenue, 0),
       // Recargas da Raio (operadora em paralelo com a Spott): taxa e gestão próprias no financeiro.
       raioRevenue: charges.filter(isRaioCharge).reduce((s, c) => s + c.revenue, 0),
-      // Desde dez/2026 a Raio cobra por pagamento (Pix R$ 0,49 + 3%, mínimo R$ 1,49) e o split retém a P3.
-      raioSplitRevenue: charges.filter(c => isRaioCharge(c) && raioSplit(c)).reduce((s, c) => s + c.revenue, 0),
-      raioSplitFee: charges.filter(c => isRaioCharge(c) && raioSplit(c)).reduce((s, c) => s + raioPixFee(c.revenue), 0),
+      // Retenção da Raio por operação (taxa com fixo/mínimo, P3 na origem): precisa do dia e do gateway de cada uma.
+      raioCharges: charges.filter(isRaioCharge).map(c => ({ revenue: c.revenue, day: localDayKey(c.startDate), card: /stripe/i.test(`${c.paymentMethod || ""} ${c.rawStatus || ""}`) })),
       courtesy: { treatment: courtesy.treatment, energy: courtesy.energy, energyCost: courtesy.energyCost, commercialEnergy: courtesy.commercialEnergy, charges: courtesy.charges, revenue: courtesy.revenue },
       planning, matrixItems: fv2MatrixItems(row, mk, fixes), energyInvoice, areaAdjust,
       // Imposto da UBY sobre o recebido, já no carregador (usuário, 26/10/2026: "aparecer já no relatório e nas
