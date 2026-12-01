@@ -715,8 +715,28 @@
     const sit = b => b.paid ? "paga" : schedOf(b) ? (schedOf(b).date <= today ? "debitar" : "agendada") : dueOf(b) < today ? "vencida" : dueOf(b) === today ? "hoje" : dueOf(b) <= in7 ? "7dias" : "aberta";
     const SIT = { paga: ["ok", "Paga"], vencida: ["bad", "Vencida"], hoje: ["warn", "Vence hoje"], "7dias": ["warn", "Próximos 7 dias"], aberta: ["neutral", "Em aberto"], agendada: ["dc", "Agendada no banco"], debitar: ["warn", "Agendada · confirme no extrato"] };
     // Documentos (boleto, NF) ligados à conta: pela marca "conta:<chave>" ou pelo custo da matriz + competência.
-    const docsOf = b => (data.billDocs || []).filter(d => String(d.notes || "").includes(`conta:${b.key}`) || (b.kind === "matriz" && d.matrix_cost_id === b.billId && d.competence_key === b.monthKey));
+    // Contas mescladas (duplicidade resolvida): os documentos da conta removida passam a aparecer na que ficou.
+    const merged = bs.p.merged || {};
+    const docKeys = b => [b.key, ...Object.keys(merged).filter(k => merged[k] === b.key)];
+    const docsOf = b => (data.billDocs || []).filter(d => docKeys(b).some(k => { const [id, mk] = k.split("|");
+      return String(d.notes || "").includes(`conta:${k}`) || ((b.kind === "matriz" || k !== b.key) && d.matrix_cost_id === id && d.competence_key === mk); }));
     const all = bs.bills.filter(b => b.amount > 0);
+    // Possível duplicidade: mesmo carregador, mesmo valor e vencimento com até 10 dias de diferença
+    // (ex.: pagamento programado "Copel" e a fatura da Copel lançada em Energia).
+    const normSt = v => String(v || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/^uby recharge\s*-\s*/, "").replace(/[^a-z0-9]+/g, " ").trim();
+    const dDays = (a, b) => Math.abs((new Date(`${dueOf(a)}T12:00:00`) - new Date(`${dueOf(b)}T12:00:00`)) / 86400000);
+    const dupsOf = b => all.filter(o => o.key !== b.key && Math.abs(o.amount - b.amount) < 0.01 && normSt(o.station) === normSt(b.station) && dDays(o, b) <= 10);
+    const dupBox = b => {
+      const d = dupsOf(b); if (!d.length) return "";
+      const names = d.map(o => `"${esc(o.name)}"`).join(", ");
+      const mine = billSched(b) && !b.paid;
+      const acts = mine ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">
+          ${d.filter(o => !billSched(o)).map(o => `<button class="btn" data-c-merge="${esc(b.key)}|${esc(o.key)}" type="button" style="height:26px;padding:0 9px;font-size:12px" title="Mantém &quot;${esc(o.name)}&quot;, leva para ela o boleto e o agendamento deste e remove este pagamento programado" ${can}>⇄ Mesclar com "${esc(o.name)}"</button>`).join("")}
+          <button class="btn ghost" data-pay-end="${esc(b.billId)}" data-month="${esc(b.monthKey)}" type="button" style="height:26px;padding:0 9px;font-size:12px;color:var(--uby-red)" ${can}>🗑 Excluir este</button></div>`
+        : d.some(o => billSched(o) && !o.paid) ? `<small>use Mesclar ou Excluir na linha do pagamento programado</small>`
+        : `<small>abra a conta (✎) para corrigir ou excluir</small>`;
+      return `<div style="margin-top:4px"><span class="badge warn">possível duplicidade</span><small>mesmo carregador e valor que ${names}</small>${acts}</div>`;
+    };
     const VIEWS = [...(f.day ? [["dia", `Dia ${fmtDay(f.day)}`, b => !b.paid && dueOf(b) === f.day]] : []), ["vencidas", "Vencidas", b => sit(b) === "vencida" || sit(b) === "debitar"], ["hoje", "Vencem hoje", b => sit(b) === "hoje"], ["7dias", "Próximos 7 dias", b => !b.paid && dueOf(b) >= today && dueOf(b) <= in7],
       ["abertas", "Todas em aberto", b => !b.paid], ["mes", "Vencem no mês", b => dueOf(b).slice(0, 7) === f.month], ["pagas", "Pagas no mês", b => b.paid && paidOf(b).slice(0, 7) === f.month]];
     const view = VIEWS.find(v => v[0] === f.view) || VIEWS[3];
@@ -912,7 +932,7 @@
           <tbody>${rows.map(b => `<tr${sit(b) === "vencida" ? ' style="background:rgba(183,84,80,.06)"' : ""}>
             <td>${b.paid ? "" : `<input type="checkbox" data-cf-sel="${esc(b.key)}" ${sel.has(b.key) ? "checked" : ""}>`}</td>
             <td><strong>${fmtDay(dueOf(b))}</strong>${sit(b) === "vencida" ? `<small style="color:var(--uby-red)">há ${Math.round((new Date(`${today}T12:00:00`) - new Date(`${dueOf(b)}T12:00:00`)) / 86400000)} dia(s)</small>` : ""}</td>
-            <td style="white-space:normal"><a class="edit-link" href="${billEditHref(b)}" title="Abrir onde esta conta é editada"><strong>${esc(b.name)}</strong><span aria-hidden="true"> ✎</span></a><small>${esc(billKindLabel(b))}${b.supplier ? ` · ${esc(b.supplier)}` : ""}</small>${docsOf(b).map(d => `<button class="btn ghost" data-doc-open="${esc(d.id)}" type="button" title="${esc(d.file_name || "documento")}" style="height:22px;padding:0 7px;font-size:11px;margin-top:3px">📄 ${esc({ boleto: "Boleto", nota_fiscal: "NF", fatura: "Fatura", recibo: "Comprovante", contrato: "Contrato" }[d.document_type] || "Documento")}</button>`).join(" ")}</td>
+            <td style="white-space:normal"><a class="edit-link" href="${billEditHref(b)}" title="Abrir onde esta conta é editada"><strong>${esc(b.name)}</strong><span aria-hidden="true"> ✎</span></a><small>${esc(billKindLabel(b))}${b.supplier ? ` · ${esc(b.supplier)}` : ""}</small>${docsOf(b).map(d => `<button class="btn ghost" data-doc-open="${esc(d.id)}" type="button" title="${esc(d.file_name || "documento")}" style="height:22px;padding:0 7px;font-size:11px;margin-top:3px">📄 ${esc({ boleto: "Boleto", nota_fiscal: "NF", fatura: "Fatura", recibo: "Comprovante", contrato: "Contrato" }[d.document_type] || "Documento")}</button>`).join(" ")}${dupBox(b)}</td>
             <td>${b.workId ? UBY.stationLink(b.workId, billCenter(b)) : esc(billCenter(b))}</td>
             <td><small>${esc(billCategory(b))}</small></td>
             <td class="num"><strong>${fmt.brl(b.amount)}</strong>${b.paidAmount !== null && b.paidAmount !== undefined && Math.abs(b.paidAmount - b.dueAmount) > 0.009 ? `<small>${b.kind === "area" ? "devido" : "previsto"} ${fmt.brl(b.dueAmount)}</small>` : ""}</td>
@@ -2760,11 +2780,7 @@
       });
     };
     // "Remover daqui em diante": encerra no mês anterior (o histórico e o que foi pago ficam); se nunca valeu antes, apaga.
-    target.querySelectorAll("[data-pay-end]").forEach(b => b.onclick = () => {
-      const id = b.dataset.payEnd, mk = b.dataset.month || ui.payMonth;
-      const it = w.loadMatrizCosts().find(c => c.id === id);
-      if (!it || !confirm(`Remover "${it.name}" de ${UBY.state.api?.monthName?.(mk) || mk} em diante?\nOs meses anteriores e os pagamentos já marcados continuam no histórico.`)) return;
-      run(target, w, `Remover ${it.name}`, async () => {
+    const endSchedPayment = async (id, mk) => {
         await resyncMatrix(w);
         const list = w.loadMatrizCosts();
         const cur = list.find(c => c.id === id && c.scheduledPayment);
@@ -2776,6 +2792,32 @@
         const fb = await awaitMatrixSave(w);
         if (ui.payEditing === id) { ui.payEditing = ""; ui.payForm = null; }
         return keep ? `encerrado em ${UBY.state.api?.monthName?.(prev) || prev}` : (fb || "removido");
+    };
+    target.querySelectorAll("[data-pay-end]").forEach(b => b.onclick = () => {
+      const id = b.dataset.payEnd, mk = b.dataset.month || ui.payMonth;
+      const it = w.loadMatrizCosts().find(c => c.id === id);
+      if (!it || !confirm(`Remover "${it.name}" de ${UBY.state.api?.monthName?.(mk) || mk} em diante?\nOs meses anteriores e os pagamentos já marcados continuam no histórico.`)) return;
+      run(target, w, `Remover ${it.name}`, () => endSchedPayment(id, mk));
+    });
+    // Mesclar duplicidade: fica a outra conta (ex.: fatura da Copel em Energia); o boleto anexado, o agendamento
+    // no banco e os vínculos com o extrato do pagamento programado passam para ela, e o programado é removido.
+    target.querySelectorAll("[data-c-merge]").forEach(b => b.onclick = () => {
+      const [fromKey, toKey] = b.dataset.cMerge.split("|");
+      const from = cBill(fromKey), to = cBill(toKey);
+      if (!from || !to) return;
+      if (!confirm(`Mesclar "${from.name}" em "${to.name}"?\n\nFica "${to.name}" (${fmt.brl(to.amount)}, vence ${fmtDay(to.due)}). O boleto, o agendamento no banco e os vínculos com o extrato de "${from.name}" passam para ela, e o pagamento programado "${from.name}" é removido de ${UBY.state.api?.monthName?.(from.monthKey) || from.monthKey} em diante.`)) return;
+      run(target, w, `Mesclar ${from.name} → ${to.name}`, async () => {
+        await w.UBY_SUPABASE.saveBankData(p => {
+          const merged = { ...(p.merged || {}) }, scheduled = { ...(p.scheduled || {}) }, links = { ...(p.links || {}) };
+          Object.keys(merged).forEach(k => { if (merged[k] === fromKey) merged[k] = toKey; });
+          merged[fromKey] = toKey;
+          if (scheduled[fromKey]) { if (!scheduled[toKey]) scheduled[toKey] = scheduled[fromKey]; delete scheduled[fromKey]; }
+          Object.keys(links).forEach(t => { if (links[t]?.bill === fromKey) links[t] = { ...links[t], bill: toKey }; });
+          return { statements: [], transactions: [], ...p, merged, scheduled, links };
+        }, { acao: "bill_merged", conta: fromKey, para: toKey });
+        ui.cfSel?.delete(fromKey);
+        const out = await endSchedPayment(from.billId, from.monthKey);
+        return `mesclado · ${out}`;
       });
     });
     // --- operação ---
