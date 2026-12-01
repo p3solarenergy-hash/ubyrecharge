@@ -221,7 +221,14 @@
       const head = rows[end + 1] || [], li = w.findColumnIndex(head, ["Local"]);
       if (li >= 0) for (let i = end + 2; i < rows.length; i++) { const v = w.rowCellText(rows[i] || [], li).trim(); if (v && v !== "-") locals.add(v); }
     }
-    const base = v => v.replace(/\s*[-–]?\s*\d+(?:[.,]\d+)?\s*kw\s*$/i, "").trim();
+    // Raio hoje (dez/2026) só nos dois DC da Spott: Central JK (80 kW, posto-central-jk) e Robert Koch
+    // (60 kW, malassise). Pelo nome, qualquer variação cai no Local oficial da Spott; o resto, pela regra geral.
+    const base = v => {
+      const n = v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+      if (/robert\s*koch/.test(n)) return "UBY RECHARGE - ROBERT KOCH";
+      if (/central\s*jk/.test(n) && !/\bac\b/.test(n)) return "UBY RECHARGE - CENTRAL JK";
+      return v.replace(/\s*[-–]?\s*\d+(?:[.,]\d+)?\s*kw\s*$/i, "").trim();
+    };
     if (locals.size === 1) { const v = [...locals][0]; return { local: `RAIO | ${v}`, routeAs: base(v) }; }
     if (locals.size > 1) return { local: `RAIO | ${[...locals].join(" + ")}`, routeAs: "",
       error: `Relatório da Raio com ${locals.size} locais (${[...locals].join(", ")}). Exporte um relatório por local na Raio (filtro "Selecione um local") ou escolha a obra.` };
@@ -401,7 +408,7 @@
       const { data } = await sb.auth.getUser();
       const g = ui.auto.groups, bad = g.filter(x => !["ok", "igual"].includes(x.status)).length + ui.auto.errors.length;
       await sb.from("app_audit_log").insert({
-        modulo: "recargas", entidade_tipo: "importacao_automatica", entidade_id: "spott", acao: "importacao_automatica",
+        modulo: "recargas", entidade_tipo: "importacao_automatica", entidade_id: g.length && g.every(x => x.platform === "Raio") ? "raio" : "spott", acao: "importacao_automatica",
         resumo: { origem: robot ? "robo" : "manual", em: new Date().toISOString(), ok: !bad, problemas: bad,
           locais: g.map(x => ({ local: x.local, mes: x.month, obra: x.workId, status: x.status, recargas: x.unique })) },
         usuario_id: data?.user?.id || null, usuario_email: data?.user?.email || null
@@ -768,7 +775,7 @@ O motor ainda confere o Local oficial de cada obra antes de gravar.`)) { el.valu
     try { sb = window.UBY_SUPABASE?.client?.(); } catch (_) {}
     if (!anchor || !sb) return false;
     const { data, error } = await sb.from("app_audit_log").select("created_at,resumo")
-      .eq("acao", "importacao_automatica").order("created_at", { ascending: false }).limit(1);
+      .eq("acao", "importacao_automatica").neq("entidade_id", "raio").order("created_at", { ascending: false }).limit(1);
     let pill = document.getElementById("robotStatus");
     if (error || !data?.length) { if (pill) pill.remove(); return true; }
     const row = data[0], r = row.resumo || {}, at = new Date(row.created_at);

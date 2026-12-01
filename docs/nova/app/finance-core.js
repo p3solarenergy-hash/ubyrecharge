@@ -221,13 +221,17 @@
     const courtesy = input.courtesy || { treatment: "operational", energy: 0, energyCost: 0, commercialEnergy: energy, charges: 0, revenue: 0 };
     const commercialEnergy = courtesy.treatment === "partner_absorbed" ? num(courtesy.commercialEnergy) : energy;
 
-    // Raio (desde nov/2026, junto com a Spott no Robert Koch): as recargas dela pagam a taxa da Raio
-    // (3% do bruto, cfg.raioPlatformPct), não a da Spott. Ainda sem split: o líquido inteiro cai na UBY
-    // (Pix D+1), a UBY paga a gestão da P3 (managementPct do bruto) e recolhe imposto sobre tudo que recebeu.
+    // Raio (desde nov/2026; Robert Koch e Central JK). Até nov/2026: taxa de 3% do bruto (cfg.raioPlatformPct),
+    // sem split: o líquido inteiro caía na UBY, que pagava a gestão da P3 e recolhia imposto sobre tudo.
+    // Desde dez/2026 (input.raioSplitRevenue/raioSplitFee, calculados por recarga no motor): taxa do Pix
+    // R$ 0,49 + 3% por pagamento, mínimo R$ 1,49, e os 5% da P3 retidos no split (não passam pela UBY,
+    // ficam fora da base do imposto). Ex.: R$ 13,14 → Pix 1,49, P3 0,65, UBY 11,00.
     const raioRevenue = Math.min(Math.max(num(input.raioRevenue), 0), revenue);
+    const raioSplitRevenue = Math.min(Math.max(num(input.raioSplitRevenue), 0), raioRevenue);
+    const raioLegacyRevenue = raioRevenue - raioSplitRevenue;
     const raioPct = cfg.raioPlatformPct === undefined || cfg.raioPlatformPct === null || cfg.raioPlatformPct === "" ? 3 : num(cfg.raioPlatformPct);
     const spottRevenue = revenue - raioRevenue;
-    const raioPlatform = raioRevenue * raioPct / 100;
+    const raioPlatform = raioLegacyRevenue * raioPct / 100 + Math.max(num(input.raioSplitFee), 0);
     const platform = spottRevenue * num(cfg.platformPct) / 100 + raioPlatform;
     // Parceria: a Spott retém a plataforma antes de repassar; gestão e royalty incidem sobre o líquido.
     const feesOnNet = !!fixes.partnerNetBase && (model === "third_party_management" || model === "management_only");
@@ -287,8 +291,9 @@
     const areaAtSource = receivedTax && receivedTax.areaAtSource ? areaParticipation : 0;
     // Imposto sobre o que entra na conta da UBY: com o split na origem, a parte da área nem passa pela UBY e fica
     // fora da base; antes do split (ex.: Aurora set/2026) a UBY recebeu tudo e recolhe sobre tudo.
-    // A gestão da P3 sobre a Raio passa pela UBY (sem split ainda): fica na base.
-    const raioP3ViaUby = (model === "uby" || model === "hybrid") ? raioManagement : 0;
+    // A gestão da P3 sobre a Raio passou pela UBY até nov/2026 (sem split): essa parte fica na base.
+    // Desde dez/2026 o split retém os 5% da P3 na origem: fora da base.
+    const raioP3ViaUby = (model === "uby" || model === "hybrid") ? raioLegacyRevenue * num(cfg.managementPct) / 100 : 0;
     const receivedBase = receivedTax ? Math.max(0, totalRevenue - platform - (management - raioP3ViaUby) - areaAtSource) : 0;
     if (receivedTax) taxes = receivedBase * num(receivedTax.pct) / 100;
     const costs = energyCost + extraCosts + taxes;
@@ -333,7 +338,7 @@
     return {
       monthKey: input.monthKey || "", operationModel: model,
       revenue, chargingRevenue: revenue, energy, commercialEnergy, acRevenue, dcRevenue,
-      extraRevenue, marketingRevenue, totalRevenue, spottAdjust, raioRevenue, raioPlatform, raioManagement, receivedBase, areaAtSource, taxRateReceived: receivedTax ? num(receivedTax.pct) : 0,
+      extraRevenue, marketingRevenue, totalRevenue, spottAdjust, raioRevenue, raioSplitRevenue, raioPlatform, raioManagement, receivedBase, areaAtSource, taxRateReceived: receivedTax ? num(receivedTax.pct) : 0,
       management, platform, ubyRoyalty, feesOnNet, taxes, energyCost, energyComposition: comp, courtesyInvoiceExcluded,
       localExtraCosts, matrizCost, matrizTaxCost, matrizDedicatedCost, matrizCash, extraCosts, areaSharePct, areaParticipation, areaParticipationCalc,
       preAreaNet, operationNet, acNet, dcNet, unknownNet,
@@ -354,7 +359,7 @@
   }
 
   // Campos que somam entre meses/carregadores.
-  const ADDITIVE = ["revenue", "chargingRevenue", "energy", "commercialEnergy", "acRevenue", "dcRevenue", "extraRevenue", "marketingRevenue", "totalRevenue", "spottAdjust", "raioRevenue", "raioPlatform", "raioManagement", "receivedBase", "areaAtSource",
+  const ADDITIVE = ["revenue", "chargingRevenue", "energy", "commercialEnergy", "acRevenue", "dcRevenue", "extraRevenue", "marketingRevenue", "totalRevenue", "spottAdjust", "raioRevenue", "raioSplitRevenue", "raioPlatform", "raioManagement", "receivedBase", "areaAtSource",
     "management", "platform", "ubyRoyalty", "taxes", "energyCost", "courtesyInvoiceExcluded", "localExtraCosts", "matrizCost", "matrizTaxCost", "matrizDedicatedCost", "matrizCash", "extraCosts",
     "areaParticipation", "preAreaNet", "operationNet", "ubyNet", "p3SocietyProfit", "partnerShare", "p3Gross", "p3OperationalResult", "ownResult", "paybackBase",
     "saRetention", "ubyDistributable", "investorDistribution", "partnerInvestorDistribution", "finalDistribution", "ubyRetained", "totalOperatingCost",

@@ -2071,6 +2071,11 @@
   // Nada aqui grava: é leitura e cálculo.
   // =====================================================================
   const CORE = () => window.UBY_FINANCE_CORE;
+  // Raio: recarga da operadora Raio; desde 01/12/2026 com split (taxa por pagamento + P3 na origem).
+  const isRaioCharge = c => /^raio$/i.test(String(c.paymentType || c.sourcePlatform || "").trim());
+  const RAIO_SPLIT_FROM = new Date(2026, 11, 1);
+  const raioSplit = c => { const d = c.startDate instanceof Date ? c.startDate : new Date(c.startDate); return !Number.isNaN(d.getTime()) && d >= RAIO_SPLIT_FROM; };
+  const raioPixFee = v => (Number(v) > 0 ? Math.round(Math.max(0.49 + Number(v) * 0.03, 1.49) * 100) / 100 : 0);
   const n0 = v => { const x = Number(v); return Number.isFinite(x) ? x : 0; };
   const FV2 = { stamp: "", rows: null, unitData: null, months: [], rowMonths: new Map(), eligible: new Map(), matrix: new Map(), results: new Map() };
   const FIX_LABELS = {
@@ -2355,7 +2360,10 @@
       acRevenue: charges.filter(c => chargerKind(c) === "ac").reduce((s, c) => s + c.revenue, 0),
       dcRevenue: charges.filter(c => chargerKind(c) === "dc").reduce((s, c) => s + c.revenue, 0),
       // Recargas da Raio (operadora em paralelo com a Spott): taxa e gestão próprias no financeiro.
-      raioRevenue: charges.filter(c => /^raio$/i.test(String(c.paymentType || c.sourcePlatform || "").trim())).reduce((s, c) => s + c.revenue, 0),
+      raioRevenue: charges.filter(isRaioCharge).reduce((s, c) => s + c.revenue, 0),
+      // Desde dez/2026 a Raio cobra por pagamento (Pix R$ 0,49 + 3%, mínimo R$ 1,49) e o split retém a P3.
+      raioSplitRevenue: charges.filter(c => isRaioCharge(c) && raioSplit(c)).reduce((s, c) => s + c.revenue, 0),
+      raioSplitFee: charges.filter(c => isRaioCharge(c) && raioSplit(c)).reduce((s, c) => s + raioPixFee(c.revenue), 0),
       courtesy: { treatment: courtesy.treatment, energy: courtesy.energy, energyCost: courtesy.energyCost, commercialEnergy: courtesy.commercialEnergy, charges: courtesy.charges, revenue: courtesy.revenue },
       planning, matrixItems: fv2MatrixItems(row, mk, fixes), energyInvoice, areaAdjust,
       // Imposto da UBY sobre o recebido, já no carregador (usuário, 26/10/2026: "aparecer já no relatório e nas
