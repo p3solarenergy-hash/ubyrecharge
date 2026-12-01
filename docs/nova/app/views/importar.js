@@ -211,6 +211,30 @@
     return { workId: id, auto: true, how: official && n ? "Mapa oficial do motor + histórico confirmam esta obra" : official ? "Mapa oficial do motor" : "Histórico: este Local só foi gravado nesta obra" };
   }
 
+  // Raio: Local de destino pelo que vem na aba Transações. "UBY RECHARGE - CENTRAL JK 80 KW" é o
+  // Local da Spott "UBY RECHARGE - CENTRAL JK" com a potência no fim; sem a potência, o mapa oficial
+  // do motor acha a obra. Relatório sem transações (só antes de dez/2026) segue a regra antiga:
+  // Robert Koch, único com Raio até nov/2026.
+  function raioRoute(w, rows, end, c, headerRow) {
+    const locals = new Set();
+    if (end >= 0) {
+      const head = rows[end + 1] || [], li = w.findColumnIndex(head, ["Local"]);
+      if (li >= 0) for (let i = end + 2; i < rows.length; i++) { const v = w.rowCellText(rows[i] || [], li).trim(); if (v && v !== "-") locals.add(v); }
+    }
+    const base = v => v.replace(/\s*[-–]?\s*\d+(?:[.,]\d+)?\s*kw\s*$/i, "").trim();
+    if (locals.size === 1) { const v = [...locals][0]; return { local: `RAIO | ${v}`, routeAs: base(v) }; }
+    if (locals.size > 1) return { local: `RAIO | ${[...locals].join(" + ")}`, routeAs: "",
+      error: `Relatório da Raio com ${locals.size} locais (${[...locals].join(", ")}). Exporte um relatório por local na Raio (filtro "Selecione um local") ou escolha a obra.` };
+    let from = null; try { from = w.eval("RAIO_COUNTS_FROM"); } catch (_) {}
+    const dec = from ? new Date(from.getFullYear(), from.getMonth() + 1, 1) : new Date(2026, 11, 1);
+    const dates = rows.slice((headerRow || 0) + 1, end >= 0 ? end : rows.length)
+      .map(r => w.rowCellText(r || [], c.date)).filter(v => /^\d{2}\/\d{2}\/\d{4}$/.test(v))
+      .map(v => { const [d, m, y] = v.split("/").map(Number); return new Date(y, m - 1, d); });
+    if (dates.length && dates.every(d => d < dec)) return { local: "RAIO | UBY RECHARGE - ROBERT KOCH", routeAs: "UBY RECHARGE - ROBERT KOCH" };
+    return { local: "RAIO | (sem Local)", routeAs: "",
+      error: "Relatório da Raio sem a aba Transações: não dá para saber a estação (a Raio está no Robert Koch e no Central JK). Exporte por local ou escolha a obra." };
+  }
+
   // Leitores por plataforma. Spott: layout "spott" do motor. Move: é o layout padrão
   // (Recarga(ID), Estação na coluna B, "Início - Fim" na M), um arquivo com todas as
   // estações; lida pelas MESMAS colunas que parseRechargeRow usa para o padrão UBY.
@@ -227,15 +251,17 @@
         kwh: r => Number(w.parseNumber(w.readCell(r, c.energy))) || 0,
         brl: r => Number(w.parseNumber(w.readCell(r, c.totalValue))) || 0 };
     }
-    // Raio: relatório de fechamento (linhas por dia + aba Transações anexada pelo motor). Sem Local nas
-    // linhas do dia: é o carregador da Raio no Robert Koch (único com Raio, nov/2026). O arquivo vai
-    // inteiro em cada mês (o motor separa por data e não duplica); a conferência conta as Cargas.
+    // Raio: relatório de fechamento (linhas por dia + aba Transações anexada pelo motor). As linhas
+    // do dia não têm Local: a estação sai da coluna Local da aba Transações (dez/2026: a Raio entrou
+    // também no Central JK, então não dá mais para supor Robert Koch). O robô baixa um relatório por
+    // local; arquivo com mais de um local não tem destino certo e fica para escolha manual.
+    // O arquivo vai inteiro em cada mês (o motor separa por data e não duplica).
     if (layout.type === "raio") {
       const c = layout.cols, end = (rows || []).findIndex(r => r && r[0] === "__ABA__");
+      const route = raioRoute(w, rows, end, c, layout.headerRow);
       return { platform: "Raio", headerRow: layout.headerRow, whole: true, stopAt: end >= 0 ? end : (rows || []).length,
-        routeAs: "UBY RECHARGE - ROBERT KOCH",
-        skip: r => !/^\d{2}\/\d{2}\/\d{4}$/.test(w.rowCellText(r, c.date)),
-        local: () => "RAIO | UBY RECHARGE - ROBERT KOCH",
+        routeAs: route.routeAs, routeError: route.error,
+        local: () => route.local,
         // Mesma regra do motor: recarga da Raio antes de nov/2026 conta em 01/11 (outubro já fechou).
         date: r => { const d = w.parseDate(w.rowCellText(r, c.date) + " 12:00"); let from = null; try { from = w.eval("RAIO_COUNTS_FROM"); } catch (_) {} return d && from && d < from ? new Date(from) : d; },
         id: r => w.rowCellText(r, c.date),
@@ -314,7 +340,7 @@
             { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
         }
         return { source: file.name, platform: rd.platform, local: g.local, month: g.month === "unknown" ? "" : g.month, charges: g.charges, unique: rd.count ? g.sessions : g.ids.size, raioIds: g.raioIds, uEnergy: g.uEnergy, uRevenue: g.uRevenue,
-          energy: g.energy, revenue: g.revenue, starts: g.starts, ...routeLocal(w, rd.routeAs || g.local, hist, works), part, status: "pronto", msg: "" };
+          energy: g.energy, revenue: g.revenue, starts: g.starts, ...(rd.routeError ? { workId: "", how: rd.routeError } : routeLocal(w, rd.routeAs || g.local, hist, works)), part, status: "pronto", msg: "" };
       })
     };
   }
