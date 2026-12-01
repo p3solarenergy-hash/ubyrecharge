@@ -154,12 +154,30 @@
   // Base estável de uma conta (sem o mês), para lembrar "esta descrição do banco paga esta conta".
   const billBase = b => String(b.billId || b.costId || String(b.key || "").split("|")[0]);
 
+  // Saída que o banco devolveu (conta de destino com erro): o dinheiro voltou como entrada, mesmo favorecido e
+  // mesmo valor, no mesmo dia ou até 10 dias depois. As duas pontas se anulam: nem a saída pede conta, nem a
+  // entrada conta como recebimento. Vínculo manual numa saída vale mais que a detecção (ela fica como está).
+  // Devolve { out: Set de ids de saídas devolvidas, inn: Set de ids das entradas de devolução }.
+  function returnedPairs(transactions, links = {}) {
+    const out = new Set(), inn = new Set();
+    const list = transactions || [];
+    const back = t => /enviad|estorn|devol/.test(norm(t.type));
+    list.filter(t => t.amount > 0 && back(t)).forEach(c => {
+      const who = norm(c.description);
+      const o = list.find(t => t.amount < 0 && !out.has(t.id) && !links[t.id] && norm(t.description) === who
+        && r2(-t.amount) === r2(c.amount) && days(c.date, t.date) >= 0 && days(c.date, t.date) <= 10);
+      if (o) { out.add(o.id); inn.add(c.id); }
+    });
+    return { out, inn };
+  }
+
   // Conferência. Casa cada saída (ou grupo de saídas ao mesmo favorecido em até 3 dias) com
   // uma conta (ou com contas do mesmo fornecedor que somam o mesmo valor), por valor e data.
   // rules: { [descrição normalizada]: [base da conta…] } — aprendido com as confirmações.
   // Cada saída sai com state: "conciliado" (confirmada/paga), "confirmar" (sugestão), "sem-conta" ou "ignorado".
   function reconcile(transactions, bills, links = {}, rules = {}) {
-    const outs = transactions.filter(t => t.amount < 0).map(t => ({ ...t, value: r2(-t.amount), who: norm(t.description) }));
+    const ret = returnedPairs(transactions, links);
+    const outs = transactions.filter(t => t.amount < 0 && !ret.out.has(t.id)).map(t => ({ ...t, value: r2(-t.amount), who: norm(t.description) }));
     const byKey = new Map(bills.map(b => [b.key, b]));
     const billTx = new Map(), txBill = new Map(), ignored = new Map();
     const link = (txs, keys, how) => {
@@ -251,14 +269,15 @@
       return { ...t, bills: keys, how, state, expected, parts: group.length, groupTotal, diff: keys.length ? r2(groupTotal - expected) : 0, ignored: ignored.has(t.id), note: ignored.get(t.id) || "",
         hint: state === "sem-conta" ? hintFor(t) : null };
     });
-    return { bills: billRows, outflows: txRows, unmatched: txRows.filter(t => !t.bills.length && !t.ignored) };
+    return { bills: billRows, outflows: txRows, unmatched: txRows.filter(t => !t.bills.length && !t.ignored), returned: transactions.filter(t => ret.out.has(t.id) || ret.inn.has(t.id)) };
   }
 
   // Entradas por mês e origem. links[id].source corrige a origem à mão (ex.: repasse da Spott que
   // chegou por outra conta).
   function inflows(transactions, links = {}) {
     const out = {};
-    transactions.filter(t => t.amount > 0).forEach(t => {
+    const ret = returnedPairs(transactions, links);
+    transactions.filter(t => t.amount > 0 && !ret.inn.has(t.id)).forEach(t => {
       const mk = t.date.slice(0, 7), src = links[t.id]?.source || inflowSource(t);
       out[mk] = out[mk] || {};
       out[mk][src] = r2((out[mk][src] || 0) + t.amount);
@@ -294,7 +313,8 @@
   function taxPlan(transactions, links = {}, cfg = {}) {
     const t = { ...TAX, ...cfg };
     const byMonth = {};
-    (transactions || []).filter(x => x.amount > 0).forEach(x => {
+    const ret = returnedPairs(transactions, links);
+    (transactions || []).filter(x => x.amount > 0 && !ret.inn.has(x.id)).forEach(x => {
       const mk = String(x.date).slice(0, 7);
       if (mk < t.from) return;
       const src = links[x.id]?.source || inflowSource(x);
@@ -365,5 +385,5 @@
     return { costs: list, report, changed: report.added.length + report.updated.length + report.removed.length > 0 };
   }
 
-  global.UBY_BANK = Object.freeze({ parseRows, parseCSV, parseOFX, merge, removeStatement, reconcile, inflows, inflowSource, isoDate, num, norm, billBase, taxPlan, applyTaxPlan, TAX });
+  global.UBY_BANK = Object.freeze({ parseRows, parseCSV, parseOFX, merge, removeStatement, reconcile, returnedPairs, inflows, inflowSource, isoDate, num, norm, billBase, taxPlan, applyTaxPlan, TAX });
 })(typeof window !== "undefined" ? window : globalThis);

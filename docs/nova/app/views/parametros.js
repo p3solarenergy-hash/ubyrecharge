@@ -1063,7 +1063,8 @@
     const infl = window.UBY_BANK ? window.UBY_BANK.inflows(bs.tx, bs.p.links || {}) : {};
     // Entradas do mês, com a origem corrigível à mão (fica guardada no extrato).
     const SRCS = ["Spott", "Move", "Cartão (vendas)", "Rendimentos", "Outras entradas", "Não é da UBY (devolver)"];
-    const inMonth = bs.tx.filter(t => t.amount > 0 && t.date.slice(0, 7) === mk).sort((a, b) => a.date.localeCompare(b.date));
+    const retIn = window.UBY_BANK ? window.UBY_BANK.returnedPairs(bs.tx, bs.p.links || {}).inn : new Set();
+    const inMonth = bs.tx.filter(t => t.amount > 0 && !retIn.has(t.id) && t.date.slice(0, 7) === mk).sort((a, b) => a.date.localeCompare(b.date));
     const srcOf = t => (bs.p.links || {})[t.id]?.source || window.UBY_BANK.inflowSource(t);
     const inflMonths = Object.keys(infl).sort().reverse();
     const inflSrc = ["Spott", "Move", "Cartão (vendas)", "Rendimentos", "Outras entradas", "Não é da UBY (devolver)"].filter(s => inflMonths.some(m => infl[m][s]));
