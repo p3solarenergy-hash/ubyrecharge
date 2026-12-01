@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>UBY Recharge · Investidores</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=block" rel="stylesheet">
+<style>
+:root{--mid:#0A1628;--deep:#06101F;--soft:#10213A;--volt:#00FF85;--volt2:#00D96F;--solar:#FFD600;--cyan:#00E5FF;--white:#fff;--mist:#F5F7FA;--stone:#8A95A5;--border:#253650}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1920px;height:1080px;overflow:hidden;background:var(--deep);font-family:Poppins,Inter,Arial,sans-serif;color:var(--white)}
+#stage{position:relative;width:1920px;height:1080px;overflow:hidden;background:radial-gradient(1200px 800px at 75% 20%,#12305a 0%,var(--mid) 45%,var(--deep) 100%)}
+#grid{position:absolute;inset:-200px;background-image:linear-gradient(rgba(0,229,255,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(0,229,255,.05) 1px,transparent 1px);background-size:80px 80px}
+.scene{position:absolute;inset:0;opacity:0;padding:110px 140px}
+.kicker{font-size:28px;font-weight:600;letter-spacing:6px;text-transform:uppercase;color:var(--volt)}
+.h1{font-size:84px;font-weight:700;line-height:1.08;letter-spacing:-2px;margin-top:22px}
+.h2{font-size:60px;font-weight:700;line-height:1.1;letter-spacing:-1px;margin-top:18px}
+.muted{color:var(--stone)}
+.volt{color:var(--volt)}.solar{color:var(--solar)}.cyan{color:var(--cyan)}
+.cards{display:flex;gap:36px;margin-top:80px}
+.card{flex:1;background:rgba(16,33,58,.85);border:1px solid var(--border);border-radius:28px;padding:44px 40px;min-height:300px}
+.card .ic{width:76px;height:76px;border-radius:20px;display:flex;align-items:center;justify-content:center;font-size:40px;font-weight:800;color:var(--mid);background:var(--volt)}
+.card h3{font-size:36px;font-weight:600;margin-top:30px;line-height:1.2}
+.card p{font-size:24px;color:var(--stone);margin-top:14px;line-height:1.45}
+.foot{position:absolute;left:140px;right:140px;bottom:46px;font-size:18px;color:var(--stone);line-height:1.5}
+/* logo */
+#logo{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:56px}
+.badge{width:260px;height:260px;border-radius:58px;background:var(--volt);position:relative;box-shadow:0 0 120px rgba(0,255,133,.45)}
+.badge svg{position:absolute;inset:0}
+.word{font-size:240px;font-weight:700;letter-spacing:-10px;line-height:.9}
+.word small{display:block;font-size:44px;letter-spacing:22px;font-weight:600;color:var(--volt);margin-top:64px;padding-left:8px}
+#tag{position:absolute;left:0;right:0;top:800px;text-align:center;font-size:48px;font-weight:500;color:var(--mist)}
+/* timeline */
+#tl{position:absolute;left:140px;right:140px;top:520px;height:6px;background:var(--border);border-radius:3px}
+#tlfill{position:absolute;left:0;top:0;height:6px;background:linear-gradient(90deg,var(--volt),var(--cyan));border-radius:3px;width:0}
+.mon{position:absolute;top:40px;transform:translateX(-50%);font-size:24px;color:var(--stone);font-weight:600;text-transform:uppercase;letter-spacing:2px}
+.node{position:absolute;top:-17px;width:40px;height:40px;margin-left:-20px;border-radius:50%;background:var(--soft);border:4px solid var(--border)}
+.node.on{background:var(--volt);border-color:#b9ffd9;box-shadow:0 0 0 10px rgba(0,255,133,.18),0 0 50px rgba(0,255,133,.7)}
+.node.build{background:var(--solar);border-color:#fff1a6;box-shadow:0 0 0 10px rgba(255,214,0,.18)}
+.pin{position:absolute;width:390px;margin-left:-195px;bottom:70px;background:rgba(16,33,58,.92);border:1px solid var(--border);border-radius:22px;padding:24px 26px;border-top:5px solid var(--volt)}
+.pin.low{bottom:auto;top:110px}
+.pin .d{font-size:21px;color:var(--volt);font-weight:600;letter-spacing:1px}
+.pin .n{font-size:34px;font-weight:700;margin-top:6px;line-height:1.15}
+.pin .s{font-size:22px;color:var(--stone);margin-top:6px}
+.pin.b{border-top-color:var(--solar)}.pin.b .d{color:var(--solar)}
+/* charts */
+.chart{position:absolute;left:140px;right:640px;top:330px;bottom:150px}
+.bar{position:absolute;bottom:60px;width:120px;border-radius:14px 14px 4px 4px;background:linear-gradient(180deg,var(--volt),var(--volt2))}
+.bar.partial{background:linear-gradient(180deg,rgba(0,255,133,.75),rgba(0,217,111,.55))}
+.bv{position:absolute;width:200px;margin-left:-40px;text-align:center;font-size:30px;font-weight:700}
+.bl{position:absolute;bottom:10px;width:120px;text-align:center;font-size:24px;color:var(--stone);text-transform:uppercase;font-weight:600;letter-spacing:2px}
+.axis{position:absolute;left:0;right:0;bottom:58px;height:2px;background:var(--border)}
+.side{position:absolute;right:140px;top:330px;width:440px;display:flex;flex-direction:column;gap:26px}
+.stat{background:rgba(16,33,58,.85);border:1px solid var(--border);border-radius:24px;padding:26px 32px}
+.stat .v{font-size:58px;font-weight:700;letter-spacing:-1px;line-height:1.05}
+.stat .l{font-size:22px;color:var(--stone);margin-top:6px}
+.ann{position:absolute;font-size:20px;font-weight:600;color:var(--cyan);text-align:center;width:220px;margin-left:-50px}
+.ann:before{content:"";display:block;width:2px;height:26px;background:var(--cyan);margin:0 auto 6px}
+.big3{display:flex;gap:36px;margin-top:70px}
+.big3 .stat{flex:1;padding:40px}
+.big3 .v{font-size:96px}
+.club{display:flex;gap:48px;margin-top:60px}
+.clist{flex:1.25;display:flex;flex-direction:column;gap:24px}
+.clist .card{display:flex;gap:30px;align-items:flex-start;min-height:0;padding:30px 36px}
+.clist .card h3{margin-top:0;font-size:34px}.clist .card p{font-size:23px;margin-top:8px}
+.clist .ic{flex:none}
+.logos{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:22px;align-content:start}
+.logo{height:170px;border-radius:24px;display:flex;align-items:center;justify-content:center;padding:22px;border:1px solid var(--border);overflow:hidden}
+.logo img{max-width:100%;max-height:100%;object-fit:contain}
+.logo.more{flex-direction:column;background:rgba(16,33,58,.85);font-size:26px;font-weight:600;text-align:center;color:var(--mist);line-height:1.3}
+.logo.more b{font-size:56px;display:block}
+#photo,.photo{position:absolute;right:140px;top:96px;width:640px;height:308px;border-radius:26px;overflow:hidden;border:1px solid var(--border);box-shadow:0 30px 80px rgba(0,0,0,.45)}
+#photo img,.photo img{width:100%;height:100%;object-fit:cover}
+#photo span,.photo span{position:absolute;left:20px;bottom:16px;font-size:20px;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:#fff;background:rgba(6,16,31,.75);padding:6px 14px;border-radius:999px}
+body.cotista .pv{display:none!important}body:not(.cotista) .cv{display:none!important}
+#tag2{position:absolute;left:0;right:0;top:880px;text-align:center;font-size:30px;font-weight:600;letter-spacing:6px;text-transform:uppercase;color:var(--volt)}
+.goal{position:absolute;left:0;right:0;height:0;border-top:3px dashed var(--solar);opacity:0}
+.goal{z-index:3}.goal span{position:absolute;left:-6px;top:-46px;font-size:22px;font-weight:700;color:var(--mid);background:var(--solar);padding:4px 14px;border-radius:999px}
+.cta{margin-top:60px;display:inline-flex;align-items:center;gap:24px;background:var(--volt);color:var(--mid);font-size:40px;font-weight:700;padding:26px 48px;border-radius:999px}
+/* cena 4: onde instala */
+.amen{position:absolute;left:140px;top:330px;width:780px;display:grid;grid-template-columns:1fr 1fr;gap:28px}
+.amen .card{min-height:0;padding:30px 32px;display:flex;align-items:center;gap:24px}
+.amen .card .em{font-size:52px;line-height:1}
+.amen .card h3{margin:0;font-size:34px}
+.amen .wide{grid-column:1/3;border-color:rgba(0,255,133,.45)}
+.amen .wide h3{font-size:30px;font-weight:600}
+.photo.p4{left:980px;right:auto;top:330px;width:800px;height:400px}
+.photo.p4 span{background:var(--solar);color:var(--mid)}
+.street{position:absolute;left:980px;top:760px;width:800px;padding:28px 34px}
+.street .v{font-size:30px;font-weight:700;letter-spacing:0}
+/* destaque do Aurora na linha do tempo */
+.pin.hl{border-top-color:var(--solar);box-shadow:0 0 0 2px rgba(255,214,0,.35),0 24px 70px rgba(255,214,0,.18)}
+.pin.hl .d{color:var(--solar)}
+.pin .seal{display:inline-block;margin-top:12px;background:var(--solar);color:var(--mid);font-size:18px;font-weight:700;padding:5px 14px;border-radius:999px}
+.h1.t2{font-size:72px}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="grid"></div>
+
+  <!-- 1 Abertura -->
+  <div class="scene" id="s1">
+    <div id="logo">
+      <div class="badge" id="badge"><svg viewBox="0 0 200 200" width="260" height="260"><path id="bolt" d="M 124 16 L 56 112 L 96 112 L 76 184 L 144 88 L 104 88 Z" fill="#0A1628" stroke="#0A1628" stroke-width="4" stroke-linejoin="round"/></svg></div>
+      <div class="word" id="word">uby<small>RECHARGE</small></div>
+    </div>
+    <div id="tag">Energia que move.</div>
+    <div id="tag2" class="cv">Para os cotistas da SCP UBY</div>
+  </div>
+
+  <!-- 2 A tese -->
+  <div class="scene" id="s2">
+    <div class="kicker">A tese</div>
+    <div class="h1 t2">O carro elétrico ia chegar.<br><span class="volt">Quem construísse a infraestrutura antes, pegaria a demanda.</span></div>
+    <div class="cards">
+      <div class="card"><div class="ic">↗</div><h3>A frota elétrica cresce</h3><p>Cada vez mais motoristas trocam a combustão por elétrico ou híbrido plug-in.</p></div>
+      <div class="card"><div class="ic">⚡</div><h3>Recarga rápida é o gargalo</h3><p>Viagens, frotas e quem não tem garagem dependem de pontos rápidos públicos.</p></div>
+      <div class="card"><div class="ic">◎</div><h3>Bons locais são escassos</h3><p>Quem ocupa hoje os melhores pontos constrói uma posição difícil de copiar.</p></div>
+    </div>
+  </div>
+
+  <!-- 3 Projeto piloto -->
+  <div class="scene" id="s3">
+    <div class="kicker">O início · projeto piloto</div>
+    <div class="h1 cv">Quem acreditou primeiro<br><span class="volt">ficou com a melhor condição.</span></div>
+    <div class="h1 pv">O piloto tirou<br><span class="volt">a rede do papel.</span></div>
+    <div class="big3">
+      <div class="stat"><div class="v volt">10</div><div class="l">unidades no projeto piloto</div></div>
+      <div class="stat"><div class="v">8 + 2</div><div class="l">8 dos investidores e 2 dos desenvolvedores</div></div>
+      <div class="stat cv"><div class="v solar">100%</div><div class="l">do resultado da unidade, para sempre</div></div>
+      <div class="stat pv"><div class="v solar">10/10</div><div class="l">unidades vendidas: a rede saiu do papel</div></div>
+    </div>
+  </div>
+
+  <!-- 4 Onde a UBY instala -->
+  <div class="scene" id="s4">
+    <div class="kicker">Onde a UBY instala</div>
+    <div class="h2">Não é <span class="volt">qualquer lugar</span>.</div>
+    <div class="amen">
+      <div class="card"><div class="em">🛒</div><h3>Conveniência</h3></div>
+      <div class="card"><div class="em">🚻</div><h3>Banheiro</h3></div>
+      <div class="card"><div class="em">📶</div><h3>Wi‑Fi</h3></div>
+      <div class="card"><div class="em">🛡️</div><h3>Segurança</h3></div>
+      <div class="card wide"><div class="em">＋</div><h3>Outras fontes de receita no mesmo endereço</h3></div>
+    </div>
+    <div class="photo p4"><img src="assets/aurora-subsolo.jpg"><span>Dentro do Shopping Aurora · o grande diferencial</span></div>
+    <div class="stat street"><div class="v">Postos de rua bem localizados</div><div class="l">Robert Koch · Central JK · Araguaia</div></div>
+  </div>
+
+  <!-- 5 Linha do tempo -->
+  <div class="scene" id="s5">
+    <div class="kicker">A tese virou operação</div>
+    <div class="h2">De um ponto a uma rede em <span class="volt">seis meses</span>.</div>
+    <div id="tl"><div id="tlfill"></div></div>
+  </div>
+
+  <!-- 6 Faturamento -->
+  <div class="scene" id="s6">
+    <div class="kicker">Faturamento mensal da rede</div>
+    <div class="h2">De <span class="volt">R$ 2,8 mil</span> para <span class="volt">R$ 31 mil</span> por mês.</div>
+    <div class="chart" id="cFat"><div class="axis"></div></div>
+    <div class="side">
+      <div class="stat"><div class="v volt" id="k_rev">R$ 0</div><div class="l">faturados até nov/2026</div></div>
+      <div class="stat"><div class="v" id="k_rec">0</div><div class="l">recargas só em outubro</div></div>
+      <div class="stat"><div class="v cyan" id="k_kwh">0</div><div class="l">MWh entregues só em outubro</div></div>
+      <div class="stat"><div class="v" id="k_cli">0</div><div class="l">clientes desde o início</div></div>
+    </div>
+    <div class="foot">Receita bruta de recargas dos pontos UBY (Robert Koch, Central JK, Shopping Aurora). Nov/2026 até o dia 30.</div>
+  </div>
+
+  <!-- 7 Retorno -->
+  <div class="scene" id="s7">
+    <div class="kicker">Retorno</div>
+    <div class="h2">Já passamos de 1% ao mês. <span class="volt">E seguimos crescendo.</span></div>
+    <div class="chart" id="cRoi"><div class="axis"></div></div>
+    <div class="side">
+      <div class="stat"><div class="v volt" id="k_roi_out">0,0%</div><div class="l">ao mês: resultado operacional da rede em out/26</div></div>
+      <div class="stat"><div class="v volt" id="k_roi">0,0%</div><div class="l">ao mês: resultado operacional da rede em nov/26</div></div>
+      <div class="stat"><div class="v" id="k_cap">R$ 0</div><div class="l">investidos em 3 locais</div></div>
+    </div>
+    <div class="foot">Resultado operacional estimado com as margens dos relatórios fechados na plataforma (Robert Koch 22%, Central JK 11%, Shopping Aurora 37%) sobre o investimento em operação no mês. Por cota, o valor considera ainda impostos e fundo de reserva. Resultado passado não garante resultado futuro.</div>
+  </div>
+
+  <!-- 8 Dois caminhos -->
+  <div class="scene" id="s8">
+    <div class="kicker">Rentabilização</div>
+    <div class="h2">Dois caminhos, <span class="volt">e os dois só crescem</span>.</div>
+    <div class="club">
+      <div class="clist">
+        <div class="card"><div class="ic">⚡</div><div><h3>Recarga</h3><p>Ocupação média perto de 10%: cada ponto a mais vira resultado quase inteiro, sem novo investimento. A frota cresce mais rápido que a rede.</p></div></div>
+        <div class="card"><div class="ic">◎</div><div><h3>Marketing nos pontos</h3><p>Mídia local premium: o motorista fica de 20 a 30 minutos parado. Margem alta sobre a estrutura que já existe.</p></div></div>
+        <div class="card"><div class="ic">★</div><div><h3>Clube UBY</h3><p>Marcas parceiras dão benefícios a quem recarrega e se vinculam à rede.</p></div></div>
+      </div>
+      <div class="logos">
+        <div class="logo" style="background:#1e2866"><img src="assets/partner-muffatao.webp"></div>
+        <div class="logo" style="background:#0d2a1c"><img src="assets/partner-mv9mcrw8.webp"></div>
+        <div class="logo" style="background:#000"><img src="assets/partner-bancouros.webp"></div>
+        <div class="logo" style="background:#fff"><img src="assets/partner-mvio31k0.webp"></div>
+        <div class="logo more">+ novas marcas<br>em negociação</div>
+        <div class="logo more">parceiros ativos<br><b class="volt">4</b></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 9 Final -->
+  <div class="scene" id="s9">
+    <div class="kicker cv">Seguimos juntos</div><div class="kicker pv">Para onde vamos</div>
+    <div class="h1">Uma rede, não um ponto.<br><span class="volt cv">Seguimos crescendo juntos.</span><span class="volt pv">Venha construir com a gente.</span></div>
+    <div class="big3 cv">
+      <div class="stat"><div class="v volt">100%</div><div class="l">Rodada 1: do resultado da unidade, para sempre</div></div>
+      <div class="stat"><div class="v solar">80/20</div><div class="l">Rodada 2: sem aumento no valor da unidade</div></div>
+      <div class="stat"><div class="v cyan">50</div><div class="l">eletropostos: a meta no Sul e Sudeste</div></div>
+    </div>
+    <div class="big3 pv">
+      <div class="stat"><div class="v volt">Rede</div><div class="l">você participa do resultado da rede inteira, não de um endereço</div></div>
+      <div class="stat"><div class="v solar">80/20</div><div class="l">Rodada 2: sem aumento no valor da unidade</div></div>
+      <div class="stat"><div class="v cyan">50</div><div class="l">eletropostos: a meta no Sul e Sudeste</div></div>
+    </div>
+    <div class="cta cv">Vamos seguir crescendo juntos</div>
+    <div class="cta pv">Seja sócio da SCP UBY &nbsp;→&nbsp; ubyrecharge.net.br</div>
+    <div class="foot cv">Obrigado por fazer parte da rede UBY. Condições da rodada 2 conforme o contrato da SCP. Resultado passado não garante resultado futuro.</div>
+    <div class="foot pv">Conteúdo institucional. Não é oferta pública de valores mobiliários nem promessa de rentabilidade. Condições e contrato da SCP apresentados somente em conversa privada.</div>
+  </div>
+</div>
+
+<script>
+const DATA = __DATA__;
+// Cenas: [início, fim] em segundos — vem do render.js, ajustado à narração.
+let T = window.SCENE_TIMES || [[0,4],[4,14],[14,28],[28,46],[46,64],[64,80],[80,88],[88,112],[112,135]];
+const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
+const ease=x=>{x=clamp(x);return x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2};
+const out=x=>1-Math.pow(1-clamp(x),3);
+const brl=v=>'R$ '+Math.round(v).toLocaleString('pt-BR');
+const pct=(v,d=1)=>v.toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d})+'%';
+const $=id=>document.getElementById(id);
+const $$=s=>document.querySelectorAll(s);
+function appear(el,t0,t,dy=40){if(!el)return;const p=out((t-t0)/0.7);el.style.opacity=p;el.style.transform=`translateY(${(1-p)*dy}px)`}
+function seq(sel,t0,step,t,dy=50){$$(sel).forEach((e,k)=>appear(e,t0+k*step,t,dy))}
+
+if(window.VARIANT==='cotista')document.body.classList.add('cotista');
+
+// ---- dados derivados
+const capexDe = m => DATA.pontos.filter(p=>p.capex && p.inicio && p.inicio.slice(0,7)<=m).reduce((s,p)=>s+p.capex,0);
+const meses = DATA.meses.map(m=>{
+  const liq = Object.entries(m.por_ponto).reduce((s,[id,v])=>s+v*DATA.pontos.find(p=>p.id===id).margem,0);
+  const cap = capexDe(m.mes);
+  return {...m, liquido:liq, capex:cap, roi:liq/cap*100};
+});
+
+// ---- linha do tempo
+const tl=$('tl'); const t0=new Date('2026-06-01'), t1=new Date('2026-12-15');
+const xOf=d=>(new Date(d)-t0)/(t1-t0);
+['jun','jul','ago','set','out','nov','dez'].forEach((m,i)=>{const e=document.createElement('div');e.className='mon';e.textContent=m;e.style.left=(xOf(new Date(2026,5+i,1))*100)+'%';tl.appendChild(e)});
+const events=[
+  {d:'2026-06-08',lbl:'08 jun 2026',n:'Posto Robert Koch',s:'60 kW DC · recarga rápida',low:false},
+  {d:'2026-08-05',lbl:'05 ago 2026',n:'Posto Central JK',s:'DC rápido + AC · 80 kW em nov',low:true},
+  {d:'2026-09-25',lbl:'25–30 set 2026',n:'Shopping Aurora',s:'5 × 30 kW DC + 2 AC',low:true,hl:true,seal:'Diferencial: dentro do shopping'},
+  {d:'2026-11-25',lbl:'Em obras',n:'Posto Araguaia',s:'previsão 60 kW',low:false,build:true},
+];
+events.forEach(ev=>{const n=document.createElement('div');n.className='node';n.style.left=(xOf(ev.d)*100)+'%';tl.appendChild(n);ev.node=n;
+  const p=document.createElement('div');p.className='pin'+(ev.low?' low':'')+(ev.build?' b':'')+(ev.hl?' hl':'');p.style.left=`clamp(195px, ${xOf(ev.d)*100}%, calc(100% - 195px))`;
+  p.innerHTML=`<div class="d">${ev.lbl}</div><div class="n">${ev.n}</div><div class="s">${ev.s}</div>${ev.seal?`<div class="seal">${ev.seal}</div>`:''}`;tl.appendChild(p);ev.pin=p});
+
+// ---- gráficos
+function buildBars(id,vals,fmt,maxV,color){const c=$(id);const W=1140,n=vals.length,step=W/n;const bars=[];
+  vals.forEach((v,i)=>{const b=document.createElement('div');b.className='bar';b.style.left=(i*step+(step-120)/2)+'px';if(color)b.style.background=color(i);c.appendChild(b);
+    const tv=document.createElement('div');tv.className='bv';tv.style.left=(i*step+(step-120)/2)+'px';c.appendChild(tv);
+    const l=document.createElement('div');l.className='bl';l.style.left=(i*step+(step-120)/2)+'px';l.textContent=DATA.meses[i].rotulo;c.appendChild(l);
+    bars.push({b,tv,v,x:i*step+(step-120)/2})});
+  return {bars,maxV,H:()=>c.clientHeight-140,fmt}}
+const BF=buildBars('cFat',meses.map(m=>m.receita),v=>v>=1000?'R$ '+(v/1000).toLocaleString('pt-BR',{maximumFractionDigits:1})+' mil':brl(v),34000);
+const BR=buildBars('cRoi',meses.map(m=>m.roi),v=>pct(v,2),1.6,i=>meses[i].roi>=1?'linear-gradient(180deg,#00FF85,#00D96F)':'linear-gradient(180deg,#00E5FF,#0aa6c4)');
+const anns=[{i:2,t:'+ Central JK'},{i:3,t:'+ Shopping Aurora'}].map(a=>{const e=document.createElement('div');e.className='ann';e.textContent=a.t;$('cRoi').appendChild(e);return {...a,e}});
+function drawBars(B,p,stagger=.12){B.bars.forEach((o,i)=>{const q=ease((p-i*stagger)/(1-stagger*(B.bars.length-1)));const h=Math.max(0,B.H()*(o.v/B.maxV)*q);o.b.style.height=h+'px';o.tv.style.bottom=(60+h+12)+'px';o.tv.style.opacity=clamp(q*3-1.5);o.tv.textContent=B.fmt(o.v*q)})}
+
+function fade(el,i,t){const a=T[i][0],b=T[i][1];let o=clamp((t-a)/0.6)*clamp((b+0.6-t)/0.6);if(i===T.length-1)o=clamp((t-a)/0.6);el.style.opacity=o;el.style.display=o>0?'block':'none'}
+
+window.render=function(t){
+  $('grid').style.transform=`translate(${-(t*6)%80}px,${-(t*3)%80}px)`;
+  for(let i=0;i<9;i++)fade($('s'+(i+1)),i,t);
+  // 1 abertura
+  {const l=t-T[0][0];const p=out(l/1.0);$('badge').style.transform=`scale(${0.6+0.4*p}) rotate(${(1-p)*-20}deg)`;$('badge').style.opacity=p;
+   const w=out((l-0.5)/0.9);$('word').style.opacity=w;$('word').style.transform=`translateX(${(1-w)*60}px)`;
+   const bl=$('bolt');const L=520;bl.style.strokeDasharray=L;bl.style.strokeDashoffset=L*(1-ease((l-0.3)/1.0));bl.style.fillOpacity=clamp((l-1.0)/0.6);
+   appear($('tag'),T[0][0]+1.6,t,20);appear($('tag2'),T[0][0]+2.4,t,20)}
+  // 2 tese
+  {const a=T[1][0];appear($('s2').querySelector('.h1'),a+0.1,t);seq('#s2 .card',a+1.2,0.6,t,60)}
+  // 3 piloto
+  {const a=T[2][0];$$('#s3 .h1').forEach(h=>appear(h,a+0.1,t));seq(window.VARIANT==='cotista'?'#s3 .stat:not(.pv)':'#s3 .stat:not(.cv)',a+1.0,0.9,t,50)}
+  // 4 onde instala
+  {const a=T[3][0],l=t-a;appear($('s4').querySelector('.h2'),a+0.1,t);seq('#s4 .amen .card',a+1.0,0.5,t,40);
+   const ph=$('s4').querySelector('.photo');const q=out((l-(T[3][1]-a)*0.75)/0.9);ph.style.opacity=q;ph.style.transform=`scale(${1.06-0.06*q})`;
+   appear($('s4').querySelector('.street'),a+(T[3][1]-a)*0.68,t,30)}
+  // 5 linha do tempo
+  {const a=T[4][0];const l=t-a;appear($('s5').querySelector('.h2'),a+0.1,t);
+   const K=window.TL_KEYS||[[a+0.3,'2026-06-08'],[a+6,'2026-08-05'],[a+9,'2026-09-25'],[a+13.5,'2026-11-30']];
+   const fillTo=xOf('2026-11-30');let fx;
+   if(t<=K[0][0]){fx=xOf(K[0][1])*clamp((l-0.2)/(K[0][0]-a-0.2))}else{fx=fillTo;for(let j=0;j<K.length-1;j++){if(t<K[j+1][0]){const q=ease((t-K[j][0])/(K[j+1][0]-K[j][0]));fx=xOf(K[j][1])+(xOf(K[j+1][1])-xOf(K[j][1]))*q;break}}}
+   const prog=fx/fillTo;$('tlfill').style.width=(fx*100)+'%';
+   events.forEach((ev,k)=>{const reached=prog*fillTo>=xOf(ev.d)-0.002 || (ev.build && prog>=0.98);ev.node.className='node'+(reached?(ev.build?' build':' on'):'');
+     const q=reached?out((t-K[k][0])/0.6):0;ev.pin.style.opacity=q;ev.pin.style.transform=`translateY(${(1-q)*(ev.low?-30:30)}px)`})}
+  // 6 faturamento
+  {const a=T[5][0],d=T[5][1]-a,l=t-a;appear($('s6').querySelector('.h2'),a+0.1,t);drawBars(BF,clamp((l-0.6)/Math.min(6,d*0.5)));
+   const k=ease((l-1.5)/Math.min(5,d*0.5));$('k_rev').textContent=brl(DATA.acumulado.receita*k);$('k_rec').textContent=Math.round(DATA.outubro.recargas*k).toLocaleString('pt-BR');
+   $('k_kwh').textContent=(DATA.outubro.kwh/1000*k).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1});$('k_cli').textContent=Math.round(DATA.acumulado.clientes*k).toLocaleString('pt-BR');
+   seq('#s6 .stat',a+1.2,0.3,t,30);appear($('s6').querySelector('.foot'),a+2,t,0)}
+  // 7 retorno
+  {const a=T[6][0],d=T[6][1]-a,l=t-a;appear($('s7').querySelector('.h2'),a+0.1,t);const p=clamp((l-0.5)/Math.min(4.5,d*0.55));drawBars(BR,p,.14);
+   anns.forEach(o=>{const bar=BR.bars[o.i];const q=clamp((p-(o.i*0.14))*4);o.e.style.left=(bar.x)+'px';o.e.style.bottom=(60+BR.H()*(bar.v/BR.maxV)+60)+'px';o.e.style.opacity=q});
+   const last=meses[meses.length-1],prev=meses[meses.length-2];const k=ease((l-1.0)/Math.min(3,d*0.4));$('k_roi_out').textContent=pct(prev.roi*k,2);$('k_roi').textContent=pct(last.roi*k,2);$('k_cap').textContent=brl(last.capex*k);
+   seq('#s7 .stat',a+0.9,0.3,t,30);appear($('s7').querySelector('.foot'),a+1.6,t,0)}
+  // 8 dois caminhos
+  {const a=T[7][0],d=T[7][1]-a;appear($('s8').querySelector('.h2'),a+0.1,t);[0.1,0.48,0.8].forEach((f,k)=>appear($$('#s8 .card')[k],a+d*f,t,50));
+   $$('#s8 .logo').forEach((c,k)=>{const q=out((t-(a+d*0.83+k*0.3))/0.6);c.style.opacity=q;c.style.transform=`scale(${0.85+0.15*q})`})}
+  // 9 final
+  {const a=T[8][0],l=t-a;appear($('s9').querySelector('.h1'),a+0.1,t);
+   seq(window.VARIANT==='cotista'?'#s9 .big3.cv .stat':'#s9 .big3.pv .stat',a+1.0,0.8,t,40);
+   $$('#s9 .cta').forEach(c=>appear(c,a+3.4,t,30));$$('#s9 .foot').forEach(f=>appear(f,a+3.8,t,0))}
+};
+window.__meses=meses;
+</script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+Versão para novos investidores (uby-historia-investidores.mp4). Gerar: node video/render.js
+Voz: Eric - Professional Brazilian Narrator (ElevenLabs, eleven_v4). "UBY" escrito como "Ubi" para a pronúncia. Frases trocadas depois (piloto e retorno) foram geradas à parte e encaixadas no áudio. Tempos das cenas em video/render.js (SCENES, TL_KEYS).
+
+Esta é a Ubi Recharge. Energia que move.
+A Ubi começou com uma tese: o carro elétrico ia chegar, e quem construísse a infraestrutura antes pegaria a demanda.
+O projeto piloto foram dez unidades: oito dos investidores e duas dos desenvolvedores. Foram elas que tiraram a rede do papel.
+A Ubi não coloca carregador em qualquer lugar. Cada ponto é escolhido onde existem outras fontes de receita e algo a mais para o motorista: conveniência, banheiro, wi-fi e segurança. Hoje isso pode parecer detalhe; no futuro, vai fazer diferença. Por isso estamos em postos de rua bem localizados e, como grande diferencial, dentro do Shopping Aurora.
+A tese virou operação. Em junho, o Posto Robert Koch. Em agosto, o Posto Central JK. Em setembro, a rede chegou ao Shopping Aurora, com cinco carregadores rápidos. E o Posto Araguaia já está entrando.
+Só em outubro, foram mil e sessenta e sete recargas e mais de dezesseis mil quilowatts-hora. Desde o início, mais de cento e quatro mil reais faturados e setecentos e catorze clientes.
+Hoje, o retorno da rede já passa de um por cento ao mês. E vamos continuar crescendo.
+A rentabilidade tem dois caminhos, e os dois só crescem. A recarga: com ocupação média perto de dez por cento, cada ponto a mais vira resultado quase inteiro, sem novo investimento, e a frota cresce todo mês mais rápido que a rede. E o marketing nos pontos: um motorista parado vinte a trinta minutos é mídia local de alto valor, com margem alta sobre uma estrutura que já existe. O Clube Ubi já reúne marcas como Muffatão Autocenter, R2 Choperia e Bancouros.
+A Ubi não é um ponto, é uma rede: quem entra não aposta em um endereço, participa do resultado da rede inteira. A segunda rodada abre no modelo oitenta e vinte, sem aumento no valor da unidade: oitenta por cento do resultado para o investidor, e vinte para os desenvolvedores, que constroem e operam a rede. A meta é chegar a cinquenta eletropostos no Sul e Sudeste. Venha construir essa rede com a gente. Ubi Recharge. Energia que move.
