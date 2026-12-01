@@ -2062,7 +2062,9 @@ function raioDailyCharges(rows = [], layout = {}, file = {}) {
         ? new Date(RAIO_COUNTS_FROM.getFullYear(), RAIO_COUNTS_FROM.getMonth(), RAIO_COUNTS_FROM.getDate(), origDate.getHours(), origDate.getMinutes(), origDate.getSeconds())
         : origDate;
       const endDate = new Date(startDate.getTime() + Math.max(mins[k], 0) * 60000);
-      const station = t.local ? canonicalStationNameForWork(currentWorkId, t.local, currentWorkName) : workStation;
+      // Estação = a da obra (o mesmo nome das recargas da Spott). O Local da Raio pode trazer a potência
+      // ("UBY RECHARGE - CENTRAL JK 80 KW") e viraria um carregador a mais nos painéis.
+      const station = workStation;
       out.push({
         workId: currentWorkId, workName: currentWorkName, _file: file.name, sourcePlatform: 'Raio',
         id: useTx
