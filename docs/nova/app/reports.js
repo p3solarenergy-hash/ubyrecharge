@@ -134,7 +134,7 @@
         ${row("Recebido pela UBY", d.networkRevenue - d.platform - d.management - (d.areaAtSource || 0) + d.royalties, "t")}
         ${d.management || d.partnerManagement ? row("Recebido pela P3 (gestão)", d.management + (d.partnerManagement || 0), "", d.partnerManagement ? `${fmt.brl(d.management)} dos ativos UBY + ${fmt.brl(d.partnerManagement)} da gestão de parceiros` : "split pago direto à P3") : ""}
         <tr class="g"><td colspan="2">Custos da UBY</td></tr>
-        ${row("Energia", -d.energyCost)}${d.directOperation ? row("Operação direta dos carregadores", -d.directOperation) : ""}${d.matrizDedicated ? row("Custos exclusivos de carregadores", -d.matrizDedicated) : ""}${d.otherMatriz ? row("Custos centrais da matriz (rateio)", -d.otherMatriz) : ""}${d.matrizTaxCost ? row("Tributos centralizados da matriz", -d.matrizTaxCost) : ""}
+        ${row(d.energyReimbursement ? "Energia (já abatido o reembolso de energia recebido)" : "Energia", -d.energyCost, "", d.energyReimbursement ? `reembolso recebido de ${fmt.brl(d.energyReimbursement)} (kWh × tarifa da Copel), sem gestão, área ou imposto` : "")}${d.directOperation ? row("Operação direta dos carregadores", -d.directOperation) : ""}${d.matrizDedicated ? row("Custos exclusivos de carregadores", -d.matrizDedicated) : ""}${d.otherMatriz ? row("Custos centrais da matriz (rateio)", -d.otherMatriz) : ""}${d.matrizTaxCost ? row("Tributos centralizados da matriz", -d.matrizTaxCost) : ""}
         ${d.areaParticipation - (d.areaAtSource || 0) > 0.004 ? row("Participação da área", -(d.areaParticipation - (d.areaAtSource || 0))) : ""}
         ${row("Resultado antes dos impostos", d.operationalResult + (d.taxes || 0) + d.royalties, "t")}
         ${row(`Impostos sobre o recebido pela UBY${m?.taxSource ? ` (${m.taxSource})` : ""}`, -(d.taxesTotal || 0), "",
@@ -209,7 +209,7 @@
         ${row("Recargas", f.revenue)}${opRevenue.map(l => row(esc(l.label), l.actual)).join("")}${mkt.map(l => row(`${esc(l.label)} (marketing)`, l.actual)).join("")}
         ${row("Faturamento total", f.totalRevenue || f.revenue, "t")}
         <tr class="g"><td colspan="2">Custos</td></tr>
-        ${row("Energia", -f.energyCost)}
+        ${n(f.energyReimbursement) > 0 ? `${row("Energia (Copel + usina)", -n(f.energyCostGross))}${row(`Reembolso de energia — ${esc(f.energyReimb?.payer || "Lava Car")} (${fmt.kwh0(f.energyReimb?.kwh)} × ${fmt.brl(f.energyReimb?.rate)}/kWh)`, f.energyReimbursement, "", "devolução de energia já paga: não é receita e não gera gestão nem repasse da área")}` : row("Energia", -f.energyCost)}
         ${localCosts.map(l => row(esc(l.label), -l.actual)).join("")}
         ${matrix.map(l => row(`${esc(l.label)} (matriz)`, -l.actual, "", l.rule)).join("")}
         ${f.taxes ? row(f.receivedBase ? `Impostos sobre o recebido pela UBY (${(f.taxes / f.receivedBase * 100).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%)` : `Impostos (${(f.revenue ? f.taxes / f.revenue * 100 : st.taxRatePct).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%)`, -f.taxes, "", f.receivedBase ? `sobre ${fmt.brl(f.receivedBase)} que a UBY recebe deste carregador (faturamento − plataforma − P3${f.areaAtSource ? " − área paga na origem" : ""})` : "") : ""}
@@ -408,8 +408,36 @@
       <div class="sign"><div>Responsável · UBY Recharge</div><div>${esc(a.config.payee)}</div></div>${foot()}`;
   }
 
+  // ---------------------------------------------------------------- cobrança do reembolso de energia
+  // Página simples para enviar a quem usa o medidor do carregador (ex.: lava car): kWh × tarifa da Copel do mês.
+  function pageReembolso(workId, station, mk) {
+    const a = UBY.state.api.energyReimbursement(workId, station);
+    const m = a && (a.months.find(x => x.key === mk) || a.months[a.months.length - 1]);
+    if (!m) return `${header("Cobrança de reembolso de energia", "Nenhum reembolso de energia lançado para este carregador. Lance em Parâmetros · Por carregador · Reembolso de energia.", "pendente")}${foot()}`;
+    const rate = n(m.rate), ok = rate > 0;
+    const brl6 = v => `R$ ${Number(v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 6 })}`;
+    const prev = a.months.filter(x => x.key < m.key && !x.paidAt && n(x.amount) > 0);
+    const open = prev.reduce((s, x) => s + n(x.amount), 0);
+    return `${header("Cobrança de reembolso de energia", `${esc(a.payer)} · ${esc(placeName(a.station || a.workName))} · competência ${esc(monthName(m.key))}`, m.paidAt ? "pago" : "pendente").replace("Prévia para aprovação", "Em aberto")}
+      <p class="sub" style="font-size:12.5px;line-height:1.6;margin:0 0 6px">A UBY Recharge fornece a energia do medidor do carregador <strong>${esc(placeName(a.station || a.workName))}</strong>. Parte do consumo é do(a) <strong>${esc(a.payer)}</strong>, que reembolsa os kWh utilizados pela tarifa da Copel do mês.</p>
+      <div class="kpis" style="grid-template-columns:repeat(3,1fr)">
+        ${kpi("Energia a reembolsar", fmt.kwh0(m.kwh), `competência ${esc(monthName(m.key))}`)}
+        ${kpi("Tarifa da Copel", ok ? `${brl6(rate)}/kWh` : "—", esc(m.rateSource) + (m.nf ? ` · NF ${esc(m.nf)}` : ""))}
+        ${kpi("Valor a pagar", ok ? fmt.brl(m.amount) : "—", m.dueDate ? `vencimento ${fmt.date(m.dueDate + "T12:00:00")}` : "", true)}
+      </div>
+      <h2>Cálculo</h2>
+      <table><thead><tr><th>Descrição</th><th class="n">kWh</th><th class="n">Tarifa (R$/kWh)</th><th class="n">Valor</th></tr></thead><tbody>
+        <tr><td>Energia consumida pelo(a) ${esc(a.payer)} no medidor do carregador · ${esc(monthName(m.key))}</td><td class="n">${fmt.n1(m.kwh)}</td><td class="n">${ok ? brl6(rate) : "—"}</td><td class="n">${ok ? fmt.brl(m.amount) : "—"}</td></tr>
+        ${open > 0.004 ? `<tr class="s"><td colspan="3">Meses anteriores em aberto (${prev.map(x => esc(x.label)).join(", ")})</td><td class="n">${fmt.brl(open)}</td></tr>` : ""}
+        <tr class="t"><td colspan="3">Total a pagar</td><td class="n">${fmt.brl((ok ? n(m.amount) : 0) + open)}</td></tr>
+      </tbody></table>
+      <div class="note">Tarifa: valor do kWh na fatura da Copel${m.uc ? ` (UC ${esc(m.uc)})` : ""} do mês, com tributos. ${esc(m.note || "")}${m.paidAt ? ` Pago em ${fmt.date(m.paidAt + "T12:00:00")}.` : ""}</div>
+      <div class="sign"><div>UBY Recharge</div><div>${esc(a.payer)}</div></div><div class="foot">Gerado em ${now()} · UBY Recharge. Valores em reais.</div>`;
+  }
+
   function build(kind, o = {}) {
     const latest = UBY.state.months.at(-1) || "";
+    if (kind === "reembolso") return doc(fileTitle("Reembolso de energia", o.station, o.month || latest), [pageReembolso(o.workId, o.station, o.month)]);
     if (kind === "area") return doc(fileTitle("Prestação de contas", o.station, o.month || latest), [pageArea(o.workId, o.station, o.month)]);
     if (kind === "unificado" && o.until) return doc(`UBY Recharge — Consolidado até ${mmYY(o.until)}`, [pageUnificado("", o.until)]);
     if (kind === "unificado") return doc(fileTitle("Relatório unificado", "", o.month), [pageUnificado(o.month)]);
@@ -435,6 +463,7 @@
     carregador: (workId, station, mk) => open(build("carregador", { workId, station, month: mk })),
     todosCarregadores: mk => open(build("todos", { month: mk })),
     cotista: name => open(build("cotista", { name })),
-    area: (workId, station, mk) => open(build("area", { workId, station, month: mk }))
+    area: (workId, station, mk) => open(build("area", { workId, station, month: mk })),
+    reembolso: (workId, station, mk) => open(build("reembolso", { workId, station, month: mk }))
   };
 })();
