@@ -96,6 +96,38 @@
     lastWrite = Promise.resolve("");
     return typeof r === "string" && r ? r : await E().esperarMatriz();
   }
+  // Remove um pagamento programado do mês mk em diante: encerra no mês anterior (o histórico e o que foi
+  // pago ficam); se nunca valeu antes de mk, apaga.
+  async function endSchedPayment(w, id, mk) {
+    await resyncMatrix(w);
+    const list = w.loadMatrizCosts();
+    const cur = list.find(c => c.id === id && c.scheduledPayment);
+    if (!cur) throw new Error("Este pagamento não existe mais na nuvem. Nada foi gravado.");
+    const [y, m] = mk.split("-").map(Number);
+    const prev = `${m === 1 ? y - 1 : y}-${String(m === 1 ? 12 : m - 1).padStart(2, "0")}`;
+    const keep = !cur.startMonth || cur.startMonth < mk;
+    w.saveMatrizCosts(keep ? list.map(c => c.id === id ? { ...c, endMonth: c.endMonth && c.endMonth < prev ? c.endMonth : prev, updatedAt: new Date().toISOString() } : c) : list.filter(c => c.id !== id));
+    const fb = await awaitMatrixSave(w);
+    if (ui.payEditing === id) { ui.payEditing = ""; ui.payForm = null; }
+    return keep ? `encerrado em ${UBY.state.api?.monthName?.(prev) || prev}` : (fb || "removido");
+  }
+  // Mescla um pagamento programado duplicado em outra conta (ex.: a fatura da Copel em Energia): o boleto
+  // anexado, o agendamento no banco e os vínculos com o extrato passam para a conta que fica, e o
+  // programado é removido daquele mês em diante.
+  async function mergeSchedInto(w, from, toKey) {
+    await w.UBY_SUPABASE.saveBankData(p => {
+      const merged = { ...(p.merged || {}) }, scheduled = { ...(p.scheduled || {}) }, links = { ...(p.links || {}) };
+      Object.keys(merged).forEach(k => { if (merged[k] === from.key) merged[k] = toKey; });
+      merged[from.key] = toKey;
+      if (scheduled[from.key]) { if (!scheduled[toKey]) scheduled[toKey] = scheduled[from.key]; delete scheduled[from.key]; }
+      Object.keys(links).forEach(t => { if (links[t]?.bill === from.key) links[t] = { ...links[t], bill: toKey }; });
+      return { statements: [], transactions: [], ...p, merged, scheduled, links };
+    }, { acao: "bill_merged", conta: from.key, para: toKey });
+    ui.cfSel?.delete(from.key);
+    return endSchedPayment(w, from.billId, from.monthKey);
+  }
+  // Conta de energia (Copel, arrendamento, usina) pelo texto do boleto ou da conta.
+  const ENERGY_RE = /copel|energia|arrend|usina|kwh|distribuidora/i;
   // Impostos sobre o recebido: relê extrato e matriz na nuvem, recalcula as linhas automáticas (PIS/COFINS
   // mensal, IRPJ/CSLL trimestral) e só grava se algo mudou. force = linhas que voltam à projeção.
   async function syncTaxLines(w, force = []) {
@@ -1936,9 +1968,21 @@
       const dd = days(b.due, f.due || f.paidAt);
       if (dd !== null) s += dd <= 1 ? 3 : dd <= 10 ? 1 : dd > 45 ? -3 : 0;
       if (b.paid && !f.paid) s -= 5;
+      // Boleto de energia: a fatura lançada em Energia é o lugar certo (não um pagamento programado igual).
+      if (energyDoc(x) && b.kind === "energia") { s += 3; ties++; }
       return { b, s, ties };
     }).filter(c => c.ties && c.s >= 2).sort((a, b) => b.s - a.s).slice(0, 6);
   }
+  const energyDoc = x => ENERGY_RE.test(`${x.f.supplier} ${x.f.description} ${x.shared || ""} ${String(x.text || "").slice(0, 3000)}`);
+  // Fatura de energia já lançada com o mesmo valor (e vencimento próximo) do boleto: ela é a conta do boleto.
+  const energyTwin = (x, bills) => {
+    const f = x.f, ref = f.due || f.paidAt;
+    if (!(f.value > 0) || !energyDoc(x)) return null;
+    const near = b => !ref || !b.due || Math.abs(new Date(`${String(b.due).slice(0, 10)}T12:00:00`) - new Date(`${String(ref).slice(0, 10)}T12:00:00`)) / 86400000 <= 15;
+    const hits = bills.filter(b => b.kind === "energia" && (!b.paid || f.paid) && near(b) && (Math.abs(Number(b.amount) - f.value) < 0.05 || Math.abs(Number(b.dueAmount ?? b.amount) - f.value) < 0.05));
+    const wid = String(x.dest || "").startsWith("new:") ? x.dest.slice(4).split("::")[0] : "";
+    return (wid && hits.find(b => String(b.workId) === wid)) || (hits.length === 1 ? hits[0] : null);
+  };
   function bqGuessTarget(x, targets) {
     const t = normSt(`${x.shared || ""} ${x.text || ""}`);
     const hit = targets.find(o => normSt(o.text).split(" ").filter(p => p.length >= 4 && !/recharge|shopping|posto|central/.test(p)).some(p => t.includes(p)));
@@ -1999,7 +2043,7 @@
       const prev = window.UBY_BOLETO.isPdf(x.file) ? `<div class="bq-pdf">PDF</div>` : `<img src="${x.url}" alt="">`;
       if (x.state === "feito") return `<div class="bq-card done"><div class="bq-prev">${prev}</div><div class="bq-body"><p><strong>${esc(x.file.name || "documento")}</strong> <span class="badge ok">Lançado</span></p><small>${esc(x.done || "")}</small></div></div>`;
       const cands = x.state === "pronto" ? bqCandidates(x, bills) : [];
-      if (!x.dest && x.state === "pronto") { const g = bqGuessTarget(x, targets); x.dest = cands.length && cands[0].s >= 6 ? `bill:${cands[0].b.key}` : g ? `new:${g}` : ""; }
+      if (!x.dest && x.state === "pronto") { const g = bqGuessTarget(x, targets), tw = energyTwin(x, bills); x.dest = tw ? `bill:${tw.key}` : cands.length && cands[0].s >= 6 ? `bill:${cands[0].b.key}` : g ? `new:${g}` : ""; }
       const opt = (v, l) => `<option value="${esc(v)}" ${x.dest === v ? "selected" : ""}>${esc(l)}</option>`;
       const destSel = `<select class="select" data-bqf="dest" style="width:100%"><option value="">Escolha onde lançar…</option>
         ${cands.length ? `<optgroup label="Anexar a uma conta que já existe">${cands.map(c => opt(`bill:${c.b.key}`, `${c.b.name} · ${billCenter(c.b)} · vence ${fmtDay(String(c.b.due || "").slice(0, 10))} · ${fmt.brl(c.b.amount)}${c.b.paid ? " · paga" : ""}`)).join("")}</optgroup>` : ""}
@@ -2018,7 +2062,8 @@
             ${isNew ? `<div class="bq-wide">${field("Nome da conta", `<input class="select" data-bqf="description" value="${esc(f.description)}">`)}</div>` : ""}
             <label class="bq-paid"><input type="checkbox" data-bqf="paid" ${f.paid ? "checked" : ""}> Já foi pago${f.paid ? ` em <input class="select" type="date" data-bqf="paidAt" value="${esc(f.paidAt || "")}" style="width:150px">` : ""}</label>
           </div>
-          ${f.supplier === "Copel" ? `<div class="note" style="margin:8px 0">Fatura da Copel: o lugar certo é <a href="#/parametros/energia">Energia do carregador</a>, que lê kWh, arrendamento e tarifa e já cria a conta a pagar. Use esta tela só para anexar o arquivo a uma fatura já lançada.</div>` : ""}
+          ${(() => { const tw = energyTwin(x, bills); return tw && x.dest === `bill:${tw.key}` ? `<div class="note" style="margin:8px 0">⚡ Reconhecido como a fatura de energia <strong>${esc(tw.name)}</strong> (${esc(billCenter(tw))}, ${fmt.brl(tw.amount)}): o boleto é anexado a ela, sem criar conta nova.</div>` : ""; })()}
+          ${f.supplier === "Copel" && !energyTwin(x, bills) ? `<div class="note" style="margin:8px 0">Fatura da Copel: o lugar certo é <a href="#/parametros/energia">Energia do carregador</a>, que lê kWh, arrendamento e tarifa e já cria a conta a pagar. Use esta tela só para anexar o arquivo a uma fatura já lançada.</div>` : ""}
           ${f.line ? `<small>Linha digitável lida: ${esc(f.line)}</small>` : ""}
           ${x.text ? `<details><summary><small>Ver o texto lido</small></summary><pre class="bq-text">${esc(x.text.trim().slice(0, 2500))}</pre></details>` : ""}
           <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn primary" type="button" data-bq-go="${x.id}" ${x.state !== "pronto" ? "disabled" : can}>${x.state === "lendo" ? "Lendo…" : x.state === "enviando" ? "Lançando…" : "Lançar"}</button>
@@ -2047,6 +2092,8 @@
     if (!(f.value > 0)) { alert("Informe o valor."); return; }
     if (!x.dest) { alert("Escolha onde lançar: uma conta que já existe ou o carregador."); return; }
     if (x.dest.startsWith("new:") && !/^\d{4}-\d{2}-\d{2}$/.test(f.due || f.paidAt || "")) { alert("Informe o vencimento (ou a data do pagamento)."); return; }
+    const etw = x.dest.startsWith("new:") ? energyTwin(x, data.bills || []) : null;
+    if (etw) x.dest = `bill:${etw.key}`;
     if (x.dest.startsWith("new:")) {
       const tgt = x.dest.slice(4), wid = tgt.split("::")[0], mk = (f.due || f.paidAt).slice(0, 7), kind = costKindOf(`${f.supplier} ${f.description} ${x.text || ""}`);
       const twin = kind >= 0 ? (data.bills || []).find(b => b.kind === "matriz" && String(b.workId) === wid && b.monthKey === mk && costKindOf(`${b.name} ${b.category}`) === kind) : null;
@@ -2612,7 +2659,23 @@
         }
         const msg = await saveInvoices(w, c.workId, c.station, c.workName, list);
         ui.enDraft = null; ui.enForm = null; ui.enFiles = {}; ui.enFilesUsina = {}; ui.enRead = null;
-        return sent ? `${msg} · ${sent} PDF(s) guardado(s)` : msg;
+        // Boleto de energia lançado antes da fatura (virou pagamento programado): a fatura absorve ele.
+        const absorbed = [];
+        const parts = list.filter(i => !i.shared).flatMap(inv => {
+          const lease = Number(inv.leaseAmount) > 0 ? Math.round(Number(inv.leaseAmount) * 100) / 100 : Math.round((Number(inv.leaseKWh) || 0) * (Number(inv.leaseRate) || 0) * 100) / 100;
+          return [["Copel", Number(inv.copelAmount) || 0, inv.dueDate], ["Arrendamento de energia", lease, inv.leaseDueDate || inv.dueDate]]
+            .filter(([, amount, due]) => amount > 0 && due).map(([name, amount, due]) => ({ key: `energia-${inv.id}-${name}|${String(due).slice(0, 7)}`, amount, due, label: `${name} · fatura ${inv.ref || inv.start}` }));
+        });
+        const sameSt = b => (String(b.workId) === String(c.workId) || !b.workId) && normSt(b.station) === normSt(c.station);
+        for (const part of parts) {
+          const dup = (data.bills || []).find(b => billSched(b) && !b.paid && sameSt(b) && Math.abs(Number(b.amount) - part.amount) < 0.05
+            && Math.abs(new Date(`${b.due}T12:00:00`) - new Date(`${part.due}T12:00:00`)) / 86400000 <= 15 && !absorbed.some(a => a.key === b.key));
+          if (!dup) continue;
+          await mergeSchedInto(w, dup, part.key);
+          absorbed.push({ key: dup.key, txt: `"${dup.name}" → ${part.label}` });
+        }
+        const abs = absorbed.length ? ` · pagamento programado igual mesclado na fatura: ${absorbed.map(a => a.txt).join(", ")}` : "";
+        return `${sent ? `${msg} · ${sent} PDF(s) guardado(s)` : msg}${abs}`;
       });
     };
     // --- por carregador ---
@@ -2780,24 +2843,11 @@
       });
     };
     // "Remover daqui em diante": encerra no mês anterior (o histórico e o que foi pago ficam); se nunca valeu antes, apaga.
-    const endSchedPayment = async (id, mk) => {
-        await resyncMatrix(w);
-        const list = w.loadMatrizCosts();
-        const cur = list.find(c => c.id === id && c.scheduledPayment);
-        if (!cur) throw new Error("Este pagamento não existe mais na nuvem. Nada foi gravado.");
-        const [y, m] = mk.split("-").map(Number);
-        const prev = `${m === 1 ? y - 1 : y}-${String(m === 1 ? 12 : m - 1).padStart(2, "0")}`;
-        const keep = !cur.startMonth || cur.startMonth < mk;
-        w.saveMatrizCosts(keep ? list.map(c => c.id === id ? { ...c, endMonth: c.endMonth && c.endMonth < prev ? c.endMonth : prev, updatedAt: new Date().toISOString() } : c) : list.filter(c => c.id !== id));
-        const fb = await awaitMatrixSave(w);
-        if (ui.payEditing === id) { ui.payEditing = ""; ui.payForm = null; }
-        return keep ? `encerrado em ${UBY.state.api?.monthName?.(prev) || prev}` : (fb || "removido");
-    };
     target.querySelectorAll("[data-pay-end]").forEach(b => b.onclick = () => {
       const id = b.dataset.payEnd, mk = b.dataset.month || ui.payMonth;
       const it = w.loadMatrizCosts().find(c => c.id === id);
       if (!it || !confirm(`Remover "${it.name}" de ${UBY.state.api?.monthName?.(mk) || mk} em diante?\nOs meses anteriores e os pagamentos já marcados continuam no histórico.`)) return;
-      run(target, w, `Remover ${it.name}`, () => endSchedPayment(id, mk));
+      run(target, w, `Remover ${it.name}`, () => endSchedPayment(w, id, mk));
     });
     // Mesclar duplicidade: fica a outra conta (ex.: fatura da Copel em Energia); o boleto anexado, o agendamento
     // no banco e os vínculos com o extrato do pagamento programado passam para ela, e o programado é removido.
@@ -2806,19 +2856,7 @@
       const from = cBill(fromKey), to = cBill(toKey);
       if (!from || !to) return;
       if (!confirm(`Mesclar "${from.name}" em "${to.name}"?\n\nFica "${to.name}" (${fmt.brl(to.amount)}, vence ${fmtDay(to.due)}). O boleto, o agendamento no banco e os vínculos com o extrato de "${from.name}" passam para ela, e o pagamento programado "${from.name}" é removido de ${UBY.state.api?.monthName?.(from.monthKey) || from.monthKey} em diante.`)) return;
-      run(target, w, `Mesclar ${from.name} → ${to.name}`, async () => {
-        await w.UBY_SUPABASE.saveBankData(p => {
-          const merged = { ...(p.merged || {}) }, scheduled = { ...(p.scheduled || {}) }, links = { ...(p.links || {}) };
-          Object.keys(merged).forEach(k => { if (merged[k] === fromKey) merged[k] = toKey; });
-          merged[fromKey] = toKey;
-          if (scheduled[fromKey]) { if (!scheduled[toKey]) scheduled[toKey] = scheduled[fromKey]; delete scheduled[fromKey]; }
-          Object.keys(links).forEach(t => { if (links[t]?.bill === fromKey) links[t] = { ...links[t], bill: toKey }; });
-          return { statements: [], transactions: [], ...p, merged, scheduled, links };
-        }, { acao: "bill_merged", conta: fromKey, para: toKey });
-        ui.cfSel?.delete(fromKey);
-        const out = await endSchedPayment(from.billId, from.monthKey);
-        return `mesclado · ${out}`;
-      });
+      run(target, w, `Mesclar ${from.name} → ${to.name}`, async () => `mesclado · ${await mergeSchedInto(w, from, to.key)}`);
     });
     // --- operação ---
     target.querySelectorAll("[data-op-cfg]").forEach(b => b.onclick = () => { ui.opCharger = ui.opCharger === b.dataset.opCfg ? "" : b.dataset.opCfg; ui.opForm = null; draw(target, w); });
