@@ -1570,7 +1570,7 @@
     const mk = ui.month || "";
     const cur = r.months.find(x => x.key === mk) || { kwh: "", rate: "", note: "", dueDate: "" };
     return `<section class="section" style="margin-top:14px"><div class="section-head"><div><p class="kicker">Reembolso de energia recebido</p><h2>${esc(r.payer)} no medidor deste carregador</h2>
-        <p>kWh reembolsados × tarifa da Copel do mês. Abate o custo de energia e <strong>não</strong> entra no faturamento: não gera gestão da P3 nem repasse à área. Sem tarifa informada, vale o kWh cheio da fatura da Copel do mês.</p></div></div>
+        <p>kWh reembolsados × tarifa da Copel do mês. Abate o custo de energia e <strong>não</strong> entra no faturamento: não gera gestão da P3 nem repasse à área. Sem tarifa informada, vale o kWh Copel da fatura do mês.</p></div></div>
       <div class="grid g2" style="gap:10px">
         <label class="field"><span>Quem reembolsa</span><input class="input" id="pmRbPayer" value="${esc(r.payer)}" ${can}></label>
         <label class="field"><span>Competência</span><input class="input" id="pmRbMonth" type="month" value="${esc(mk)}" ${can}></label>

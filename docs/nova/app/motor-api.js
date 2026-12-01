@@ -2771,7 +2771,7 @@
   // Reembolso de energia recebido de quem usa o medidor do carregador (ex.: lava car no Central JK DC).
   // Configuração em financialSettings.chargers[estação].energyReimb = { payer, months: { "AAAA-MM": { kwh, rate, note, paidAt } } }.
   // Valor do mês = kWh × tarifa (R$/kWh da Copel na fatura do mês, com tributos). Sem tarifa lançada, vale a "fullRate" da
-  // fatura do mês (kWh cheio da Copel) e, na falta dela, o custo médio por kWh da fatura. Abate o custo de energia;
+  // fatura do mês (kWh Copel) e, na falta dela, o custo médio por kWh da fatura. Abate o custo de energia;
   // não é receita (sem gestão, sem área, sem imposto).
   function fv2EnergyReimbConfig(row) {
     const rec = S.allRechargeRecords[row.workId] || {};
@@ -2788,7 +2788,7 @@
     let rate = n0(m.rate), rateSource = "informada";
     const inv = fv2InvoiceList(row.workId, row.stationName || row.station, row.workName).filter(i => i.ref === mk).sort((a, b) => String(b.end || "").localeCompare(String(a.end || "")))[0];
     if (!(rate > 0)) {
-      if (inv && n0(inv.fullRate) > 0) { rate = n0(inv.fullRate); rateSource = "fatura da Copel (kWh cheio)"; }
+      if (inv && n0(inv.fullRate) > 0) { rate = n0(inv.fullRate); rateSource = "kWh Copel da fatura do mês"; }
       else if (inv && n0(inv.kwh) > 0 && n0(inv.copelAmount) > 0) { rate = n0(inv.copelAmount) / n0(inv.kwh); rateSource = "fatura da Copel (média)"; }
     }
     if (!(rate > 0)) return null;
