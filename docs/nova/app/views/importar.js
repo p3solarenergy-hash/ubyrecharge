@@ -639,6 +639,14 @@
       if (!arr.length) { a.errors = [`Arquivo não reconhecido (${[...fileList].map(f => f.name).join(", ")}). Envie a planilha .xlsx, .xls ou .csv exportada da Spott ou da Move.`]; draw(target, w, works); return; }
       a.errors = [];
       adrop.innerHTML = `<div class="spinner"></div><strong>Lendo ${arr.length} ${arr.length === 1 ? "arquivo" : "arquivos"}…</strong>`;
+      // O destino de cada Local sai do histórico de recargas, e a abertura da plataforma traz só
+      // o mês atual. No começo do mês (01/12/2026: Shopping Aurora AC) um Local fora do mapa oficial
+      // ainda sem recarga no mês virava "Local novo" e o robô nunca importava. Espera o histórico
+      // completo (até 90 s); se não vier, segue com o que tem (sem destino certo, nada é importado).
+      try {
+        const full = window.UBY_MOTOR_API?.loadFull?.();
+        if (full) await Promise.race([full, new Promise(r => setTimeout(r, 90000))]);
+      } catch (_) {}
       const hist = localHistory(w);
       for (const f of arr) {
         try {
