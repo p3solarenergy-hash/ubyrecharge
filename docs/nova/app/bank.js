@@ -141,6 +141,11 @@
     const d = norm(`${t.type} ${t.description}`);
     if (/move solu/.test(d)) return "Move";
     if (/spott/.test(d)) return "Spott";
+    // Raio (RK, desde nov/2026). Extratos de nov/2026: Inter "Pix recebido: Cp :10573521-RAIO CHARGE LTDA" e
+    // Mercado Pago "Pix recebido RAIO CHARGE" (Pix D+1, 3%); desde 19/11 os pagamentos com cartão da Raio
+    // chegam por operação como "Transferencia recebida ... STRIPE BRASIL SOLUCOES DE PAGAMENTO".
+    if (/\braio\b/.test(d)) return "Raio";
+    if (/stripe/.test(d)) return "Raio (Stripe)";
     if (/credito (visa|master|elo|amex|hiper)|debito (visa|master|elo)|vendas/.test(d)) return "Cartão (vendas)";
     if (/rendimento/.test(d)) return "Rendimentos";
     return "Outras entradas";

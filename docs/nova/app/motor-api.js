@@ -849,6 +849,9 @@
     return PAY_LABEL[key] || (/stripe|card|cart/i.test(raw) ? "Cartão" : /pix/i.test(raw) ? "Pix" : raw);
   }
   const isPriced = c => isExecutedCharge(c) && Number(c.energyKWh) >= 1 && Number(c.revenue) > 0;
+  const isRaioCharge = c => /^raio$/i.test(String(c.paymentType || c.sourcePlatform || "").trim());
+  // Dia local AAAA-MM-DD (as regras de taxa da Raio mudam por data).
+  const localDayKey = d => d instanceof Date && !Number.isNaN(d.getTime()) ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}` : "";
   function chargeBreakdown(charges = []) {
     const clientKey = c => safeText(c.userEmail).trim().toLowerCase() || safeText(c.userName).trim().toLowerCase();
     const totals = { revenue: sumBy(charges, c => c.revenue), energy: sumBy(charges, c => c.energyKWh), sessions: charges.filter(isExecutedCharge).length,
@@ -2359,7 +2362,9 @@
       acRevenue: charges.filter(c => chargerKind(c) === "ac").reduce((s, c) => s + c.revenue, 0),
       dcRevenue: charges.filter(c => chargerKind(c) === "dc").reduce((s, c) => s + c.revenue, 0),
       // Recargas da Raio (operadora em paralelo com a Spott): taxa e gestão próprias no financeiro.
-      raioRevenue: charges.filter(c => /^raio$/i.test(String(c.paymentType || c.sourcePlatform || "").trim())).reduce((s, c) => s + c.revenue, 0),
+      raioRevenue: charges.filter(isRaioCharge).reduce((s, c) => s + c.revenue, 0),
+      // Retenção da Raio por operação (taxa com fixo/mínimo, P3 na origem): precisa do dia e do gateway de cada uma.
+      raioCharges: charges.filter(isRaioCharge).map(c => ({ revenue: c.revenue, day: localDayKey(c.startDate), card: /stripe/i.test(`${c.paymentMethod || ""} ${c.rawStatus || ""}`) })),
       courtesy: { treatment: courtesy.treatment, energy: courtesy.energy, energyCost: courtesy.energyCost, commercialEnergy: courtesy.commercialEnergy, charges: courtesy.charges, revenue: courtesy.revenue },
       planning, matrixItems: fv2MatrixItems(row, mk, fixes), energyInvoice, areaAdjust,
       // Imposto da UBY sobre o recebido, já no carregador (usuário, 26/10/2026: "aparecer já no relatório e nas
