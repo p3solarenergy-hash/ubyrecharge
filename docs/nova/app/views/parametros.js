@@ -460,6 +460,7 @@
       ${p.contract}
       ${head("energia", "Energia", reimburse ? "Reembolso de energia ao local" : "Faturas de energia", reimburse ? "" : "Copel + arrendamento, lidos do PDF da Copel ou lançados à mão.")}
       ${energy}
+      ${reimbBox(c, can)}
       ${head("area", "Área", "Repasse à área", "% do faturamento ao dono do local (e reembolso de energia, quando houver), com vencimento e baixa.")}
       ${c.included ? areaTab(w, data, true) : `<div class="note">Carregador fora da operação UBY: sem repasse à área por aqui.</div>`}
       ${head("custos", "Custos e contas", "Tudo que pesa neste carregador", "Uma linha por custo: se entra no resultado e se gera conta a pagar.", `<button class="btn primary" id="ccNewOpen" type="button">＋ Novo custo</button>`)}
@@ -1558,6 +1559,34 @@
     return true;
   }
 
+  // ---------- reembolso de energia recebido (lava car etc.) ----------
+  // Quem usa o medidor do carregador reembolsa kWh × tarifa da Copel do mês. Abate o custo de energia e não é
+  // receita (sem gestão da P3, sem repasse à área, sem imposto). Gravado em chargers[estação].energyReimb.
+  function reimbBox(c, can) {
+    let r = null;
+    try { r = c.included ? UBY.state.api.energyReimbursement(c.workId, c.station) : null; } catch (_) {}
+    if (!r) return "";
+    const brl6 = v => `R$ ${Number(v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 6 })}`;
+    const mk = ui.month || "";
+    const cur = r.months.find(x => x.key === mk) || { kwh: "", rate: "", note: "", dueDate: "" };
+    return `<section class="section" style="margin-top:14px"><div class="section-head"><div><p class="kicker">Reembolso de energia recebido</p><h2>${esc(r.payer)} no medidor deste carregador</h2>
+        <p>kWh reembolsados × tarifa da Copel do mês. Abate o custo de energia e <strong>não</strong> entra no faturamento: não gera gestão da P3 nem repasse à área. Sem tarifa informada, vale o kWh cheio da fatura da Copel do mês.</p></div></div>
+      <div class="grid g2" style="gap:10px">
+        <label class="field"><span>Quem reembolsa</span><input class="input" id="pmRbPayer" value="${esc(r.payer)}" ${can}></label>
+        <label class="field"><span>Competência</span><input class="input" id="pmRbMonth" type="month" value="${esc(mk)}" ${can}></label>
+        <label class="field"><span>kWh do mês</span><input class="input" id="pmRbKwh" type="number" min="0" step="any" value="${esc(String(cur.kwh || ""))}" placeholder="240" ${can}></label>
+        <label class="field"><span>Tarifa Copel (R$/kWh) · vazio = da fatura do mês</span><input class="input" id="pmRbRate" type="number" min="0" step="0.000001" value="${cur.rate && cur.rateSource === "informada" ? esc(String(cur.rate)) : ""}" placeholder="${cur.rate ? esc(String(cur.rate)) : "fatura do mês"}" ${can}></label>
+        <label class="field"><span>Vencimento da cobrança</span><input class="input" id="pmRbDue" type="date" value="${esc(cur.dueDate || "")}" ${can}></label>
+        <label class="field"><span>Observação</span><input class="input" id="pmRbNote" value="${esc(cur.note || "")}" ${can}></label>
+      </div>
+      <button class="btn primary" id="pmRbSave" type="button" style="margin-top:10px" ${can}>Gravar reembolso do mês</button>
+      ${r.months.length ? `<div class="table-wrap" style="margin-top:12px"><table><thead><tr><th>Competência</th><th class="num">kWh</th><th class="num">Tarifa</th><th class="num">Reembolso</th><th>Situação</th><th></th></tr></thead><tbody>
+        ${r.months.slice().reverse().map(m => `<tr><td>${esc(m.label)}</td><td class="num">${fmt.kwh(m.kwh)}</td><td class="num">${m.rate ? brl6(m.rate) : "—"}</td><td class="num"><strong>${m.amount ? fmt.brl(m.amount) : "sem tarifa"}</strong></td>
+          <td>${m.paidAt ? `<span class="badge ok">pago em ${fmt.date(m.paidAt + "T12:00:00")}</span>` : m.dueDate ? `a receber · vence ${fmt.date(m.dueDate + "T12:00:00")}` : "a receber"}</td>
+          <td style="white-space:nowrap"><button class="btn ghost" type="button" data-rb-pdf="${esc(m.key)}">PDF de cobrança</button> <button class="btn ghost" type="button" data-rb-paid="${esc(m.key)}" data-rb-on="${m.paidAt ? "" : "1"}" ${can}>${m.paidAt ? "Reabrir" : "Marcar recebido"}</button></td></tr>`).join("")}
+        </tbody><tfoot><tr><td>Total</td><td class="num">${fmt.kwh(r.totals.kwh)}</td><td></td><td class="num">${fmt.brl(r.totals.amount)}</td><td colspan="2">recebido ${fmt.brl(r.totals.paid)}</td></tr></tfoot></table></div>` : ""}</section>`;
+  }
+
   // ---------- repasse à área (dono do local) ----------
   // Itens de uso que cada ponto escolhe mostrar na prestação de contas da área.
   const AR_SHOW = [["showSessions", "Número de recargas"], ["showAvgTime", "Tempo médio das recargas"], ["showClients", "Clientes"], ["showOccTime", "Ocupação por tempo"], ["showOccupancy", "Ocupação real (energia)"],
@@ -2553,6 +2582,36 @@
         return `tarifa R$ ${rate.toLocaleString("pt-BR", { maximumFractionDigits: 6 })}/kWh gravada em ${mk}${saved}`;
       });
     };
+    // --- reembolso de energia recebido (lava car) ---
+    const rbCtx = () => data.chargers.find(x => x.key === ui.charger);
+    if ($("#pmRbSave")) $("#pmRbSave").onclick = () => {
+      const c = rbCtx(), val = id => String($(id)?.value || "").trim();
+      const mk = val("#pmRbMonth"), kwh = Number(val("#pmRbKwh").replace(",", ".")), rate = Number(val("#pmRbRate").replace(",", ".")) || 0;
+      if (!/^\d{4}-\d{2}$/.test(mk) || !(kwh > 0)) { alert("Informe a competência e os kWh reembolsados."); return; }
+      const payer = val("#pmRbPayer") || "Lava Car", due = val("#pmRbDue"), note = val("#pmRbNote");
+      run(target, w, `Reembolso de energia · ${c.station} · ${mk}`, async () => {
+        await saveChargerField(w, c.workId, c.station, c.workName, "energyReimb", cur => {
+          const months = { ...(cur?.months || {}) }, prev = months[mk] || {};
+          months[mk] = { ...prev, kwh, rate: rate > 0 ? rate : 0, dueDate: due, note };
+          return { ...(cur || {}), payer, months };
+        });
+        return `${kwh} kWh em ${mk} (${payer})`;
+      });
+    };
+    target.querySelectorAll("[data-rb-pdf]").forEach(b => b.onclick = () => { const c = rbCtx(); UBY.reports.reembolso(c.workId, c.station, b.dataset.rbPdf); });
+    target.querySelectorAll("[data-rb-paid]").forEach(b => b.onclick = () => {
+      const c = rbCtx(), mk = b.dataset.rbPaid, on = b.dataset.rbOn === "1";
+      const d = on ? (prompt("Data do recebimento (AAAA-MM-DD):", new Date().toISOString().slice(0, 10)) || "") : "";
+      if (on && !/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
+      run(target, w, `Reembolso ${mk} ${on ? "recebido" : "reaberto"} · ${c.station}`, async () => {
+        await saveChargerField(w, c.workId, c.station, c.workName, "energyReimb", cur => {
+          const months = { ...(cur?.months || {}) };
+          if (months[mk]) months[mk] = { ...months[mk], paidAt: d };
+          return { ...(cur || {}), months };
+        });
+        return "salvo";
+      });
+    });
     if ($("#pmArSave")) $("#pmArSave").onclick = () => arSave("Regra do repasse à área", cfg => ({ ...cfg, reimburseEnergy: !!ui.arForm.reimburseEnergy, payee: String(ui.arForm.payee || "").trim() || cfg.payee, payeeEmail: String(ui.arForm.payeeEmail || "").trim().toLowerCase(), dueDay: Math.min(Math.max(Number(ui.arForm.dueDay) || 10, 1), 28), splitAtSourceFrom: /^\d{4}-\d{2}$/.test(ui.arForm.splitAtSourceFrom || "") ? ui.arForm.splitAtSourceFrom : "", showSessions: !!ui.arForm.showSessions, showAvgTime: !!ui.arForm.showAvgTime, showClients: !!ui.arForm.showClients, showOccTime: !!ui.arForm.showOccTime, showOccupancy: !!ui.arForm.showOccupancy, showPeak: !!ui.arForm.showPeak, showNewClients: !!ui.arForm.showNewClients, showDaily: !!ui.arForm.showDaily, energyByHost: !!ui.arForm.energyByHost }));
     target.querySelectorAll("[data-ar-pay-open]").forEach(b => b.onclick = () => { ui.arPay = ui.arPay === b.dataset.arPayOpen ? "" : b.dataset.arPayOpen; ui.arAdjust = ""; draw(target, w); });
     target.querySelectorAll("[data-ar-pay-cancel]").forEach(b => b.onclick = () => { ui.arPay = ""; draw(target, w); });

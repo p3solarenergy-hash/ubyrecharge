@@ -280,6 +280,13 @@
       courtesyInvoiceExcluded = Math.min(energyCost, courtesy.energy * perKWh);
       energyCost -= courtesyInvoiceExcluded;
     }
+    // Reembolso de energia recebido de terceiro que usa o medidor do carregador (ex.: lava car, 240 kWh × tarifa da Copel
+    // do mês — usuário, 01/12/2026). Devolve energia que a UBY já pagou: abate o custo de energia e NÃO é receita,
+    // então não entra na base da gestão da P3, da participação da área nem do imposto sobre o recebido.
+    const energyReimb = input.energyReimb && num(input.energyReimb.amount) > 0 ? input.energyReimb : null;
+    const energyCostGross = energyCost;
+    const energyReimbursement = energyReimb ? Math.round(num(energyReimb.amount) * 100) / 100 : 0;
+    energyCost -= energyReimbursement;
 
     const planning = input.planning || {};
     const costEval = evaluateRules(cfg.costRules, planning);
@@ -313,7 +320,7 @@
     const adj = input.areaAdjust;
     // adj.total null = vale o calculado; adj.extra = saldo trazido do mês anterior.
     const areaParticipation = !areaEligible || !adj ? areaParticipationCalc
-      : (adj.total !== null && adj.total !== undefined && Number.isFinite(Number(adj.total)) ? num(adj.total) - (adj.reimburse ? energyCost : 0) : areaParticipationCalc + num(adj.extra));
+      : (adj.total !== null && adj.total !== undefined && Number.isFinite(Number(adj.total)) ? num(adj.total) - (adj.reimburse ? energyCostGross : 0) : areaParticipationCalc + num(adj.extra));
     // Área paga na origem (a Spott divide direto com o local, ex.: Shopping Aurora a partir de out/2026):
     // continua como custo do carregador, mas não passa pela conta da UBY nem entra na base do imposto.
     const areaAtSource = receivedTax && receivedTax.areaAtSource ? areaParticipation : 0;
@@ -367,7 +374,7 @@
       monthKey: input.monthKey || "", operationModel: model,
       revenue, chargingRevenue: revenue, energy, commercialEnergy, acRevenue, dcRevenue,
       extraRevenue, marketingRevenue, totalRevenue, spottAdjust, raioRevenue, raioPlatform, raioManagement, receivedBase, areaAtSource, taxRateReceived: receivedTax ? num(receivedTax.pct) : 0,
-      management, platform, ubyRoyalty, feesOnNet, taxes, energyCost, energyComposition: comp, courtesyInvoiceExcluded,
+      management, platform, ubyRoyalty, feesOnNet, taxes, energyCost, energyCostGross, energyReimbursement, energyReimb, energyComposition: comp, courtesyInvoiceExcluded,
       localExtraCosts, matrizCost, matrizTaxCost, matrizDedicatedCost, matrizCash, extraCosts, areaSharePct, areaParticipation, areaParticipationCalc,
       preAreaNet, operationNet, acNet, dcNet, unknownNet,
       ubyNet, p3SocietyProfit, p3AcEquity: model === "hybrid" ? acNet * num(cfg.p3AcEquityPct) / 100 : 0, p3DcEquity: model === "hybrid" ? dcNet * num(cfg.p3DcEquityPct) / 100 : 0,
@@ -388,7 +395,7 @@
 
   // Campos que somam entre meses/carregadores.
   const ADDITIVE = ["revenue", "chargingRevenue", "energy", "commercialEnergy", "acRevenue", "dcRevenue", "extraRevenue", "marketingRevenue", "totalRevenue", "spottAdjust", "raioRevenue", "raioPlatform", "raioManagement", "receivedBase", "areaAtSource",
-    "management", "platform", "ubyRoyalty", "taxes", "energyCost", "courtesyInvoiceExcluded", "localExtraCosts", "matrizCost", "matrizTaxCost", "matrizDedicatedCost", "matrizCash", "extraCosts",
+    "management", "platform", "ubyRoyalty", "taxes", "energyCost", "energyCostGross", "energyReimbursement", "courtesyInvoiceExcluded", "localExtraCosts", "matrizCost", "matrizTaxCost", "matrizDedicatedCost", "matrizCash", "extraCosts",
     "areaParticipation", "preAreaNet", "operationNet", "ubyNet", "p3SocietyProfit", "partnerShare", "p3Gross", "p3OperationalResult", "ownResult", "paybackBase",
     "saRetention", "ubyDistributable", "investorDistribution", "partnerInvestorDistribution", "finalDistribution", "ubyRetained", "totalOperatingCost",
     "courtesyCharges", "courtesyEnergy", "courtesyEnergyCost", "courtesyCostExcluded"];

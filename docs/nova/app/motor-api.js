@@ -2377,7 +2377,7 @@
       // Retenção da Raio por operação (taxa com fixo/mínimo, P3 na origem): precisa do dia e do gateway de cada uma.
       raioCharges: charges.filter(isRaioCharge).map(c => ({ revenue: c.revenue, day: localDayKey(c.startDate), card: /stripe/i.test(`${c.paymentMethod || ""} ${c.rawStatus || ""}`) })),
       courtesy: { treatment: courtesy.treatment, energy: courtesy.energy, energyCost: courtesy.energyCost, commercialEnergy: courtesy.commercialEnergy, charges: courtesy.charges, revenue: courtesy.revenue },
-      planning, matrixItems: fv2MatrixItems(row, mk, fixes), energyInvoice, areaAdjust,
+      planning, matrixItems: fv2MatrixItems(row, mk, fixes), energyInvoice, areaAdjust, energyReimb: fv2EnergyReimbFor(row, mk),
       // Imposto da UBY sobre o recebido, já no carregador (usuário, 26/10/2026: "aparecer já no relatório e nas
       // leituras individuais, sem duplicar"). A rede cobra o total e desconta o que saiu de cada carregador.
       receivedTax: fixes.centralTax && ["uby", "hybrid"].includes(cfg.operationModel) ? { pct: taxRateFor(mk), areaAtSource: areaAtSourceIn(areaCfg, mk) } : null
@@ -2451,7 +2451,7 @@
   function financeV2Parity() {
     fv2Ensure();
     const OFF = CORE().FIXES_OFF;
-    const fields = ["revenue", "totalRevenue", "energyCost", "localExtraCosts", "matrizCost", "extraCosts", "taxes", "management", "platform", "ubyRoyalty",
+    const fields = ["revenue", "totalRevenue", "energyCost", "energyReimbursement", "localExtraCosts", "matrizCost", "extraCosts", "taxes", "management", "platform", "ubyRoyalty",
       "areaParticipation", "operationNet", "ubyNet", "p3SocietyProfit", "partnerShare", "saRetention", "investorDistribution", "partnerInvestorDistribution", "paybackBase", "totalOperatingCost"];
     const included = FV2.rows.filter(r => r.included);
     const t0 = performance.now();
@@ -2568,7 +2568,7 @@
     // DRE consolidada da rede: ativos UBY + royalties − impostos, com reservas e cotistas pela regra corrigida.
     const ownedDre = aggs.filter(x => ["uby", "hybrid"].includes(x.f.operationModel));
     const sumF = (list, k) => list.reduce((s, x) => s + n0(x.f[k]), 0);
-    const owned = Object.fromEntries(["revenue", "extraRevenue", "marketingRevenue", "energyCost", "extraCosts", "matrizCost", "matrizTaxCost", "matrizDedicatedCost", "taxes", "areaParticipation", "management", "platform", "operationNet", "ubyRoyalty"].map(k => [k, sumF(ownedDre, k)]));
+    const owned = Object.fromEntries(["revenue", "extraRevenue", "marketingRevenue", "energyCost", "energyReimbursement", "extraCosts", "matrizCost", "matrizTaxCost", "matrizDedicatedCost", "taxes", "areaParticipation", "management", "platform", "operationNet", "ubyRoyalty"].map(k => [k, sumF(ownedDre, k)]));
     const net = fv2Network();
     const policy = loadNetworkDistribution();
     const nm = isMonthView ? (net.months.find(m => m.monthKey === mk) || {}) : null;
@@ -2583,7 +2583,7 @@
     const dre = {
       ownedCount: ownedDre.length, partnerCount: partnerRows.length,
       rechargeRevenue: n0(owned.revenue), extraRevenue: n0(owned.extraRevenue), royalties, marketing: n0(owned.marketingRevenue),
-      networkRevenue, energyCost: n0(owned.energyCost), directOperation: Math.max(0, n0(owned.extraCosts) - n0(owned.matrizCost)),
+      networkRevenue, energyCost: n0(owned.energyCost), energyReimbursement: n0(owned.energyReimbursement), directOperation: Math.max(0, n0(owned.extraCosts) - n0(owned.matrizCost)),
       taxes: n0(owned.taxes), areaAtSource: n0(owned.areaAtSource), matrizTaxCost: n0(owned.matrizTaxCost), matrizDedicated: n0(owned.matrizDedicatedCost),
       otherMatriz: Math.max(0, n0(owned.matrizCost) - n0(owned.matrizTaxCost) - n0(owned.matrizDedicatedCost)), matrizCost: n0(owned.matrizCost),
       management: n0(owned.management), platform: n0(owned.platform), areaParticipation: n0(owned.areaParticipation),
@@ -2662,7 +2662,7 @@
     const rowMonths = fv2RowMonths(row, fixes, "");
     const mk = rowMonths.includes(monthKey) ? monthKey : rowMonths.at(-1) || "";
     const v2Pick = r => ({ model: r.operationModel, revenue: r.revenue, extraRevenue: r.extraRevenue, marketingRevenue: r.marketingRevenue, totalRevenue: r.totalRevenue,
-      energy: r.energy, commercialEnergy: r.commercialEnergy, energyCost: r.energyCost, taxes: r.taxes, localExtraCosts: r.localExtraCosts, matrizCost: r.matrizCost,
+      energy: r.energy, commercialEnergy: r.commercialEnergy, energyCost: r.energyCost, energyCostGross: r.energyCostGross, energyReimbursement: r.energyReimbursement, energyReimb: r.energyReimb, taxes: r.taxes, localExtraCosts: r.localExtraCosts, matrizCost: r.matrizCost,
       matrizTaxCost: r.matrizTaxCost, matrizDedicatedCost: r.matrizDedicatedCost, matrizCash: r.matrizCash, management: r.management, platform: r.platform, ubyRoyalty: r.ubyRoyalty, areaParticipation: r.areaParticipation,
       areaSharePct: r.areaSharePct, totalOperatingCost: r.totalOperatingCost, operationNet: r.operationNet, operationMargin: r.operationMargin, totalCostPerKWh: r.totalCostPerKWh,
       resultPerKWh: r.energy > 0 ? r.operationNet / r.energy : null, ubyNet: r.ubyNet, p3OperationalResult: r.p3OperationalResult, p3SocietyProfit: r.p3SocietyProfit,
@@ -2767,6 +2767,32 @@
     const key = normalizeStationForCompare(canonicalStationNameForWork(row.workId, row.stationName || row.station || row.workName || "", row.workName));
     const c = root?.chargers?.[key]?.areaAccount;
     return c && typeof c === "object" ? c : null;
+  }
+  // Reembolso de energia recebido de quem usa o medidor do carregador (ex.: lava car no Central JK DC).
+  // Configuração em financialSettings.chargers[estação].energyReimb = { payer, months: { "AAAA-MM": { kwh, rate, note, paidAt } } }.
+  // Valor do mês = kWh × tarifa (R$/kWh da Copel na fatura do mês, com tributos). Sem tarifa lançada, vale a "fullRate" da
+  // fatura do mês (kWh cheio da Copel) e, na falta dela, o custo médio por kWh da fatura. Abate o custo de energia;
+  // não é receita (sem gestão, sem área, sem imposto).
+  function fv2EnergyReimbConfig(row) {
+    const rec = S.allRechargeRecords[row.workId] || {};
+    const root = rec.financialSettings || rec.summary?.financialSettings || {};
+    const key = normalizeStationForCompare(canonicalStationNameForWork(row.workId, row.stationName || row.station || row.workName || "", row.workName));
+    const c = root?.chargers?.[key]?.energyReimb;
+    return c && typeof c === "object" ? c : null;
+  }
+  function fv2EnergyReimbFor(row, mk) {
+    const cfg = fv2EnergyReimbConfig(row);
+    const m = cfg?.months?.[mk];
+    const kwh = m ? n0(m.kwh) : 0;
+    if (!(kwh > 0)) return null;
+    let rate = n0(m.rate), rateSource = "informada";
+    const inv = fv2InvoiceList(row.workId, row.stationName || row.station, row.workName).filter(i => i.ref === mk).sort((a, b) => String(b.end || "").localeCompare(String(a.end || "")))[0];
+    if (!(rate > 0)) {
+      if (inv && n0(inv.fullRate) > 0) { rate = n0(inv.fullRate); rateSource = "fatura da Copel (kWh cheio)"; }
+      else if (inv && n0(inv.kwh) > 0 && n0(inv.copelAmount) > 0) { rate = n0(inv.copelAmount) / n0(inv.kwh); rateSource = "fatura da Copel (média)"; }
+    }
+    if (!(rate > 0)) return null;
+    return { payer: cfg.payer || "Lava Car", kwh, rate, amount: Math.round(kwh * rate * 100) / 100, rateSource, note: m.note || "", paidAt: m.paidAt || "", uc: inv?.uc || "", nf: inv?.nfNumber || "", invoiceRef: inv?.ref || "" };
   }
   const nextMonth = mk => { const [y, m] = mk.split("-").map(Number); const d = new Date(y, m, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
   const prevMonth = mk => { const [y, m] = mk.split("-").map(Number); const d = new Date(y, m - 2, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
@@ -2909,6 +2935,21 @@
     const row = FV2.rows.find(r => String(r.workId) === String(workId) && normalizeStationForCompare(r.stationName || r.station || "") === normalizeStationForCompare(station || ""))
       || FV2.rows.find(r => String(r.workId) === String(workId));
     return row ? JSON.parse(JSON.stringify(areaAccountRow(row))) : null;
+  }
+  // Reembolso de energia recebido (lava car etc.) de um carregador, mês a mês, para a tela e o PDF de cobrança.
+  function energyReimbursement(workId, station) {
+    fv2Ensure();
+    const row = FV2.rows.find(r => String(r.workId) === String(workId) && normalizeStationForCompare(r.stationName || r.station || "") === normalizeStationForCompare(station || ""))
+      || FV2.rows.find(r => String(r.workId) === String(workId));
+    if (!row) return null;
+    const cfg = fv2EnergyReimbConfig(row) || {};
+    const keys = Object.keys(cfg.months || {}).filter(isPlausibleMonthKey).sort();
+    const months = keys.map(mk => {
+      const r = fv2EnergyReimbFor(row, mk), m = cfg.months[mk] || {};
+      return { key: mk, label: monthName(mk), kwh: n0(m.kwh), rate: r ? r.rate : n0(m.rate), amount: r ? r.amount : 0, rateSource: r ? r.rateSource : "sem tarifa", uc: r?.uc || "", nf: r?.nf || "", note: m.note || "", paidAt: m.paidAt || "", dueDate: m.dueDate || "" };
+    });
+    return JSON.parse(JSON.stringify({ workId: row.workId, workName: row.workName, station: row.stationName || row.station, payer: cfg.payer || "Lava Car", payerDoc: cfg.payerDoc || "", months,
+      totals: { kwh: months.reduce((a, m) => a + m.kwh, 0), amount: months.reduce((a, m) => a + m.amount, 0), paid: months.filter(m => m.paidAt).reduce((a, m) => a + m.amount, 0) } }));
   }
   const fmtPctPlain = v => `${String(Math.round(n0(v) * 100) / 100).replace(".", ",")}%`;
   // Repasses à área de todos os meses, por mês de vencimento. Calcular uma vez e filtrar por mês: refazer a
@@ -3374,7 +3415,7 @@
     return { list: out, total: out.reduce((s, p) => s + p.amount, 0) };
   }
 
-  window.UBY_MOTOR_API = { recarregar, onHistoryUpdated, withUntil, alerts, paidBills, allBills, places, placeView, revenuePerKw, stationRevenuePerKw, waitForReady, energyInvoices, areaAccount, clubData, clubParseSheet, clubSyncForm, loadFull, status, months, monthName, command, companyResults, dayTracking, stations, stationDetail, works, usage, networkConfig,
+  window.UBY_MOTOR_API = { energyReimbursement, recarregar, onHistoryUpdated, withUntil, alerts, paidBills, allBills, places, placeView, revenuePerKw, stationRevenuePerKw, waitForReady, energyInvoices, areaAccount, clubData, clubParseSheet, clubSyncForm, loadFull, status, months, monthName, command, companyResults, dayTracking, stations, stationDetail, works, usage, networkConfig,
     financeStations, stationFinance, destinations, financeReports,
     finance, financeMonths, investorDistribution, matrix, payments, financeDocuments, openFinanceDocument,
     customerRegistry, clientIntelligence, clientRanking, customerWatch, clientTrends, customerDirectory, customerProfile, compare, compareOptions, pricingBase, club, financeV2, financeV2Parity, financeV2Impact,
