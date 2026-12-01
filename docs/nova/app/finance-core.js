@@ -117,8 +117,10 @@
           const gd2Rate = pos(inv.gd2CreditValue) / gd2, covered = Math.min(own, gd2), extra = Math.max(0, own - gd2);
           const usinaRate = pos(inv.leaseAmount) > 0 ? pos(inv.leaseAmount) / gd2 : pos(inv.leaseRate);
           inv.gd2Covered = covered; inv.gd2Rate = gd2Rate; inv.residualRate = Math.max(0, full - gd2Rate); inv.extraKWh = extra;
-          inv.copel = Math.round((covered * inv.residualRate + extra * full + pos(inv.ucFixedAmount) * inv.shareRatio) * 100) / 100;
-          inv.lease = Math.round((covered * usinaRate + pos(inv.ucGenAmount) * covered / gd2) * 100) / 100;
+          // Só por kWh consumido (usuário, 01/12/2026): usina 0,45 + o que a Copel cobra no kWh compensado
+          // (~0,25). Custos fixos da UC e a Copel da UC da usina não entram na conta do carregador.
+          inv.copel = Math.round((covered * inv.residualRate + extra * full) * 100) / 100;
+          inv.lease = Math.round(covered * usinaRate * 100) / 100;
         } else {
           inv.copel = Math.round(inv.copel * inv.shareRatio * 100) / 100;
           inv.lease = Math.round(inv.lease * inv.shareRatio * 100) / 100;

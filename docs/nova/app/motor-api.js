@@ -2278,6 +2278,7 @@
   // Regra fixa do carregador ↔ conta mensal do mesmo tipo (mesma ligação de Parâmetros · Custos e contas).
   // De out/2026 em diante o resultado usa a conta do mês (pago, ou previsto sem baixa); setembro já fechado fica.
   const BILL_RULES_FROM = "2026-10";
+  const ENERGY_AVG_FROM = "2026-11";
   const COST_KINDS = [/internet|dados|chip|camera|câmera/i, /alug|loca|vaga/i, /segur/i, /manut/i, /limpez|conserva/i, /monitor|telemetr/i, /licen|software/i];
   const costKindOf = txt => COST_KINDS.findIndex(re => re.test(String(txt || "")));
   function billRuleValues(row, mk, rules) {
@@ -2312,7 +2313,10 @@
         // Mês em andamento com a fatura dele já lançada: a projeção é kWh vendidos até agora × custo médio por kWh
         // da fatura (Copel + usina/arrendamento), não a fatura inteira — ela só vale inteira no fechamento
         // (usuário, 09/11/2026).
-        if (mk === monthKey(new Date()) && energyInvoice.parts?.length) {
+        // De nov/2026 em diante vale também no mês fechado (usuário, 01/12/2026: "manter o raciocínio, diluir no
+        // mês seguinte, não ficar pro mês anterior"): a fatura cobre a leitura (ex.: RK 06/10–06/11), então cada
+        // mês paga só os kWh que vendeu × o custo médio; o resto da leitura já foi custo do mês dele.
+        if ((mk === monthKey(new Date()) || mk >= ENERGY_AVG_FROM) && energyInvoice.parts?.length) {
           const del = energyInvoice.parts.reduce((s, p) => s + n0(p.deliveredKWh), 0);
           const kwh = charges.reduce((s, c) => s + n0(c.energyKWh), 0);
           if (del > 0) {
