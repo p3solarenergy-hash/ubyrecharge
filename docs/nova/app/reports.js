@@ -43,6 +43,7 @@
     tr.g td{font-weight:800;padding-top:12px;border-bottom:0;color:#0a1628}
     .two{display:grid;grid-template-columns:1fr 1fr;gap:20px}
     .note{margin-top:16px;padding:12px 14px;border-radius:10px;background:#fbf7ec;border:1px solid #eedcad;color:#6b5217;font-size:11.5px;line-height:1.5}
+    .note .crit{margin:8px 0 10px;padding-left:18px}.note .crit li{margin:3px 0}
     .sign{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:46px}.sign div{border-top:1px solid #9aa59d;padding-top:6px;font-size:11px;color:#5f6b62;text-align:center}
     .foot{margin-top:24px;font-size:10px;color:#8a958c;text-align:center}
     table.tl{font-size:11px}table.tl th{white-space:normal;line-height:1.25;vertical-align:bottom}table.tl td,table.tl th{padding:6px 5px}
@@ -110,7 +111,7 @@
       ${changed ? `<div class="note" style="border-color:#e0a4a0;background:#fdf0ef;color:#8a2f2a"><strong>Os números mudaram depois da aprovação.</strong> Aprovado: resultado ${signed(m.snapshot.result)} · pool ${fmt.brl(m.snapshot.investorPool)} (${fmt.brl(m.snapshot.perQuota)} por cota). Agora: resultado ${signed(m.result)} · pool ${fmt.brl(m.investorPool)}. Revise em Parâmetros e custos → Fechamentos.</div>` : ""}
       <div class="kpis k5">
         <div class="kpi big"><b>${fmt.brl(d.networkRevenue)}</b><span>Faturamento bruto</span><small>${fmt.int(sessions)} recargas · ${fmt.kwh0(energy)}</small></div>
-        ${kpi("Recebido pela UBY", fmt.brl(d.networkRevenue - d.platform - d.management - (d.areaAtSource || 0) + d.royalties), d.areaAtSource ? "após Spott, P3 e área paga na origem, mais royalties" : "após Spott e P3, mais royalties")}
+        ${kpi("Recebido pela UBY", fmt.brl(d.networkRevenue - d.platform - d.management - (d.areaAtSource || 0) + d.royalties), d.areaAtSource ? "após plataforma, P3 e área paga na origem, mais royalties" : "após plataforma e P3, mais royalties")}
         ${kpi("Resultado após impostos", signed(d.networkResult), d.taxesTotal ? `impostos do período ${fmt.brl(d.taxesTotal)}` : "sem imposto lançado")}
         ${kpi("Fundo de reserva", fmt.brl(d.reserve), `${fmt.pct1(p.expansionReservePct)} do lucro líquido`)}
         ${kpi("Pool dos cotistas", fmt.brl(d.investorPool), acc ? "soma das competências" : `${fmt.brl(m?.perQuota || 0)} por cota`, true)}
@@ -126,8 +127,8 @@
         ${row("Recargas dos ativos UBY (faturamento bruto)", d.rechargeRevenue)}${d.extraRevenue ? row("Receitas operacionais complementares", d.extraRevenue) : ""}${d.marketing ? row("Marketing e contratos", d.marketing) : ""}
         ${row("Faturamento bruto", d.networkRevenue, "t")}
         <tr class="g"><td colspan="2">Splits retidos antes do repasse</td></tr>
-        ${d.platform ? row("App / plataforma (Spott)", -d.platform, "", "retido pela Spott no repasse") : ""}${d.management ? row("Gestão P3", -d.management, "", "split pago direto à P3") : ""}
-        ${d.areaAtSource ? row("Área paga na origem", -d.areaAtSource, "", "a Spott divide direto com o local (ex.: Shopping Aurora); não passa pela conta da UBY") : ""}
+        ${d.platform ? row("App / plataforma de recarga", -d.platform, "", "retido pela plataforma no repasse") : ""}${d.management ? row("Gestão P3", -d.management, "", "split pago direto à P3") : ""}
+        ${d.areaAtSource ? row("Área paga na origem", -d.areaAtSource, "", "a plataforma divide direto com o local (ex.: Shopping Aurora); não passa pela conta da UBY") : ""}
         ${row("Repasse dos ativos UBY (cai na conta)", d.networkRevenue - d.platform - d.management - (d.areaAtSource || 0), "t")}
         ${d.royalties ? row("Royalties de parceiros", d.royalties) : ""}
         ${row("Recebido pela UBY", d.networkRevenue - d.platform - d.management - (d.areaAtSource || 0) + d.royalties, "t")}
@@ -137,7 +138,7 @@
         ${d.areaParticipation - (d.areaAtSource || 0) > 0.004 ? row("Participação da área", -(d.areaParticipation - (d.areaAtSource || 0))) : ""}
         ${row("Resultado antes dos impostos", d.operationalResult + (d.taxes || 0) + d.royalties, "t")}
         ${row(`Impostos sobre o recebido pela UBY${m?.taxSource ? ` (${m.taxSource})` : ""}`, -(d.taxesTotal || 0), "",
-          d.taxesTotal ? `base: ${fmt.brl(d.networkTaxBase || 0)} recebidos pela UBY (faturamento bruto menos Spott, P3 e área paga na origem, mais royalties)${d.taxes ? ` · ${fmt.brl(d.taxes)} já aparecem no resultado de cada carregador` : ""}` : "nenhum imposto lançado no período")}
+          d.taxesTotal ? `base: ${fmt.brl(d.networkTaxBase || 0)} recebidos pela UBY (faturamento bruto menos plataforma, P3 e área paga na origem, mais royalties)${d.taxes ? ` · ${fmt.brl(d.taxes)} já aparecem no resultado de cada carregador` : ""}` : "nenhum imposto lançado no período")}
         ${row("Resultado após impostos", d.networkResult, "t")}
         <tr class="g"><td colspan="2">Destinação</td></tr>
         ${!acc && m && m.carryIn < 0 ? row("Compensação de prejuízo de meses anteriores", m.carryIn, "s") : ""}
@@ -211,7 +212,7 @@
         ${row("Energia", -f.energyCost)}
         ${localCosts.map(l => row(esc(l.label), -l.actual)).join("")}
         ${matrix.map(l => row(`${esc(l.label)} (matriz)`, -l.actual, "", l.rule)).join("")}
-        ${f.taxes ? row(f.receivedBase ? `Impostos sobre o recebido pela UBY (${(f.taxes / f.receivedBase * 100).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%)` : `Impostos (${(f.revenue ? f.taxes / f.revenue * 100 : st.taxRatePct).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%)`, -f.taxes, "", f.receivedBase ? `sobre ${fmt.brl(f.receivedBase)} que a UBY recebe deste carregador (faturamento − Spott − P3${f.areaAtSource ? " − área paga na origem" : ""})` : "") : ""}
+        ${f.taxes ? row(f.receivedBase ? `Impostos sobre o recebido pela UBY (${(f.taxes / f.receivedBase * 100).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%)` : `Impostos (${(f.revenue ? f.taxes / f.revenue * 100 : st.taxRatePct).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%)`, -f.taxes, "", f.receivedBase ? `sobre ${fmt.brl(f.receivedBase)} que a UBY recebe deste carregador (faturamento − plataforma − P3${f.areaAtSource ? " − área paga na origem" : ""})` : "") : ""}
         ${row(`Gestão P3 (${fmt.pct1(st.managementPct)}${model === "third_party_management" || model === "management_only" ? " do líquido" : ""})`, -f.management)}${f.platform ? row(`App / plataforma (${fmt.pct1(st.platformPct)})`, -f.platform) : ""}
         ${f.areaParticipation ? row(`Participação da área (${fmt.pct1(f.areaSharePct)})`, -f.areaParticipation) : ""}${f.ubyRoyalty ? row(`Royalty de marca UBY (${fmt.pct1(st.ubyRoyaltyPct)} do líquido)`, -f.ubyRoyalty) : ""}
         ${row("Resultado operacional do ponto", f.operationNet, "t")}
@@ -332,7 +333,7 @@
       ${(() => {
         const cards = [kpi("Faturamento do período", fmt.brl(m.revenue)), kpi(a.config.reimburseEnergy ? "Energia vendida" : "Energia entregue", fmt.kwh(m.energy)),
           ...(a.config.reimburseEnergy || !USE.length ? [kpi("Reembolso de energia", m.reimbursement ? fmt.brl(m.reimbursement) : "—", a.config.reimburseEnergy ? "" : "ponto com padrão próprio")] : []),
-          kpi("Total para a área", fmt.brl(m.total), m.atSource ? "pago pela Spott na origem" : m.paidAt ? `pago em ${fmt.date(m.paidAt + "T12:00:00")}` : `vence em ${fmt.date(m.due + "T12:00:00")}`, true)];
+          kpi("Total para a área", fmt.brl(m.total), m.atSource ? "pago pela plataforma na origem" : m.paidAt ? `pago em ${fmt.date(m.paidAt + "T12:00:00")}` : `vence em ${fmt.date(m.due + "T12:00:00")}`, true)];
         return `<div class="kpis" style="grid-template-columns:repeat(${cards.length},1fr)">${cards.join("")}</div>`;
       })()}
       ${USE.length ? `<h2>Uso do ponto no período</h2>
@@ -389,7 +390,21 @@
       <table class="tl"><thead><tr><th>Período</th><th class="n">Faturamento</th><th class="n">Energia</th>${USE.map(([, label]) => `<th class="n">${esc(label.replace(" por recarga", "").replace(" (energia)", ""))}</th>`).join("")}${cf.reimburseEnergy ? '<th class="n">R$/kWh</th>' : ""}<th class="n">% área</th>${cf.reimburseEnergy ? '<th class="n">Participação</th>' : ""}<th class="n">Total área</th><th>Situação</th></tr></thead><tbody>
         ${upTo.map(x => `<tr class="${x.key === m.key ? "t" : ""}"><td>${esc(x.label)}</td><td class="n">${fmt.brl(x.revenue)}</td><td class="n">${fmt.kwh(x.energy)}</td>${USE.map(([, , val]) => `<td class="n">${val(x)}</td>`).join("")}${cf.reimburseEnergy ? `<td class="n">${x.reimbursement ? `${fmt.brl(x.rate)}/kWh` : "—"}</td>` : ""}<td class="n">${fmt.pct(x.areaPct)}</td>${cf.reimburseEnergy ? `<td class="n">${fmt.brl(x.area)}</td>` : ""}<td class="n">${fmt.brl(x.total)}</td><td>${x.paidAt ? `pago ${fmt.date(x.paidAt + "T12:00:00")}` : esc(x.status)}</td></tr>`).join("")}
       </tbody></table>
-      <div class="note">Relatório destinado ao parceiro da área. ${a.config.reimburseEnergy ? (a.config.energyShared ? "O reembolso de energia é o custo real da parte do eletroposto: fatura da Copel da unidade consumidora (com os custos da própria UC) e fatura da usina, divididas pelo consumo (medidor do carregador ou kWh vendidos no período da leitura ÷ consumo total da UC). " : "O reembolso de energia corresponde aos kWh vendidos no ponto multiplicados pela tarifa de energia do mês. ") : ""}${cf.showSessions || cf.showAvgTime || cf.showClients ? "Recargas e clientes contam só recargas efetivadas; o tempo médio vai do início ao fim de cada recarga. " : ""}${cf.showOccTime ? "Ocupação por tempo = horas carregando, somadas de todos os carregadores do ponto ÷ (nº de carregadores × horas em que o ponto esteve disponível no período). " : ""}${cf.showOccupancy ? "Ocupação real = kWh entregues ÷ (potência instalada × horas em que o ponto esteve disponível no período). " : ""}${cf.showPeak ? "Horários de pico: tempo de carga em cada hora do dia ÷ (nº de carregadores × dias do período × 60 min); a faixa verde marca as 3 horas seguidas mais ocupadas. " : ""}${cf.showNewClients ? "Novo cliente = primeira recarga neste ponto dentro do período; recorrente = já tinha recarregado aqui antes. " : ""}Conferir tarifa de energia, percentual contratual e documentos fiscais antes do envio final.</div>
+      ${(() => {
+        const crit = [
+          ...(cf.showSessions || cf.showClients ? [["Recargas realizadas", "somente sessões de recarga efetivamente realizadas."]] : []),
+          ...(cf.showAvgTime ? [["Tempo médio de recarga", "duração média entre o início e o término das sessões."]] : []),
+          ...(cf.showOccTime ? [["Ocupação por tempo", "percentual do tempo disponível dos carregadores efetivamente utilizado em recargas."]] : []),
+          ...(cf.showOccupancy ? [["Utilização da capacidade energética", "percentual da capacidade máxima teórica de fornecimento de energia efetivamente utilizada."]] : []),
+          ...(cf.showPeak ? [["Horários de pico", "horários com maior ocupação dos carregadores. A faixa verde destaca as três horas consecutivas de maior utilização."]] : []),
+          ...(cf.showNewClients ? [["Novos clientes", "usuários que realizaram sua primeira recarga no eletroposto durante o período analisado."], ["Clientes recorrentes", "usuários que já haviam utilizado o eletroposto anteriormente."]] : [])
+        ];
+        const energia = a.config.reimburseEnergy ? (a.config.energyShared ? "O reembolso de energia é o custo real da parte do eletroposto: fatura da Copel da unidade consumidora (com os custos da própria UC) e fatura da usina, divididas pelo consumo (medidor do carregador ou kWh vendidos no período da leitura ÷ consumo total da UC)." : "O reembolso de energia corresponde aos kWh vendidos no ponto multiplicados pela tarifa de energia do mês.") : "";
+        return `<h2>Critérios de leitura do relatório</h2>
+      <div class="note"><div>Relatório destinado ao parceiro da área.${energia ? ` ${energia}` : ""}</div>
+        ${crit.length ? `<ul class="crit">${crit.map(([t, d]) => `<li><strong>${t}:</strong> ${d}</li>`).join("")}</ul>` : ""}
+        <div>Conferir tarifa de energia, percentual contratual e documentos fiscais antes do envio final.</div></div>`;
+      })()}
       <div class="sign"><div>Responsável · UBY Recharge</div><div>${esc(a.config.payee)}</div></div>${foot()}`;
   }
 
