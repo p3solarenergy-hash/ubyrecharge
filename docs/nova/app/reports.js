@@ -72,7 +72,7 @@
     setTimeout(() => URL.revokeObjectURL(url), 120000);
   }
   const header = (title, sub, status) => `<div class="top"><div><div class="brand">UBY <b>Recharge</b> · Relatório</div><h1>${esc(title)}</h1><div class="sub">${sub}</div></div>
-    <span class="badge ${status === "pago" || status === "aprovado" ? "" : "draft"}">${esc(status === "pago" ? "Pago" : status === "aprovado" ? "Aprovado" : "Prévia para aprovação")}</span></div>`;
+    ${status === "pago" || status === "aprovado" ? `<span class="badge">${status === "pago" ? "Pago" : "Aprovado"}</span>` : ""}</div>`;
   const foot = () => `<div class="foot">Gerado em ${now()} pela Nova Plataforma UBY · motor financeiro v2 (regras auditadas em 26/09/2026). Valores em reais.</div>`;
   const kpi = (label, value, small = "", hl = false) => `<div class="kpi ${hl ? "hl" : ""}"><b>${value}</b><span>${esc(label)}</span>${small ? `<small>${small}</small>` : ""}</div>`;
   const row = (label, value, cls = "", note = "") => `<tr class="${cls}"><td>${label}${note ? `<div class="sub">${esc(note)}</div>` : ""}</td><td class="n">${signed(value)}</td></tr>`;
@@ -106,9 +106,7 @@
     const monthsRows = inv.months.filter(x => acc || x.key === mk);
     const status = acc ? "pendente" : (m?.status || "pendente");
     const approval = !acc && m?.approvedAt ? ` · aprovado em ${fmt.dt(m.approvedAt)}${m.approvedBy ? ` por ${esc(m.approvedBy)}` : ""}${m.paidAt ? ` · pago em ${fmt.date(m.paidAt + "T12:00:00")}` : ""}` : "";
-    const changed = !acc && m?.snapshot && (Math.abs(n(m.snapshot.investorPool) - n(m.investorPool)) > 0.009 || Math.abs(n(m.snapshot.result) - n(m.result)) > 0.009);
     return `${header(`Relatório unificado da operação · ${capped ? `consolidado do início até o fechamento de ${monthName(until)}` : monthName(mk)}`,`${d.ownedCount} ativo(s) UBY e ${d.partnerCount} parceiro(s) com royalty · ${inv.investors.length} cotista(s) · ${esc(p.roundLabel || "")}${acc ? ` · ${inv.months.length} competência(s) de distribuição` : ""}${approval}`, status)}
-      ${changed ? `<div class="note" style="border-color:#e0a4a0;background:#fdf0ef;color:#8a2f2a"><strong>Os números mudaram depois da aprovação.</strong> Aprovado: resultado ${signed(m.snapshot.result)} · pool ${fmt.brl(m.snapshot.investorPool)} (${fmt.brl(m.snapshot.perQuota)} por cota). Agora: resultado ${signed(m.result)} · pool ${fmt.brl(m.investorPool)}.</div>` : ""}
       <div class="kpis k5">
         <div class="kpi big"><b>${fmt.brl(d.networkRevenue)}</b><span>Faturamento bruto</span><small>${fmt.int(sessions)} recargas · ${fmt.kwh0(energy)}</small></div>
         ${kpi("Recebido pela UBY", fmt.brl(d.networkRevenue - d.platform - d.management - (d.areaAtSource || 0) + d.royalties), d.areaAtSource ? "após plataforma, P3 e área paga na origem, mais royalties" : "após plataforma e P3, mais royalties")}
@@ -159,7 +157,7 @@
         ${repasseGroups(cotistas, inv, devFee).map(g => g.head ? `<tr class="g"><td colspan="6" style="${g.sep ? "border-top:2px dashed #68746b;" : ""}">${esc(g.title)}<div class="sub">${esc(g.note)}</div></td></tr>` : g.fee ? `<tr><td>REBP<div class="sub">taxa da desenvolvedora</div></td><td class="n">—</td><td class="n">—</td><td class="n">—</td><td class="n">${fmt.pct1(inv.founderPct)} das cotas 11+</td><td class="n"><strong>${fmt.brl(g.fee.value)}</strong></td></tr>` : g.rows.map(i => `<tr><td>${esc(initials(i.name))}</td><td class="n">${i.quotas}</td><td class="n">${fmt.brl(i.quotaValue)}</td><td class="n">${fmt.brl(i.investment)}</td><td class="n">${acc ? fmt.pct(i.returnRate * 100) : fmt.brl(i.newQuota && !i.founder && m?.newQuotas ? m.perNewQuota : m?.perQuota || 0)}</td><td class="n"><strong>${fmt.brl(i.value)}</strong></td></tr>`).join("")).join("") || `<tr><td colspan="6">Nenhum cotista habilitado.</td></tr>`}
         <tr class="t"><td>Total</td><td class="n">${cotistas.reduce((s, i) => s + n(i.quotas), 0)}</td><td></td><td class="n">${fmt.brl(cotistas.reduce((s, i) => s + n(i.investment), 0))}</td><td></td><td class="n">${fmt.brl(cotistas.reduce((s, i) => s + n(i.value), 0) + devFee)}</td></tr>
       </tbody></table>
-      <div class="note">Cada competência é dividida somente entre as cotas habilitadas no primeiro dia do mês.${inv.investors.some(i => i.founder) ? ` Da cota 11 em diante, ${fmt.pct1(inv.founderPct)} do que cada cota recebe vão para a REBP como taxa da desenvolvedora (linha à parte); as 10 cotas da rodada 1 recebem o valor cheio.` : ""} O lucro só é distribuído depois de cobrir prejuízos de meses anteriores. Carregadores só de gestão P3 ficam fora do resultado da UBY; parceiros entram apenas pelo royalty. ${d.taxesTotal ? "" : "<strong>Atenção: não há imposto lançado no período.</strong> "}</div>
+      <div class="note">Cada competência é dividida somente entre as cotas habilitadas no primeiro dia do mês.${inv.investors.some(i => i.founder) ? ` Da cota 11 em diante, ${fmt.pct1(inv.founderPct)} do que cada cota recebe vão para a REBP como taxa da desenvolvedora (linha à parte); as 10 cotas da rodada 1 recebem o valor cheio.` : ""} O lucro só é distribuído depois de cobrir prejuízos de meses anteriores. Carregadores só de gestão P3 ficam fora do resultado da UBY; parceiros entram apenas pelo royalty. </div>
       <div class="sign"><div>Responsável financeiro · UBY Recharge</div><div>Aprovação</div></div>${foot()}`;
   }
 
