@@ -326,7 +326,7 @@
       ["showAvgTime", "Tempo médio por recarga", x => nil(x.avgMinutes) ? "—" : hm(x.avgMinutes / 60), x => `${hm(x.busyHours)} carregando no período`],
       ["showClients", "Clientes", x => String(n(x.clients)), x => `${n(x.clientsToDate)} desde o início`],
       ["showOccTime", "Ocupação por tempo", x => nil(x.timeOccupancy) ? "—" : fmt.pct1(x.timeOccupancy), x => `${hm(x.busyHours)} carregando de ${hm(n(x.occPoints) * n(x.occHours))} possíveis (${n(x.occPoints)} carregador${n(x.occPoints) > 1 ? "es" : ""})`],
-      ["showOccupancy", "Utilização da capacidade energética", x => nil(x.occupancy) ? "—" : fmt.pct1(x.occupancy), x => `${fmt.kwh(x.energy)} de ${fmt.kwh(n(x.occCapKWh) || n(x.occPower) * n(x.occHours))} possíveis`]
+      ["showOccupancy", "Ocupação real (energia)", x => nil(x.occupancy) ? "—" : fmt.pct1(x.occupancy), x => `${fmt.kwh(x.energy)} de ${fmt.kwh(n(x.occCapKWh) || n(x.occPower) * n(x.occHours))} possíveis`]
     ].filter(([k]) => cf[k]);
     return `<div class="sub" style="margin-bottom:10px"><strong>UBY RECHARGE LTDA</strong> · CNPJ 66.737.561/0001-86 · Londrina - PR</div>
       ${header("Prestação de contas do ponto", `${esc(a.workName)} · parceiro da área: <strong>${esc(a.config.payee)}</strong><br>Período do relatório: <strong>${d(m.periodStart)} a ${d(m.periodEnd)}</strong> · competência ${esc(m.label)}`, m.paidAt ? "pago" : "aprovado")}
@@ -387,7 +387,7 @@
         ...(a.config.reimburseEnergy || !(cf.showSessions || cf.showClients) ? [kpi("Energia reembolsada", fmt.brl(sum("reimbursement")))] : []), kpi("Total acumulado para a área", fmt.brl(sum("total")), "", true)];
         return `<div class="kpis" style="grid-template-columns:repeat(${acc.length},1fr)">${acc.join("")}</div>`; })()}
       <h2>Linha do tempo mensal</h2>
-      <table class="tl"><thead><tr><th>Período</th><th class="n">Faturamento</th><th class="n">Energia</th>${USE.map(([, label]) => `<th class="n">${esc(label.replace(" por recarga", "").replace("Utilização da capacidade energética", "Utilização energética"))}</th>`).join("")}${cf.reimburseEnergy ? '<th class="n">R$/kWh</th>' : ""}<th class="n">% área</th>${cf.reimburseEnergy ? '<th class="n">Participação</th>' : ""}<th class="n">Total área</th><th>Situação</th></tr></thead><tbody>
+      <table class="tl"><thead><tr><th>Período</th><th class="n">Faturamento</th><th class="n">Energia</th>${USE.map(([, label]) => `<th class="n">${esc(label.replace(" por recarga", "").replace(" (energia)", ""))}</th>`).join("")}${cf.reimburseEnergy ? '<th class="n">R$/kWh</th>' : ""}<th class="n">% área</th>${cf.reimburseEnergy ? '<th class="n">Participação</th>' : ""}<th class="n">Total área</th><th>Situação</th></tr></thead><tbody>
         ${upTo.map(x => `<tr class="${x.key === m.key ? "t" : ""}"><td>${esc(x.label)}</td><td class="n">${fmt.brl(x.revenue)}</td><td class="n">${fmt.kwh(x.energy)}</td>${USE.map(([, , val]) => `<td class="n">${val(x)}</td>`).join("")}${cf.reimburseEnergy ? `<td class="n">${x.reimbursement ? `${fmt.brl(x.rate)}/kWh` : "—"}</td>` : ""}<td class="n">${fmt.pct(x.areaPct)}</td>${cf.reimburseEnergy ? `<td class="n">${fmt.brl(x.area)}</td>` : ""}<td class="n">${fmt.brl(x.total)}</td><td>${x.paidAt ? `pago ${fmt.date(x.paidAt + "T12:00:00")}` : esc(x.status)}</td></tr>`).join("")}
       </tbody></table>
       ${(() => {

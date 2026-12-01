@@ -1560,7 +1560,7 @@
 
   // ---------- repasse à área (dono do local) ----------
   // Itens de uso que cada ponto escolhe mostrar na prestação de contas da área.
-  const AR_SHOW = [["showSessions", "Número de recargas"], ["showAvgTime", "Tempo médio das recargas"], ["showClients", "Clientes"], ["showOccTime", "Ocupação por tempo"], ["showOccupancy", "Utilização da capacidade energética"],
+  const AR_SHOW = [["showSessions", "Número de recargas"], ["showAvgTime", "Tempo médio das recargas"], ["showClients", "Clientes"], ["showOccTime", "Ocupação por tempo"], ["showOccupancy", "Ocupação real (energia)"],
     ["showPeak", "Horários de pico e dias da semana (gráficos)"], ["showNewClients", "Novos clientes × recorrentes (gráfico)"], ["showDaily", "Recargas e energia dia a dia (gráfico)"]];
   // Participação da área sobre o faturamento e, quando o ponto ainda usa a energia
   // do local, o reembolso dos kWh vendidos × tarifa do mês (Por carregador · energia).
