@@ -1413,6 +1413,11 @@
     return JSON.parse(JSON.stringify(window.UBY_ANALYTICS_CORE.customerWatch(analyticsSessions("uby"))));
   }
 
+  // Evolução e gestão da base (gráficos da aba Inteligência). Todo o histórico da operação UBY.
+  function clientTrends(opts) {
+    return JSON.parse(JSON.stringify(window.UBY_ANALYTICS_CORE.clientTrends(analyticsSessions("uby"), opts || {})));
+  }
+
   // ---------------------------------------------------------------------
   // Ficha do cliente: lista de TODOS os clientes (operação UBY, sem parceiros) e o
   // detalhe de um deles. Vem das recargas importadas (robô/planilhas), não do cadastro.
@@ -3356,7 +3361,7 @@
   window.UBY_MOTOR_API = { recarregar, onHistoryUpdated, withUntil, alerts, paidBills, allBills, places, placeView, revenuePerKw, stationRevenuePerKw, waitForReady, energyInvoices, areaAccount, clubData, clubParseSheet, clubSyncForm, loadFull, status, months, monthName, command, companyResults, dayTracking, stations, stationDetail, works, usage, networkConfig,
     financeStations, stationFinance, destinations, financeReports,
     finance, financeMonths, investorDistribution, matrix, payments, financeDocuments, openFinanceDocument,
-    customerRegistry, clientIntelligence, clientRanking, customerWatch, customerDirectory, customerProfile, compare, compareOptions, pricingBase, club, financeV2, financeV2Parity, financeV2Impact,
+    customerRegistry, clientIntelligence, clientRanking, customerWatch, clientTrends, customerDirectory, customerProfile, compare, compareOptions, pricingBase, club, financeV2, financeV2Parity, financeV2Impact,
     financeLegacy, investorDistributionLegacy, stationFinanceLegacy, destinationsLegacy };
   document.dispatchEvent(new CustomEvent("uby:motor-api-ready"));
 })();

@@ -3,7 +3,8 @@
   "use strict";
   const { fmt, esc, kpi } = UBY;
   const TABS = [["visao", "Inteligência"], ["todos", "Todos os clientes"], ["alertas", "Alertas e risco"], ["ranking", "Ranking do período"], ["ausentes", "Recuperação"], ["coortes", "Coortes"], ["cadastro", "Cadastro oficial"]];
-  const ui = { search: "", sort: "spent", mask: readMask(), rk: { station: "", from: "", to: "" }, al: { level: "", type: "", site: "", q: "" }, dir: { q: "", sort: "revenue", filter: "", site: "" } };
+  const ui = { search: "", sort: "spent", mask: readMask(), rk: { station: "", from: "", to: "" }, al: { level: "", type: "", site: "", q: "" }, dir: { q: "", sort: "revenue", filter: "", site: "" },
+    tr: { site: "", preset: "all", from: "", to: "", status: "", q: "", sort: "revP", only: false, limit: 150 } };
   let registry = null, registryKey = "";
 
   function readMask() { try { return localStorage.getItem("uby-nova-mask") === "1"; } catch (_) { return false; } }
@@ -23,17 +24,43 @@
         <span class="spacer"></span><label><input type="checkbox" id="maskToggle" ${ui.mask ? "checked" : ""}> Modo apresentação</label></div>`;
   }
 
-  function visao(r) {
+  // ---------------------------------------------------------------------
+  // Inteligência: evolução e gestão da base. Gráficos usam TODO o histórico da
+  // operação UBY (motor: clientTrends); os cartões do topo seguem o mês do seletor.
+  // ---------------------------------------------------------------------
+  const MES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+  const mLabel = k => `${MES[Number(k.slice(5, 7)) - 1]}/${k.slice(2, 4)}`;
+  const dLabel = t => { const d = new Date(t); return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`; };
+  const COL = { green: "#187457", blue: "#3d6f8e", gold: "#b98527", red: "#b75450", purple: "#77637d", teal: "#2e8c8c", gray: "#8a95a5" };
+  const STATUS_COL = { ativo: COL.green, esfriando: COL.gold, risco: COL.red, perdido: COL.gray };
+  const STATUS_TIP = { ativo: "recarregou nos últimos 30 dias", esfriando: "31 a 60 dias sem recarga", risco: "61 a 90 dias sem recarga", perdido: "mais de 90 dias sem recarga" };
+
+  const PRESETS = [["all", "Todo o histórico"], ["30", "Últimos 30 dias"], ["90", "Últimos 90 dias"], ["180", "Últimos 6 meses"], ["365", "Últimos 12 meses"], ["month", "Mês do seletor no topo"], ["custom", "Datas (de/até)"]];
+  function trendOpts() {
+    const f = ui.tr, o = { site: f.site };
+    if (/^\d+$/.test(f.preset)) o.lastDays = Number(f.preset);
+    else if (f.preset === "month") {
+      const mk = monthArg();
+      if (mk) { const [y, m] = mk.split("-").map(Number); o.from = `${mk}-01`; o.to = `${mk}-${String(new Date(y, m, 0).getDate()).padStart(2, "0")}`; }
+    } else if (f.preset === "custom") { o.from = f.from; o.to = f.to; }
+    return o;
+  }
+  function trendsData() { try { return UBY.data("clientTrends", trendOpts()); } catch (err) { return { error: err.message }; } }
+  // Sem filtro: últimos 12 meses; com período: até 24. O mês incompleto entra marcado (*).
+  const lastMonths = t => t.months.slice(t.range.filtered ? -24 : -12);
+  const fullMonths = t => t.months.filter(m => !m.partial);
+
+  function visao(r, t) {
     const s = r.summary, g = r.signals;
     const signals = [];
     if (g.latest) signals.push({ cls: g.latest.growthPct >= 0 ? "ok" : "warn", t: "Ritmo mais recente", d: `${fmt.brl(g.latest.revenue)} em ${g.latest.label}; ${g.latest.growthPct >= 0 ? "+" : ""}${fmt.pct1(g.latest.growthPct)} frente ao dia anterior.` });
     signals.push(g.hasPrevWeek ? { cls: g.growth >= 0 ? "ok" : "warn", t: "Tendência de 7 dias", d: `${g.growth >= 0 ? "+" : ""}${fmt.pct1(g.growth)}: ${fmt.brl(g.seven)} nos últimos 7 dias contra ${fmt.brl(g.previous)} no período anterior.` }
       : { cls: "neutral", t: "Tendência de 7 dias", d: `${fmt.brl(g.seven)} nos últimos 7 dias. Sem histórico anterior confirmado para comparar.` });
-    signals.push({ cls: s.recurrence.pct >= 30 ? "ok" : "neutral", t: "Recorrência", d: `${s.recurrence.recurring} de ${s.recurrence.total} clientes históricos voltaram (${fmt.pct1(s.recurrence.pct)}).` });
-    if (g.spottAbsent) signals.push({ cls: "warn", t: "Recuperação de receita", d: `${g.spottAbsent} recorrente(s) Spott ausentes há 7+ dias. Veja a aba Recuperação.` });
+    signals.push({ cls: s.recurrence.pct >= 30 ? "ok" : "neutral", t: "Recorrência", d: `${s.recurrence.recurring} de ${s.recurrence.total} clientes históricos voltaram (${fmt.pct1(s.recurrence.pct)}).`, go: "coortes" });
+    if (g.spottAbsent) signals.push({ cls: "warn", t: "Recuperação de receita", d: `${g.spottAbsent} recorrente(s) Spott ausentes há 7+ dias.`, go: "ausentes" });
     try {
       const w = UBY.data("customerWatch");
-      if (w.counts.critico) signals.push({ cls: "warn", t: "Clientes importantes em risco", d: `${w.counts.critico} cliente(s) pesados reduziram ou pararam de carregar. Veja quem são na aba Alertas e risco.` });
+      if (w.counts.critico) signals.push({ cls: "warn", t: "Clientes importantes em risco", d: `${w.counts.critico} cliente(s) pesados reduziram ou pararam de carregar.`, go: "alertas" });
     } catch (_) {}
     if (g.failures7) signals.push({ cls: "warn", t: "Operação", d: `${g.failures7} falha(s) nos últimos 7 dias. Confira antes de fazer campanhas.` });
 
@@ -48,9 +75,10 @@
           ${kpi("Recorrentes ausentes", fmt.int(s.absentOfficial), `regra Spott · +${s.absent - s.absentOfficial} só na Move para conferir`, "", s.absentOfficial ? "warn" : "")}
         </div>
       </section>
+      ${trendsHtml(t)}
       <div class="split" style="margin-bottom:18px">
-        <section class="section"><div class="section-head"><div><p class="kicker">Leitura automática</p><h2>Sinais da base</h2><p>Só dados registrados; não inventa previsão nem altera o financeiro.</p></div></div>
-          <div class="list">${signals.map(x => `<div class="list-row"><span><strong style="color:var(--uby-ink)">${esc(x.t)}</strong><small style="display:block;color:var(--uby-muted);white-space:normal">${esc(x.d)}</small></span><span class="badge ${x.cls}">${x.cls === "warn" ? "ação" : "leitura"}</span></div>`).join("")}</div>
+        <section class="section"><div class="section-head"><div><p class="kicker">Leitura automática</p><h2>Sinais da base</h2><p>Só dados registrados; não inventa previsão nem altera o financeiro. Clique para abrir a aba.</p></div></div>
+          <div class="list">${signals.map(x => `<div class="list-row"${x.go ? ` data-go="${x.go}" style="cursor:pointer"` : ""}><span><strong style="color:var(--uby-ink)">${esc(x.t)}</strong><small style="display:block;color:var(--uby-muted);white-space:normal">${esc(x.d)}${x.go ? " <b>Abrir →</b>" : ""}</small></span><span class="badge ${x.cls}">${x.cls === "warn" ? "ação" : "leitura"}</span></div>`).join("")}</div>
         </section>
         <section class="section"><div class="section-head"><div><p class="kicker">Entradas</p><h2>Novos clientes (${r.newClients.length})</h2><p>Onde começou e por onde já passou.</p></div></div>
           <div class="table-wrap" style="max-height:340px"><table><thead><tr><th>Cliente</th><th>Tipo</th><th>Trilha</th><th>1ª recarga</th></tr></thead>
@@ -58,6 +86,200 @@
               <td style="white-space:normal">${n.type === "network" ? `começou em ${esc(n.startedAt)}` : `já usava ${esc(n.previous.join(" · ") || "a rede")}; começou em ${esc(n.startedAt)}`}<small>usa: ${esc(n.stations.join(" · "))}</small></td><td>${fmt.dt(n.firstDate)}</td></tr>`).join("") || `<tr><td colspan="4" class="empty">Nenhuma entrada no período.</td></tr>`}</tbody></table></div>
         </section>
       </div>`;
+  }
+
+  const br = d => d ? d.split("-").reverse().join("/") : "";
+  function trendsFilters(t) {
+    const f = ui.tr, sites = t && !t.error ? t.sitesAll : [];
+    return `<div class="toolbar" style="box-shadow:none;margin-bottom:12px;flex-wrap:wrap">
+        <select class="select" id="trSite"><option value="">Todos os carregadores UBY</option>${sites.map(x => `<option value="${esc(x)}" ${x === f.site ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>
+        <select class="select" id="trPreset">${PRESETS.map(([v, l]) => `<option value="${v}" ${f.preset === v ? "selected" : ""}>${l}</option>`).join("")}</select>
+        ${f.preset === "custom" ? `<label>De <input class="select" type="date" id="trFrom" value="${esc(f.from)}"></label><label>Até <input class="select" type="date" id="trTo" value="${esc(f.to)}"></label>` : ""}
+        ${f.site || f.preset !== "all" ? `<button class="btn" type="button" id="trClear">Limpar filtros</button>` : ""}
+        <span class="spacer"></span>${t && !t.error && t.range.to ? `<small>${esc(f.site || "Rede UBY")} · ${esc(br(t.range.from))} a ${esc(br(t.range.to))} (${fmt.int(t.range.days)} dias)</small>` : ""}</div>`;
+  }
+
+  function trendsHtml(t) {
+    const shell = inner => `<section class="section"><div class="section-head"><div><p class="kicker">Gestão da base</p><h2>Como a base está andando</h2></div></div>${trendsFilters(t)}${inner}</section>`;
+    if (!t || t.error) return shell(`<div class="note">Não foi possível montar os gráficos da base${t?.error ? `: ${esc(t.error)}` : ""}.</div>`);
+    if (!t.months.length) return shell(`<div class="empty">Sem recargas válidas com esses filtros.</div>`);
+    const full = fullMonths(t), lm = full.at(-1), pm = full.at(-2);
+    const cur = t.months.at(-1), pt = t.periodTotals, filt = t.range.filtered;
+    const delta = (a, b) => b ? (a / b - 1) * 100 : null;
+    const dTxt = (v, suf = "vs mês anterior") => v === null ? "sem mês anterior" : `${v >= 0 ? "+" : ""}${fmt.pct1(v)} ${suf}`;
+    const st = Object.fromEntries(t.status.map(x => [x.id, x]));
+    const base = t.status.reduce((a, x) => a + x.clients, 0);
+    const wk = t.weeks.at(-1), wkPrev = t.weeks.at(-2);
+    const fr = t.firstReturn, top = t.frequency.find(f => f.id === "10+"), one = t.frequency.find(f => f.id === "1");
+    const asOf = t.asOf ? fmt.dt(new Date(t.asOf).toISOString()) : "—";
+    const winTxt = t.sitesWindow === "period" ? "no período" : "nos últimos 30 dias";
+    const concTxt = ui.tr.preset === "all" ? "dos últimos 90 dias" : "do período";
+    return `
+      <section class="section"><div class="section-head"><div><p class="kicker">Gestão da base</p><h2>Como a base está andando</h2><p>Escolha o carregador e o período. O histórico anterior ao período continua valendo para saber quem é novo e quem voltou. Situação dos clientes contada até ${esc(asOf)}.</p></div>
+          <div class="meta">${fmt.int(base)} clientes conhecidos${ui.tr.site ? ` em ${esc(ui.tr.site)}` : ""}</div></div>
+        ${trendsFilters(t)}
+        <div class="grid g6">
+          ${kpi(filt ? "Clientes no período" : "Clientes atendidos", fmt.int(pt.clients), `${fmt.int(pt.fresh)} novos · ${fmt.int(pt.sessions)} recargas`, "", "lead")}
+          ${kpi(filt ? "Receita no período" : "Receita total", fmt.brl(pt.revenue), `${fmt.brl(pt.clients ? pt.revenue / pt.clients : 0)} por cliente · ${fmt.kwh0(pt.kwh)}`)}
+          ${kpi("Base ativa (30 dias)", fmt.int(st.ativo?.clients || 0), `${fmt.pct1(base ? (st.ativo?.clients || 0) / base * 100 : 0)} da base · ${fmt.int(st.ativo?.recurring || 0)} recorrentes`)}
+          ${kpi(`Retenção ${lm ? mLabel(lm.key) : ""}`, lm?.retentionPct == null ? "—" : fmt.pct1(lm.retentionPct), lm ? `ficaram ${fmt.int(lm.retained)} de ${fmt.int(lm.retained + lm.lost)} do mês anterior` : "último mês fechado", "", lm && lm.retentionPct !== null && lm.retentionPct < 40 ? "warn" : "")}
+          ${kpi("Voltam para a 2ª recarga", fmt.pct1(fr.returnPct), `${fmt.int(fr.returned)} de ${fmt.int(fr.mature)} · mediana ${fr.medianDays == null ? "—" : fmt.int(fr.medianDays) + " dias"}`, "", fr.mature && fr.returnPct < 40 ? "warn" : "")}
+          ${kpi("Em risco ou esfriando", fmt.int((st.esfriando?.clients || 0) + (st.risco?.clients || 0)), `${fmt.int((st.esfriando?.recurring || 0) + (st.risco?.recurring || 0))} recorrentes para reativar`, "", "warn")}
+        </div>
+        <div class="list" style="margin-top:10px"><div class="list-row"><span>Clientes na última semana: <strong>${fmt.int(wk?.active || 0)}</strong>${wkPrev ? ` (${dTxt(delta(wk.active, wkPrev.active), "vs semana anterior")})` : ""} · R$ por cliente em ${lm ? mLabel(lm.key) : "—"}: <strong>${lm ? fmt.brl(lm.perClient) : "—"}</strong>${lm && pm ? ` (${dTxt(delta(lm.perClient, pm.perClient))})` : ""}</span></div></div>
+      </section>
+      <div class="split" style="margin-bottom:18px">
+        <section class="section"><div class="section-head"><div><p class="kicker">Mês a mês</p><h2>Entradas, permanência e saídas</h2><p>Cada barra é o mês: quem ficou do mês anterior, quem voltou depois de sumir, quem chegou e (para baixo) quem estava no mês anterior e não voltou.${cur?.partial ? " Meses com * estão incompletos." : ""}</p></div></div>
+          <div class="chart-box" style="height:300px"><canvas id="chBaseFlow"></canvas></div></section>
+        <section class="section"><div class="section-head"><div><p class="kicker">Valor do cliente</p><h2>Receita e uso por cliente ativo</h2><p>Quanto cada cliente ativo deixou no mês e quantas vezes carregou.</p></div></div>
+          <div class="chart-box" style="height:300px"><canvas id="chBaseValue"></canvas></div></section>
+      </div>
+      <section class="section"><div class="section-head"><div><p class="kicker">Acompanhamento semanal</p><h2>Clientes por semana (últimas ${t.weeks.length})</h2><p>Janelas de 7 dias terminando na última recarga do período: clientes atendidos (novos + que já eram da casa) e faturamento.</p></div>
+          <div class="meta">${wk ? `${fmt.int(wk.active)} clientes · ${fmt.brl(wk.revenue)} na última semana` : ""}</div></div>
+        <div class="chart-box" style="height:260px"><canvas id="chBaseWeeks"></canvas></div></section>
+      <div class="grid g3" style="margin-bottom:18px">
+        <section class="section" style="margin:0"><div class="section-head"><div><p class="kicker">Situação</p><h2>Saúde da base</h2><p>Pela última recarga de cada cliente. Clique para ver a lista.</p></div></div>
+          <div class="chart-box sm"><canvas id="chBaseStatus"></canvas></div>
+          <div class="list" style="margin-top:10px">${t.status.map(x => `<div class="list-row" data-status="${x.id}" style="cursor:pointer"><span><strong style="color:${STATUS_COL[x.id]}">●</strong> ${esc(x.label)}<small style="display:block;color:var(--uby-muted)">${esc(STATUS_TIP[x.id])} · ${fmt.int(x.recurring)} recorrentes</small></span><span><strong>${fmt.int(x.clients)}</strong></span></div>`).join("")}</div></section>
+        <section class="section" style="margin:0"><div class="section-head"><div><p class="kicker">Onde está o dinheiro</p><h2>Frequência × receita</h2><p>Recargas de cada cliente ${filt ? "no período" : "no histórico"}. ${top && top.clients ? `${fmt.pct1(top.clientsPct)} dos clientes (10+ recargas) geram ${fmt.pct1(top.revenuePct)} da receita.` : ""}</p></div></div>
+          <div class="chart-box"><canvas id="chBaseFreq"></canvas></div>
+          <small>${one ? `${fmt.int(one.clients)} clientes (${fmt.pct1(one.clientsPct)}) fizeram só uma recarga: é o público de conversão.` : ""}</small></section>
+        <section class="section" style="margin:0"><div class="section-head"><div><p class="kicker">Conversão</p><h2>Tempo até a 2ª recarga</h2><p>Clientes que entraram ${filt ? "no período" : ""} e têm 30+ dias desde a primeira recarga. ${fmt.int(fr.never)} ainda não voltaram.</p></div></div>
+          <div class="chart-box"><canvas id="chBaseReturn"></canvas></div>
+          <small>${fr.medianDays == null ? "" : `Metade dos que voltam faz isso em até ${fmt.int(fr.medianDays)} dia(s): é a janela ideal para o lembrete.`}</small></section>
+      </div>
+      <div class="grid g2" style="margin-bottom:18px">
+        <section class="section" style="margin:0"><div class="section-head"><div><p class="kicker">Concentração</p><h2>Dependência dos maiores clientes</h2><p>Receita ${concTxt} acumulada do maior para o menor cliente. Quanto mais a curva sobe cedo, mais a receita depende de poucos.</p></div>
+            <div class="meta">${t.pareto.clients ? `20% dos clientes = ${fmt.pct1(t.pareto.top20)} da receita` : ""}</div></div>
+          <div class="chart-box"><canvas id="chBasePareto"></canvas></div></section>
+        <section class="section" style="margin:0"><div class="section-head"><div><p class="kicker">Por carregador</p><h2>Clientes ${winTxt}</h2><p>Novos no carregador (primeira vez ali) e recorrentes. Compara todos os carregadores${ui.tr.site ? "; o escolhido fica destacado" : ""}. Clique numa barra para filtrar.</p></div></div>
+          <div class="chart-box" style="height:${Math.max(220, t.sites.length * 34 + 60)}px"><canvas id="chBaseSites"></canvas></div></section>
+      </div>
+      ${controleHtml(t)}`;
+  }
+
+  // Controle de clientes: todos os clientes do filtro com situação, uso no período e histórico.
+  const STATUS_BADGE = { ativo: "ok", esfriando: "warn", risco: "bad", perdido: "neutral" };
+  const STATUS_NAME = { ativo: "Ativo", esfriando: "Esfriando", risco: "Em risco", perdido: "Perdido" };
+  function controleRows(t) {
+    const f = ui.tr, q = f.q.trim().toLowerCase();
+    const list = t.clients.filter(c => (!f.status || (f.status === "novo" ? c.isNew || (!t.range.filtered && c.n === 1) : f.status === "unico" ? c.n === 1 : c.status === f.status))
+      && (!f.only || c.nP > 0) && (!q || `${c.name} ${c.email} ${c.phone}`.toLowerCase().includes(q)));
+    const by = { revP: (a, b) => b.revP - a.revP || b.revenue - a.revenue, revenue: (a, b) => b.revenue - a.revenue, nP: (a, b) => b.nP - a.nP || b.revP - a.revP,
+      recent: (a, b) => b.last - a.last, absent: (a, b) => b.daysSince - a.daysSince, name: (a, b) => a.name.localeCompare(b.name, "pt-BR") };
+    return list.sort(by[f.sort] || by.revP);
+  }
+  function controleHtml(t) {
+    const f = ui.tr, rows = controleRows(t), filt = t.range.filtered;
+    const cnt = id => t.clients.filter(c => c.status === id).length;
+    const chips = [["", `Todos (${fmt.int(t.clients.length)})`], ...t.status.map(x => [x.id, `${x.label} (${fmt.int(cnt(x.id))})`]),
+      ["unico", `Só 1 recarga (${fmt.int(t.clients.filter(c => c.n === 1).length)})`]];
+    if (filt) chips.push(["novo", `Novos no período (${fmt.int(t.clients.filter(c => c.isNew).length)})`]);
+    const shown = rows.slice(0, f.limit);
+    return `
+      <section class="section" id="trControle"><div class="section-head"><div><p class="kicker">Controle</p><h2>Clientes ${esc(f.site || "da rede UBY")} (${fmt.int(rows.length)})</h2><p>Situação pela última recarga até ${esc(br(t.range.to))}. ${filt ? "Colunas \"período\" contam só o intervalo escolhido." : ""} Clique no cliente para abrir a ficha.</p></div>
+          <div class="meta">${fmt.brl(rows.reduce((s, c) => s + c.revP, 0))} ${filt ? "no período" : "no histórico"}</div></div>
+        <div class="toolbar" style="box-shadow:none;flex-wrap:wrap"><div class="seg" id="trStatus">${chips.map(([id, l]) => `<button data-st="${id}" class="${f.status === id ? "on" : ""}">${esc(l)}</button>`).join("")}</div></div>
+        <div class="toolbar" style="box-shadow:none;flex-wrap:wrap"><input class="search" id="trSearch" placeholder="Buscar nome, e-mail ou telefone" value="${esc(f.q)}">
+          <select class="select" id="trSort">${[["revP", filt ? "Maior receita no período" : "Maior receita"], ["nP", "Mais recargas"], ["recent", "Recarga mais recente"], ["absent", "Mais tempo sem recarga"], ["revenue", "Maior receita histórica"], ["name", "Nome"]].map(([v, l]) => `<option value="${v}" ${f.sort === v ? "selected" : ""}>${l}</option>`).join("")}</select>
+          ${filt ? `<label><input type="checkbox" id="trOnly" ${f.only ? "checked" : ""}> Só quem carregou no período</label>` : ""}
+          <span class="spacer"></span><button class="btn" type="button" id="trCsv">Baixar CSV</button></div>
+        <div class="table-wrap" style="max-height:640px"><table><thead><tr><th>Cliente</th><th>Situação</th><th>Carregador principal</th><th class="num">Recargas${filt ? " período" : ""}</th><th class="num">Receita${filt ? " período" : ""}</th>${filt ? `<th class="num">Recargas total</th><th class="num">Receita total</th>` : ""}<th class="num">Ticket médio</th><th class="num">Volta a cada</th><th>Última recarga</th></tr></thead>
+          <tbody>${shown.map(c => `<tr data-key="${esc(c.key)}" style="cursor:pointer"><td><strong>${who(c.name || "Cliente sem nome")}</strong>${c.isNew ? ' <span class="badge ok">novo</span>' : ""}<small>${contact(c.phone || c.email)}</small></td>
+            <td><span class="badge ${STATUS_BADGE[c.status]}">${STATUS_NAME[c.status]}</span></td><td>${esc(c.mainSite)}${c.sites > 1 ? `<small>+${c.sites - 1} carregador(es)</small>` : ""}</td>
+            <td class="num">${fmt.int(filt ? c.nP : c.n)}</td><td class="num"><strong>${fmt.brl(filt ? c.revP : c.revenue)}</strong></td>${filt ? `<td class="num">${fmt.int(c.n)}</td><td class="num">${fmt.brl(c.revenue)}</td>` : ""}
+            <td class="num">${fmt.brl(c.ticket)}</td><td class="num">${c.medianGap == null ? "—" : `${fmt.int(Math.max(1, Math.round(c.medianGap)))} dias`}</td>
+            <td>${fmt.dt(new Date(c.last).toISOString())}<small>${c.daysSince === 0 ? "hoje" : `há ${fmt.int(c.daysSince)} dia(s)`}</small></td></tr>`).join("") || `<tr><td colspan="${filt ? 10 : 8}" class="empty">Nenhum cliente com esses filtros.</td></tr>`}</tbody></table></div>
+        ${rows.length > shown.length ? `<div style="margin-top:10px;text-align:center"><button class="btn" type="button" id="trMore">Mostrar mais (${fmt.int(rows.length - shown.length)} restantes)</button></div>` : ""}
+      </section>`;
+  }
+  function controleCsv(t) {
+    const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`, n2 = v => Number(v || 0).toFixed(2).replace(".", ",");
+    const head = ["Cliente", "Telefone", "E-mail", "Situação", "Novo no período", "Carregador principal", "Recargas no período", "Receita no período", "kWh no período", "Recargas total", "Receita total", "Ticket médio", "Intervalo típico (dias)", "Última recarga", "Dias sem recarga"];
+    const rows = controleRows(t).map(c => [c.name, c.phone, c.email, STATUS_NAME[c.status], c.isNew ? "sim" : "", c.mainSite, c.nP, n2(c.revP), n2(c.kwhP), c.n, n2(c.revenue), n2(c.ticket),
+      c.medianGap == null ? "" : Math.round(c.medianGap), new Date(c.last).toLocaleDateString("pt-BR"), c.daysSince]);
+    const blob = new Blob(["\ufeff" + [head, ...rows].map(r => r.map(q).join(";")).join("\r\n")], { type: "text/csv;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = `clientes-${(ui.tr.site || "rede").replace(/\W+/g, "-").toLowerCase()}-${t.range.from}-a-${t.range.to}.csv`;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  function bindTrends(target, t) {
+    const re = (keepFocus) => {
+      const y = window.scrollY; render(target, ["visao"]); window.scrollTo(0, y);
+      if (keepFocus) { const el = target.querySelector(keepFocus); if (el) { el.focus(); el.setSelectionRange?.(el.value.length, el.value.length); } }
+    };
+    const set = (k, v) => { ui.tr[k] = v; ui.tr.limit = 150; re(); };
+    target.querySelector("#trSite")?.addEventListener("change", e => set("site", e.target.value));
+    target.querySelector("#trPreset")?.addEventListener("change", e => set("preset", e.target.value));
+    target.querySelector("#trFrom")?.addEventListener("change", e => set("from", e.target.value));
+    target.querySelector("#trTo")?.addEventListener("change", e => set("to", e.target.value));
+    target.querySelector("#trClear")?.addEventListener("click", () => { Object.assign(ui.tr, { site: "", preset: "all", from: "", to: "", status: "", limit: 150 }); re(); });
+    if (!t || t.error || !t.months.length) return;
+    target.querySelectorAll("#trStatus button").forEach(b => b.onclick = () => set("status", b.dataset.st));
+    target.querySelectorAll("[data-status]").forEach(el => el.onclick = () => { ui.tr.status = el.dataset.status; ui.tr.limit = 150; re(); target.querySelector("#trControle")?.scrollIntoView({ behavior: "smooth" }); });
+    target.querySelector("#trSort").onchange = e => set("sort", e.target.value);
+    target.querySelector("#trOnly")?.addEventListener("change", e => set("only", e.target.checked));
+    target.querySelector("#trCsv").onclick = () => controleCsv(t);
+    target.querySelector("#trMore")?.addEventListener("click", () => { ui.tr.limit += 300; re(); });
+    target.querySelectorAll("#trControle tr[data-key]").forEach(tr => tr.onclick = () => UBY.go(`#/clientes/todos/${encodeURIComponent(tr.dataset.key)}`));
+    const s = target.querySelector("#trSearch");
+    s.oninput = () => { ui.tr.q = s.value; clearTimeout(s._t); s._t = setTimeout(() => re("#trSearch"), 250); };
+    const ch = Chart.getChart?.("chBaseSites");
+    if (ch) ch.options.onClick = (_, els) => { if (els.length) set("site", t.sites[els[0].index].site === ui.tr.site ? "" : t.sites[els[0].index].site); };
+  }
+
+  function trendsCharts(t) {
+    if (!t || t.error || !t.months.length) return;
+    const ms = lastMonths(t), labels = ms.map(m => mLabel(m.key) + (m.partial ? "*" : ""));
+    const money = v => fmt.brl(v);
+    UBY.chart("chBaseFlow", { type: "bar", data: { labels, datasets: [
+      { label: "Ficaram", data: ms.map(m => m.retained), backgroundColor: COL.green, stack: "s", borderRadius: 3 },
+      { label: "Voltaram", data: ms.map(m => m.reactivated), backgroundColor: COL.blue, stack: "s", borderRadius: 3 },
+      { label: "Novos", data: ms.map(m => m.fresh), backgroundColor: COL.gold, stack: "s", borderRadius: 3 },
+      { label: "Não voltaram", data: ms.map(m => -m.lost), backgroundColor: COL.red + "b3", stack: "s", borderRadius: 3 }
+    ] }, options: UBY.baseChartOptions({ scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, ticks: { precision: 0, callback: v => Math.abs(v) } } },
+      plugins: { legend: { labels: { boxWidth: 10, font: { size: 11 } } }, tooltip: { callbacks: { label: c => `${c.dataset.label}: ${Math.abs(c.raw)}`,
+        footer: items => { const m = ms[items[0].dataIndex]; return `Ativos: ${m.active}${m.retentionPct == null ? "" : ` · retenção ${fmt.pct1(m.retentionPct)}`}`; } } } } }) });
+    UBY.chart("chBaseValue", { type: "line", data: { labels, datasets: [
+      { label: "R$ por cliente", data: ms.map(m => m.perClient), borderColor: COL.green, backgroundColor: COL.green + "26", fill: true, tension: 0.4, pointRadius: 3, borderWidth: 2, yAxisID: "y" },
+      { label: "Recargas por cliente", data: ms.map(m => m.sessionsPerClient), borderColor: COL.blue, backgroundColor: "transparent", tension: 0.4, pointRadius: 3, borderWidth: 2, yAxisID: "y1" }
+    ] }, options: UBY.baseChartOptions({ scales: { x: { grid: { display: false } }, y: { beginAtZero: true, ticks: { callback: v => `R$ ${v}` } },
+      y1: { beginAtZero: true, position: "right", grid: { display: false } } },
+      plugins: { legend: { labels: { boxWidth: 10, font: { size: 11 } } }, tooltip: { callbacks: { label: c => c.datasetIndex === 0 ? `R$ por cliente: ${money(c.raw)}` : `Recargas por cliente: ${fmt.n1(c.raw)}` } } } }) });
+    const w = t.weeks, wl = w.map(x => dLabel(x.end));
+    UBY.chart("chBaseWeeks", { type: "bar", data: { labels: wl, datasets: [
+      { type: "bar", label: "Já eram clientes", data: w.map(x => x.returning), backgroundColor: COL.green, stack: "c", borderRadius: 3, yAxisID: "y", order: 2 },
+      { type: "bar", label: "Novos", data: w.map(x => x.fresh), backgroundColor: COL.gold, stack: "c", borderRadius: 3, yAxisID: "y", order: 2 },
+      { type: "line", label: "Faturamento", data: w.map(x => x.revenue), borderColor: COL.blue, backgroundColor: "transparent", tension: 0.4, pointRadius: 2, borderWidth: 2, yAxisID: "y1", order: 1 }
+    ] }, options: UBY.baseChartOptions({ scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, beginAtZero: true, ticks: { precision: 0 }, title: { display: true, text: "clientes" } },
+      y1: { beginAtZero: true, position: "right", grid: { display: false }, ticks: { callback: v => `R$ ${Math.round(v / 100) / 10}k` } } },
+      plugins: { legend: { labels: { boxWidth: 10, font: { size: 11 } } }, tooltip: { callbacks: { title: items => `Semana até ${items[0].label}`, label: c => c.dataset.yAxisID === "y1" ? `Faturamento: ${money(c.raw)}` : `${c.dataset.label}: ${c.raw}` } } } }) });
+    UBY.chart("chBaseStatus", { type: "doughnut", data: { labels: t.status.map(x => x.label), datasets: [{ data: t.status.map(x => x.clients), backgroundColor: t.status.map(x => STATUS_COL[x.id]), borderWidth: 0 }] },
+      options: { responsive: true, maintainAspectRatio: false, cutout: "62%", plugins: { legend: { display: false },
+        tooltip: { callbacks: { label: c => { const x = t.status[c.dataIndex]; return `${x.label}: ${x.clients} (${x.recurring} recorrentes)`; } } } } } });
+    UBY.chart("chBaseFreq", { type: "bar", data: { labels: t.frequency.map(f => f.label), datasets: [
+      { label: "% dos clientes", data: t.frequency.map(f => +f.clientsPct.toFixed(1)), backgroundColor: COL.gray, borderRadius: 3 },
+      { label: "% da receita", data: t.frequency.map(f => +f.revenuePct.toFixed(1)), backgroundColor: COL.green, borderRadius: 3 }
+    ] }, options: UBY.baseChartOptions({ scales: { x: { grid: { display: false } }, y: { beginAtZero: true, ticks: { callback: v => `${v}%` } } },
+      plugins: { legend: { labels: { boxWidth: 10, font: { size: 11 } } }, tooltip: { callbacks: { label: c => { const f = t.frequency[c.dataIndex]; return c.datasetIndex === 0 ? `${f.clients} clientes (${fmt.pct1(f.clientsPct)})` : `${money(f.revenue)} (${fmt.pct1(f.revenuePct)})`; } } } } }) });
+    const fr = t.firstReturn;
+    UBY.chart("chBaseReturn", { type: "bar", data: { labels: [...fr.buckets.map(b => b.label), "não voltou"], datasets: [
+      { label: "Clientes", data: [...fr.buckets.map(b => b.clients), fr.never], backgroundColor: [...fr.buckets.map(() => COL.blue), COL.gray], borderRadius: 3 }
+    ] }, options: UBY.baseChartOptions({ plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => `${c.raw} clientes (${fmt.pct1(fr.mature ? c.raw / fr.mature * 100 : 0)})` } } },
+      scales: { x: { grid: { display: false } }, y: { beginAtZero: true, ticks: { precision: 0 } } } }) });
+    const pp = t.pareto.points;
+    UBY.chart("chBasePareto", { type: "line", data: { labels: pp.map(p => `${p.x}%`), datasets: [
+      { label: ui.tr.preset === "all" ? "% da receita (90 dias)" : "% da receita do período", data: pp.map(p => +p.y.toFixed(1)), borderColor: COL.green, backgroundColor: COL.green + "26", fill: true, tension: 0.3, pointRadius: 3, borderWidth: 2 },
+      { label: "Receita igual entre todos", data: pp.map(p => p.x), borderColor: COL.gray, borderDash: [5, 4], backgroundColor: "transparent", pointRadius: 0, borderWidth: 1.5 }
+    ] }, options: UBY.baseChartOptions({ scales: { x: { grid: { display: false }, title: { display: true, text: "% dos clientes (do maior para o menor)" } }, y: { beginAtZero: true, max: 100, ticks: { callback: v => `${v}%` } } },
+      plugins: { legend: { labels: { boxWidth: 10, font: { size: 11 } } }, tooltip: { callbacks: { title: items => `${items[0].label} dos clientes`, label: c => `${c.dataset.label}: ${c.raw}%` } } } }) });
+    UBY.chart("chBaseSites", { type: "bar", data: { labels: t.sites.map(x => x.site), datasets: [
+      { label: "Recorrentes no carregador", data: t.sites.map(x => x.recurring), backgroundColor: t.sites.map(x => !ui.tr.site || x.site === ui.tr.site ? COL.green : COL.green + "55"), stack: "s", borderRadius: 3 },
+      { label: "Novos no carregador", data: t.sites.map(x => x.fresh), backgroundColor: t.sites.map(x => !ui.tr.site || x.site === ui.tr.site ? COL.gold : COL.gold + "55"), stack: "s", borderRadius: 3 }
+    ] }, options: UBY.baseChartOptions({ indexAxis: "y", interaction: { mode: "index", intersect: false, axis: "y" },
+      scales: { x: { stacked: true, beginAtZero: true, ticks: { precision: 0 } }, y: { stacked: true, grid: { display: false } } },
+      plugins: { legend: { labels: { boxWidth: 10, font: { size: 11 } } }, tooltip: { callbacks: { footer: items => { const x = t.sites[items[0].dataIndex]; return `${x.clients} clientes · ${money(x.revenue)} · ${money(x.perClient)} por cliente`; } } } } }) });
   }
 
   // Ranking por período (mês do seletor ou datas de/até) e por estação.
@@ -401,7 +623,8 @@
     let wd = null, prof = null;
     if (tab === "todos" && params[1]) { prof = UBY.data("customerProfile", params[1]); body = ficha(prof); }
     else if (tab === "todos") body = todos(UBY.data("customerDirectory"));
-    else if (tab === "visao") body = visao(r);
+    let trends = null;
+    if (tab === "visao") { trends = trendsData(); body = visao(r, trends); }
     else if (tab === "alertas") { wd = watchData(); body = alertas(wd); }
     else if (tab === "ranking") body = ranking(UBY.data("clientRanking", monthArg(), ui.rk.from, ui.rk.to, ui.rk.station));
     else if (tab === "ausentes") body = ausentes(r);
@@ -418,6 +641,11 @@
     target.innerHTML = head(r.period.label, tab) + body;
     target.querySelectorAll("#cliTabs button").forEach(b => b.onclick = () => UBY.go(`#/clientes/${b.dataset.tab}`));
     target.querySelector("#maskToggle").onchange = e => { ui.mask = e.target.checked; writeMask(ui.mask); render(target, params); };
+    if (tab === "visao") {
+      trendsCharts(trends);
+      bindTrends(target, trends);
+      target.querySelectorAll("[data-go]").forEach(el => el.onclick = () => UBY.go(`#/clientes/${el.dataset.go}`));
+    }
     if (tab === "todos") {
       if (params[1]) {
         target.querySelector("#fichaBack")?.addEventListener("click", () => UBY.go("#/clientes/todos"));
