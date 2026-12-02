@@ -2186,7 +2186,7 @@ async function readFile(file) {
       const importedCharges = [];
       if (layout.type === 'raio') {
         const foreign = raioForeignLocals(rows, currentWorkId);
-        if (foreign.length) throw new Error(`Relatório da Raio com recargas de outro local (${foreign.join(', ')}). As linhas do dia somam todos os locais do relatório, então nada foi importado. Na Raio, em Relatórios, escolha só o local desta obra em "Selecione um local" e exporte de novo.`);
+        if (foreign.length) throw new Error(`Relatório da Raio com recargas de outro local (${foreign.join(', ')}). As linhas do dia somam todos os locais do relatório, então nada foi importado. Arraste este arquivo na Importação automática (no alto da tela Importar), que separa cada local para a sua obra, ou exporte na Raio só o local desta obra.`);
         importedCharges.push(...raioDailyCharges(rows, layout, file));
       } else if (layout.type === 'gogrid' || layout.type === 'spott') {
         for (let i = layout.headerRow + 1; i < rows.length; i++) {
