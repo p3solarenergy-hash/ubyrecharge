@@ -1,5 +1,5 @@
 {
-  "fonte": "Plataforma UBY (Supabase): recharge_monthly_summary, recharge_sessions, obra_finance_reports. Consultado em 30/11/2026.",
+  "fonte": "Plataforma UBY (Supabase): recharge_monthly_summary, recharge_sessions, obra_finance_reports. Fechamento de nov/26, consultado em 02/12/2026.",
   "pontos": [
     {
       "id": "malassise",
@@ -93,18 +93,18 @@
     {
       "mes": "2026-11",
       "rotulo": "nov",
-      "receita": 29155,
+      "receita": 29505,
       "por_ponto": {
-        "malassise": 5856,
-        "posto-central-jk": 7859,
-        "aurora": 15441
+        "malassise": 5908,
+        "posto-central-jk": 7907,
+        "aurora": 15690
       }
     }
   ],
   "acumulado": {
-    "receita": 104443,
-    "recargas": 3219,
-    "kwh": 57661,
+    "receita": 104792,
+    "recargas": 3232,
+    "kwh": 57837,
     "clientes": 714
   },
   "meta_pontos": 50,
