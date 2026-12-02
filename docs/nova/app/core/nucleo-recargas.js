@@ -1968,6 +1968,32 @@ function parseRechargeRow(row = [], layout = {}, file = {}) {
 
 const RAIO_COUNTS_FROM = new Date(2026, 10, 1);
 
+// Locais da aba Transações que não são da obra (02/12/2026: o relatório "todos os locais" baixado no
+// celular gravou a recarga do Central JK também no Robert Koch). O dia do relatório soma todos os
+// locais filtrados, então um arquivo com outro local nunca é gravado numa obra só.
+function raioLocalMatchesWork(local, workId) {
+  const n = normalizeStationForCompare(local);
+  if (!n) return true;
+  const required = normalizeStationForCompare(requiredSpottLocalForWork(workId));
+  if (/robert koch/.test(n)) return isRobertKochWorkId(workId);
+  if (/central jk/.test(n) && !/\bac\b/.test(n)) return String(workId) === 'posto-central-jk';
+  if (!required) return true; // obra sem Local oficial: sem como conferir (a escolha foi manual)
+  return n.replace(/\s*\d+(?:\s\d+)?\s*kw$/, '').trim() === required;
+}
+
+function raioForeignLocals(rows = [], workId = currentWorkId) {
+  const marker = rows.findIndex(r => r && r[0] === '__ABA__');
+  if (marker < 0) return [];
+  const li = findColumnIndex(rows[marker + 1] || [], ['Local']);
+  if (li < 0) return [];
+  const out = new Set();
+  for (let i = marker + 2; i < rows.length; i++) {
+    const v = rowCellText(rows[i] || [], li).trim();
+    if (v && v !== '-' && !raioLocalMatchesWork(v, workId)) out.add(v);
+  }
+  return [...out];
+}
+
 function raioDailyCharges(rows = [], layout = {}, file = {}) {
   const cols = layout.cols || {};
   const required = requiredSpottLocalForWork(currentWorkId);
@@ -2159,6 +2185,8 @@ async function readFile(file) {
       const selectedMonth = file.month || document.getElementById('importMonth')?.value || '';
       const importedCharges = [];
       if (layout.type === 'raio') {
+        const foreign = raioForeignLocals(rows, currentWorkId);
+        if (foreign.length) throw new Error(`Relatório da Raio com recargas de outro local (${foreign.join(', ')}). As linhas do dia somam todos os locais do relatório, então nada foi importado. Na Raio, em Relatórios, escolha só o local desta obra em "Selecione um local" e exporte de novo.`);
         importedCharges.push(...raioDailyCharges(rows, layout, file));
       } else if (layout.type === 'gogrid' || layout.type === 'spott') {
         for (let i = layout.headerRow + 1; i < rows.length; i++) {
@@ -7093,6 +7121,7 @@ window.UBY_NUCLEO = {
   pruneLoadedFilesWithoutCharges,
   queueFinancialSettingsSave,
   raioDailyCharges,
+  raioForeignLocals,
   rangeRevenue,
   readCell,
   readCustomerRegistryCloud,
