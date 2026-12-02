@@ -289,10 +289,90 @@
     return null;
   }
 
-  async function analyzeSpott(w, file, works, hist) {
+  // Raio com vários locais num arquivo só (relatório baixado sem o filtro "Selecione um local", no
+  // celular ou no PC). A aba Transações traz o Local de cada pagamento; a aba do dia (Cargas, kWh,
+  // minutos, R$) soma todos os locais. Cada local vira um relatório próprio: pagamentos do local e
+  // linhas do dia divididas pelo valor pago em cada local naquele dia (maior resto: a soma dos locais
+  // fecha exatamente o dia). O kWh sai exato quando os locais têm o mesmo preço por kWh (dez/2026: R$ 1,69
+  // no JK e no Robert Koch). Dia com energia e sem nenhum pagamento aprovado não tem como ser atribuído.
+  function raioTxDayKey(text) {
+    const m = String(text || "").trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:,?\s+\d{1,2}:\d{2}(?::\d{2})?\s*([AP]M)?)?/i);
+    if (!m) return "";
+    const [d, mo] = m[4] ? [+m[2], +m[1]] : [+m[1], +m[2]]; // "11/9/2026, 3:14:12 PM" é mês/dia
+    return `${String(d).padStart(2, "0")}/${String(mo).padStart(2, "0")}/${m[3]}`;
+  }
+  async function raioSplitByLocal(w, file, rows) {
+    const end = (rows || []).findIndex(r => r && r[0] === "__ABA__");
+    if (end < 0) return null;
+    const txHead = rows[end + 1] || [], col = n => w.findColumnIndex(txHead, n);
+    const ci = { date: col(["Data"]), local: col(["Local"]), status: col(["Status"]), value: col(["Valor (R$)", "Valor"]) };
+    if (ci.local < 0) return null;
+    const tx = rows.slice(end + 2).filter(r => r && w.rowHasData(r));
+    const localOf = r => { const v = w.rowCellText(r, ci.local).trim(); return v && v !== "-" ? v : ""; };
+    const locals = [...new Set(tx.map(localOf).filter(Boolean))];
+    if (locals.length < 2) return null;
+    const layout = w.detectRechargeLayout(rows), hr = layout.headerRow, c = layout.cols || {};
+    const num = v => Number(w.parseNumber(v)) || 0;
+    // Peso de cada local em cada dia: soma dos pagamentos aprovados.
+    const weight = new Map(), count = new Map();
+    tx.forEach(r => {
+      const v = num(w.readCell(r, ci.value)), L = localOf(r), day = raioTxDayKey(w.rowCellText(r, ci.date));
+      if (!L || !day || !(v > 0) || !/aprovad/i.test(w.rowCellText(r, ci.status))) return;
+      const k = day + "\u0000" + L;
+      weight.set(k, (weight.get(k) || 0) + v); count.set(k, (count.get(k) || 0) + 1);
+    });
+    const allocate = (total, ws, scale) => {
+      const units = Math.round(total * scale), sum = ws.reduce((a, b) => a + b, 0);
+      const raw = ws.map(x => sum ? units * x / sum : 0), fl = raw.map(Math.floor);
+      let rest = units - fl.reduce((a, b) => a + b, 0);
+      raw.map((x, i) => ({ i, f: x - fl[i] })).sort((a, b) => b.f - a.f || a.i - b.i).forEach(({ i }) => { if (rest > 0) { fl[i]++; rest--; } });
+      return fl.map(x => x / scale);
+    };
+    const header = rows[hr] || [], scales = new Map([[c.energy, 1000], [c.minutes, 1], [c.idleMinutes, 1]]);
+    const parts = new Map(locals.map(L => [L, []])), skipped = [];
+    for (let i = hr + 1; i < end; i++) {
+      const r = rows[i];
+      const day = w.rowCellText(r || [], c.date).trim();
+      if (!/^\d{2}\/\d{2}\/\d{4}$/.test(day)) continue; // "Total" e linhas vazias
+      const ws = locals.map(L => weight.get(day + "\u0000" + L) || 0);
+      if (!ws.some(Boolean)) { if (num(w.readCell(r, c.energy)) || num(w.readCell(r, c.gross))) skipped.push(day); continue; }
+      const cols = header.map((_, j) => j).filter(j => j !== c.date && j !== c.count);
+      const split = new Map(cols.map(j => [j, allocate(num(w.readCell(r, j)), ws, scales.get(j) || 100)]));
+      locals.forEach((L, li) => {
+        if (!ws[li]) return;
+        const out = header.map((_, j) => j === c.date ? day : j === c.count ? (count.get(day + "\u0000" + L) || 1) : split.get(j)[li]);
+        parts.get(L).push(out);
+      });
+    }
+    await w.ensureSpreadsheetLibrary();
+    const X = w.XLSX, base = file.name.replace(/\.(xlsx|xls|csv)$/i, "");
+    const files = locals.map(L => {
+      const wb = X.utils.book_new();
+      X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([["Relatório de fechamento"], [`${rows[1]?.[0] || ""} · ${L} (separado do relatório de ${locals.length} locais)`], [], header, ...parts.get(L)]), "Fechamento");
+      X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([txHead, ...tx.filter(r => localOf(r) === L)]), "Transações");
+      const tag = L.replace(/[\\/:*?"<>|]+/g, "-");
+      return new File([X.write(wb, { type: "array", bookType: "xlsx" })], `${base} (${tag}).xlsx`, { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+    });
+    return { files, locals, skipped };
+  }
+
+  async function analyzeSpott(w, file, works, hist, opts = {}) {
     const rows = await w.rechargeRowsFromFileBuffer(await file.arrayBuffer(), /\.csv$/i.test(file.name));
     const rd = autoReader(w, rows);
     if (!rd) return { file: file.name, error: "não reconheci como relatório da Spott, da Move nem da Raio. Planilhas da Go Grid continuam na área \"Planilha de recargas\" abaixo." };
+    if (rd.platform === "Raio" && !opts.splitPart) {
+      const split = await raioSplitByLocal(w, file, rows);
+      if (split) {
+        const groups = [], errors = [];
+        for (const part of split.files) {
+          const r = await analyzeSpott(w, part, works, hist, { splitPart: true });
+          if (r.error) errors.push(`${part.name}: ${r.error}`);
+          (r.groups || []).forEach(g => { g.source = file.name; g.how = `${g.how || ""} · separado do relatório de ${split.locals.length} locais (kWh do dia dividido pelo valor pago em cada local)`.replace(/^ · /, ""); groups.push(g); });
+        }
+        if (split.skipped.length) errors.push(`${file.name}: ${split.skipped.length} dia(s) com energia e sem pagamento aprovado (${split.skipped.join(", ")}) não têm como ser atribuídos a um local e ficaram de fora. Baixe esses dias por local na Raio.`);
+        return { file: file.name, groups, errors };
+      }
+    }
     const head = rows.slice(0, rd.headerRow + 1), byKey = new Map();
     for (let i = rd.headerRow + 1; i < (rd.stopAt ?? rows.length); i++) {
       const r = rows[i];
@@ -652,6 +732,7 @@
         try {
           const r = await analyzeSpott(w, f, works, hist);
           if (r.error) { a.errors.push(`${f.name}: ${r.error}`); continue; }
+          (r.errors || []).forEach(e => a.errors.push(e));
           const groups = opts.month ? r.groups.filter(g => g.month === opts.month) : r.groups;
           if (!groups.length) a.errors.push(`${f.name}: nenhuma recarga em ${monthName(opts.month)}.`);
           groups.forEach(g => { g.api = !!opts.api; });
