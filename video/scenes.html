@@ -175,11 +175,11 @@ body.cotista .pv{display:none!important}body:not(.cotista) .cv{display:none!impo
     <div class="h2">Já passamos de 1% ao mês. <span class="volt">E seguimos crescendo.</span></div>
     <div class="chart" id="cRoi"><div class="axis"></div></div>
     <div class="side">
-      <div class="stat"><div class="v volt" id="k_roi_out">0,0%</div><div class="l">ao mês: resultado operacional da rede em out/26</div></div>
-      <div class="stat"><div class="v volt" id="k_roi">0,0%</div><div class="l">ao mês: resultado operacional da rede em nov/26</div></div>
-      <div class="stat"><div class="v" id="k_cap">R$ 0</div><div class="l">investidos em 3 locais</div></div>
+      <div class="stat"><div class="v volt" id="k_roi">0,0%</div><div class="l">por cota em nov/26, já após impostos e fundo de reserva</div></div>
+      <div class="stat"><div class="v" id="k_pq">R$ 0</div><div class="l">distribuídos por cota em nov/26</div></div>
+      <div class="stat"><div class="v solar" id="k_grow">+0%</div><div class="l">resultado da rede em nov/26 sobre out/26</div></div>
     </div>
-    <div class="foot">Resultado operacional estimado com as margens dos relatórios fechados na plataforma (Robert Koch 22%, Central JK 11%, Shopping Aurora 37%) sobre o investimento em operação no mês. Por cota, o valor considera ainda impostos e fundo de reserva. Resultado passado não garante resultado futuro.</div>
+    <div class="foot">Retorno por cota: valor distribuído por cota no mês ÷ R$ 80 mil (valor da unidade), já descontados impostos e fundo de reserva de 10%. Fonte: relatório unificado da plataforma, fechamento de nov/2026. Resultado passado não garante resultado futuro.</div>
   </div>
 
   <!-- 8 Dois caminhos -->
@@ -270,7 +270,7 @@ function buildBars(id,vals,fmt,maxV,color){const c=$(id);const W=1140,n=vals.len
     bars.push({b,tv,v,x:i*step+(step-120)/2})});
   return {bars,maxV,H:()=>c.clientHeight-140,fmt}}
 const BF=buildBars('cFat',meses.map(m=>m.receita),v=>v>=1000?'R$ '+(v/1000).toLocaleString('pt-BR',{maximumFractionDigits:1})+' mil':brl(v),34000);
-const BR=buildBars('cRoi',meses.map(m=>m.roi),v=>pct(v,2),1.6,i=>meses[i].roi>=1?'linear-gradient(180deg,#00FF85,#00D96F)':'linear-gradient(180deg,#00E5FF,#0aa6c4)');
+const BR=buildBars('cRoi',meses.map(m=>m.por_cota/800),v=>pct(v,2),1.25,i=>meses[i].por_cota/800>=1?'linear-gradient(180deg,#00FF85,#00D96F)':'linear-gradient(180deg,#00E5FF,#0aa6c4)');
 const anns=[{i:2,t:'+ Central JK'},{i:3,t:'+ Shopping Aurora'}].map(a=>{const e=document.createElement('div');e.className='ann';e.textContent=a.t;$('cRoi').appendChild(e);return {...a,e}});
 function drawBars(B,p,stagger=.12){B.bars.forEach((o,i)=>{const q=ease((p-i*stagger)/(1-stagger*(B.bars.length-1)));const h=Math.max(0,B.H()*(o.v/B.maxV)*q);o.b.style.height=h+'px';o.tv.style.bottom=(60+h+12)+'px';o.tv.style.opacity=clamp(q*3-1.5);o.tv.textContent=B.fmt(o.v*q)})}
 
@@ -308,7 +308,7 @@ window.render=function(t){
   // 7 retorno
   {const a=T[6][0],d=T[6][1]-a,l=t-a;appear($('s7').querySelector('.h2'),a+0.1,t);const p=clamp((l-0.5)/Math.min(4.5,d*0.55));drawBars(BR,p,.14);
    anns.forEach(o=>{const bar=BR.bars[o.i];const q=clamp((p-(o.i*0.14))*4);o.e.style.left=(bar.x)+'px';o.e.style.bottom=(60+BR.H()*(bar.v/BR.maxV)+60)+'px';o.e.style.opacity=q});
-   const last=meses[meses.length-1],prev=meses[meses.length-2];const k=ease((l-1.0)/Math.min(3,d*0.4));$('k_roi_out').textContent=pct(prev.roi*k,2);$('k_roi').textContent=pct(last.roi*k,2);$('k_cap').textContent=brl(last.capex*k);
+   const last=meses[meses.length-1],prev=meses[meses.length-2];const k=ease((l-1.0)/Math.min(3,d*0.4));$('k_roi').textContent=pct(last.por_cota/800*k,2);$('k_pq').textContent='R$ '+(last.por_cota*k).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});$('k_grow').textContent='+'+Math.round((last.resultado/prev.resultado-1)*100*k)+'%';
    seq('#s7 .stat',a+0.9,0.3,t,30);appear($('s7').querySelector('.foot'),a+1.6,t,0)}
   // 8 dois caminhos
   {const a=T[7][0],d=T[7][1]-a;appear($('s8').querySelector('.h2'),a+0.1,t);[0.1,0.48,0.8].forEach((f,k)=>appear($$('#s8 .card')[k],a+d*f,t,50));
