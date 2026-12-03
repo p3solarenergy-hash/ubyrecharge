@@ -31,7 +31,8 @@
     if (v instanceof Date && !Number.isNaN(v.getTime())) return `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, "0")}-${String(v.getDate()).padStart(2, "0")}`;
     if (typeof v === "number" && v > 20000 && v < 80000) { const d = new Date(Math.round((v - 25569) * DAY)); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`; }
     const s = String(v ?? "").trim();
-    let m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
+    // dd/mm/aaaa (Inter, Itaú…) ou dd-mm-aaaa (Mercado Pago)
+    let m = s.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4}|\d{2})(?!\d)/);
     if (m) { const y = m[3].length === 2 ? `20${m[3]}` : m[3]; return `${y}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`; }
     m = s.match(/^(\d{4})-(\d{2})-(\d{2})/) || s.match(/^(\d{4})(\d{2})(\d{2})/);
     return m ? `${m[1]}-${m[2]}-${m[3]}` : "";
@@ -60,12 +61,20 @@
       if (!meta.account && /\bconta\s*\d/.test(line)) meta.account = cellText(rows[i], /conta/i).replace(/^conta\s*:?\s*/i, "");
       if (!meta.holder && /titular/.test(line)) meta.holder = cellText(rows[i], /titular/i).replace(/^.*?:\s*/, "");
       const idx = re => cells.findIndex(c => re.test(c));
-      const d = idx(/^data( do lancamento| lancamento| movimento)?$/);
+      // Cabeçalhos em português ou o do Mercado Pago (RELEASE_DATE, TRANSACTION_TYPE, TRANSACTION_NET_AMOUNT).
+      const d = idx(/^data( do lancamento| lancamento| movimento)?$|^release date$/);
       if (d < 0) continue;
-      const ent = idx(/^(entradas?|creditos?|valor credito)$/), sai = idx(/^(saidas?|debitos?|valor debito)$/), val = idx(/^valor( r)?$|^montante$/);
+      const ent = idx(/^(entradas?|creditos?|valor credito)$/), sai = idx(/^(saidas?|debitos?|valor debito)$/), val = idx(/^valor( r)?$|^montante$|^transaction net amount$/);
       if (ent < 0 && sai < 0 && val < 0) continue;
       head = i;
-      col = { date: d, type: idx(/^tipo/), desc: idx(/descri|histori|lancamento|detalhe|memo/), ent, sai, val };
+      // Descrição: a primeira coluna Descrição/Histórico/Lançamento (como sempre foi, para os ids dos extratos já
+      // anexados não mudarem). Se essa for a própria coluna da data ("Data Lançamento" do Inter), usa a Descrição
+      // e o Histórico vira o tipo ("Pix recebido", "Transferência recebida").
+      const other = re => cells.findIndex((c, j) => j !== d && re.test(c));
+      let desc = idx(/descri|histori|lancamento|detalhe|memo/), type = idx(/^tipo/);
+      if (desc === d) { desc = other(/descri/); if (desc < 0) desc = other(/histori|lancamento|detalhe|memo/); else if (type < 0) type = other(/histori/); }
+      if (desc < 0) desc = other(/^transaction type$/);
+      col = { date: d, type, desc, ent, sai, val };
       break;
     }
     if (head < 0) throw new Error("Não achei o cabeçalho do extrato (coluna Data e Entradas/Saídas ou Valor).");
@@ -145,13 +154,12 @@
   const PROVIDERS = Object.freeze([
     { name: "Move", re: /move solu/ },
     { name: "Spott", re: /spott/ },
-    { name: "Raio", re: /\braio\b/ },
-    { name: "Raio (Stripe)", re: /stripe/ }
+    { name: "Raio", re: /\braio\b|stripe/ } // Pix da Raio Charge e cartão da Raio (repasse pela Stripe)
   ]);
   // Ordem das colunas/opções: fornecedores, cartão, depois o que não é faturamento.
-  const INFLOW_SOURCES = Object.freeze(["Spott", "Move", "Raio", "Raio (Stripe)", "Cartão (vendas)", "Rendimentos", "Outras entradas", "Não é da UBY (devolver)"]);
+  const INFLOW_SOURCES = Object.freeze(["Spott", "Move", "Raio", "Cartão (vendas)", "Rendimentos", "Outras entradas", "Não é da UBY (devolver)"]);
   // O que é faturamento da UBY (base dos impostos e das NFs).
-  const REVENUE_SOURCES = Object.freeze(["Spott", "Move", "Raio", "Raio (Stripe)", "Cartão (vendas)"]);
+  const REVENUE_SOURCES = Object.freeze(["Spott", "Move", "Raio", "Cartão (vendas)"]);
   function inflowSource(t) {
     const d = norm(`${t.type} ${t.description}`);
     const p = PROVIDERS.find(x => x.re.test(d));

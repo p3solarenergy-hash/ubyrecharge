@@ -87,9 +87,16 @@ const rtx = [
   { id: 'r4', date: '2026-11-23', type: 'RENDIMENTO', description: 'rendimento', amount: 1 }
 ];
 assert.strictEqual(B.inflowSource(rtx[0]), 'Raio');
-assert.strictEqual(B.inflowSource(rtx[1]), 'Raio (Stripe)');
+assert.strictEqual(B.inflowSource(rtx[1]), 'Raio', 'Stripe = cartão da Raio');
 const nf = B.inflowsByProvider(rtx, {}, '2026-11');
-assert.deepStrictEqual(nf.map(g => [g.source, g.total, g.count]), [['Spott', 1000, 1], ['Raio', 300, 1], ['Raio (Stripe)', 120.5, 1]], 'rendimento fora das NFs');
+assert.deepStrictEqual(nf.map(g => [g.source, g.total, g.count]), [['Spott', 1000, 1], ['Raio', 420.5, 2]], 'rendimento fora das NFs');
 assert.strictEqual(B.taxPlan(rtx, {}).byMonth['2026-11'], 1420.5, 'Raio entra na base dos impostos');
 assert.ok(B.INFLOW_SOURCES.includes('Raio'));
 console.log('test_tax_plan (fornecedores): ok');
+
+// --- Leitura de extratos: Inter (CSV "Data Lançamento;Histórico;Descrição") e Mercado Pago (xlsx) — dados fictícios ---
+const inter = B.parseCSV(' Extrato Conta Corrente \n\nData Lançamento;Histórico;Descrição;Valor;Saldo\n30/11/2026;Transferência recebida;Stripe Brasil Solucoes De Pagamento;10,00;30,00\n12/11/2026;Pix recebido;Raio Charge Ltda;25,00;20,00\n03/11/2026;Pix enviado ;Fornecedor Exemplo;-5,00;-5,00\n');
+assert.deepStrictEqual(inter.transactions.map(t => [t.date, t.description, t.amount]), [['2026-11-30', 'Stripe Brasil Solucoes De Pagamento', 10], ['2026-11-12', 'Raio Charge Ltda', 25], ['2026-11-03', 'Fornecedor Exemplo', -5]]);
+const mp = B.parseRows([['INITIAL_BALANCE', 'CREDITS'], ['0,00', '10,00'], [], ['RELEASE_DATE', 'TRANSACTION_TYPE', 'REFERENCE_ID', 'TRANSACTION_NET_AMOUNT', 'PARTIAL_BALANCE'], ['13-11-2026', 'Pix recebido RAIO CHARGE', '1', '12,00', '12,00'], ['10-11-2026', 'Dinheiro reservado Economia', '2', '-2,00', '10,00']]);
+assert.deepStrictEqual(mp.transactions.map(t => [t.date, t.amount, B.inflowSource(t)]), [['2026-11-13', 12, 'Raio'], ['2026-11-10', -2, 'Outras entradas']]);
+console.log('test_tax_plan (extratos Inter e Mercado Pago): ok');

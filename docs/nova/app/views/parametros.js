@@ -1063,8 +1063,8 @@
     };
     const infl = window.UBY_BANK ? window.UBY_BANK.inflows(bs.tx, bs.p.links || {}) : {};
     // Entradas do mês, com a origem corrigível à mão (fica guardada no extrato).
-    const SRCS = window.UBY_BANK?.INFLOW_SOURCES || ["Spott", "Move", "Raio", "Raio (Stripe)", "Cartão (vendas)", "Rendimentos", "Outras entradas", "Não é da UBY (devolver)"];
-    const REV = window.UBY_BANK?.REVENUE_SOURCES || ["Spott", "Move", "Raio", "Raio (Stripe)", "Cartão (vendas)"];
+    const SRCS = window.UBY_BANK?.INFLOW_SOURCES || ["Spott", "Move", "Raio", "Cartão (vendas)", "Rendimentos", "Outras entradas", "Não é da UBY (devolver)"];
+    const REV = window.UBY_BANK?.REVENUE_SOURCES || ["Spott", "Move", "Raio", "Cartão (vendas)"];
     const retIn = window.UBY_BANK ? window.UBY_BANK.returnedPairs(bs.tx, bs.p.links || {}).inn : new Set();
     const inMonth = bs.tx.filter(t => t.amount > 0 && !retIn.has(t.id) && t.date.slice(0, 7) === mk).sort((a, b) => a.date.localeCompare(b.date));
     const srcOf = t => (bs.p.links || {})[t.id]?.source || window.UBY_BANK.inflowSource(t);
@@ -1157,7 +1157,7 @@
               ${inMonth.map(t => `<tr><td>${fmtDay(t.date)}</td><td>${esc(t.description)}<small>${esc(t.type || "")}</small></td><td class="num"><strong>${fmt.brl(t.amount)}</strong></td>
                 <td><select class="select" data-bank-src="${esc(t.id)}" ${can}>${SRCS.map(x => `<option ${srcOf(t) === x ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>${(bs.p.links || {})[t.id]?.source ? ' <small class="badge neutral">corrigida à mão</small>' : ""}</td></tr>`).join("")}
             </tbody></table></div></details>` : ""}
-          <p class="source-line">Spott, Move e Raio repassam o faturamento das recargas ("Raio (Stripe)" são os pagamentos com cartão da Raio, que chegam pela Stripe); "Cartão (vendas)" são vendas no crédito que caem na conta. "Faturamento (NFs)" soma só esses (sem rendimentos, outras entradas e o que não é da UBY). O CSV traz cada lançamento com mês, fornecedor, data e descrição do extrato. Os repasses chegam depois do mês das recargas, então comparar com o faturamento pede o mês seguinte.</p>` : ""}
+          <p class="source-line">Spott, Move e Raio repassam o faturamento das recargas (na Raio entram o Pix da Raio Charge e o cartão, que chega pela Stripe); "Cartão (vendas)" são vendas no crédito que caem na conta. "Faturamento (NFs)" soma só esses (sem rendimentos, outras entradas e o que não é da UBY). O CSV traz cada lançamento com mês, fornecedor, data e descrição do extrato. Os repasses chegam depois do mês das recargas, então comparar com o faturamento pede o mês seguinte.</p>` : ""}
       </section>`;
   }
   // Baixa (ou reabertura) de uma conta, pelo tipo: custo da matriz, fatura de energia ou repasse à área.
