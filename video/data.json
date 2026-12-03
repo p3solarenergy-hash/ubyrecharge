@@ -1,5 +1,5 @@
 {
-  "fonte": "Plataforma UBY (Supabase): recharge_monthly_summary, recharge_sessions, obra_finance_reports. Consultado em 30/11/2026.",
+  "fonte": "Plataforma UBY (Supabase): recharge_monthly_summary, recharge_sessions, obra_finance_reports. Fechamento de nov/26, consultado em 02/12/2026.",
   "pontos": [
     {
       "id": "malassise",
@@ -51,7 +51,9 @@
       "receita": 2809,
       "por_ponto": {
         "malassise": 2809
-      }
+      },
+      "por_cota": 117.89,
+      "resultado": 261.97
     },
     {
       "mes": "2026-07",
@@ -59,7 +61,9 @@
       "receita": 9488,
       "por_ponto": {
         "malassise": 9488
-      }
+      },
+      "por_cota": 517.27,
+      "resultado": 1149.49
     },
     {
       "mes": "2026-08",
@@ -68,7 +72,9 @@
       "por_ponto": {
         "malassise": 8829,
         "posto-central-jk": 5072
-      }
+      },
+      "por_cota": 163.57,
+      "resultado": 726.96
     },
     {
       "mes": "2026-09",
@@ -78,7 +84,9 @@
         "malassise": 7366,
         "posto-central-jk": 9306,
         "aurora": 1345
-      }
+      },
+      "por_cota": 396.96,
+      "resultado": 2646.42
     },
     {
       "mes": "2026-10",
@@ -88,23 +96,27 @@
         "malassise": 7422,
         "posto-central-jk": 8643,
         "aurora": 15008
-      }
+      },
+      "por_cota": 690.8,
+      "resultado": 6908.01
     },
     {
       "mes": "2026-11",
       "rotulo": "nov",
-      "receita": 29155,
+      "receita": 29505,
       "por_ponto": {
-        "malassise": 5856,
-        "posto-central-jk": 7859,
-        "aurora": 15441
-      }
+        "malassise": 5908,
+        "posto-central-jk": 7907,
+        "aurora": 15690
+      },
+      "por_cota": 817.62,
+      "resultado": 8176.24
     }
   ],
   "acumulado": {
-    "receita": 104443,
-    "recargas": 3219,
-    "kwh": 57661,
+    "receita": 104792,
+    "recargas": 3232,
+    "kwh": 57837,
     "clientes": 714
   },
   "meta_pontos": 50,
@@ -118,5 +130,6 @@
   "outubro": {
     "recargas": 1067,
     "kwh": 16100
-  }
+  },
+  "fonte_resultado": "Relatório unificado da plataforma, consolidado até o fechamento de nov/2026 (evolução por competência)."
 }
