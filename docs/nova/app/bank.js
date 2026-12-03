@@ -136,16 +136,26 @@
     return { payload: p, added: fresh.length, total: parsed.transactions.length };
   }
 
-  // Origem das entradas (para o resumo de recebimentos).
+  // Origem das entradas (para o resumo de recebimentos e a emissão das NFs por fornecedor).
+  // Fornecedores de recebimento (operadoras/plataformas que repassam o faturamento das recargas):
+  // para entrar um novo, basta uma linha aqui (nome + padrão da descrição no extrato, já normalizada).
+  //  - Raio (RK, desde nov/2026). Extratos de nov/2026: Inter "Pix recebido: Cp :10573521-RAIO CHARGE LTDA" e
+  //    Mercado Pago "Pix recebido RAIO CHARGE" (Pix D+1, 3%); desde 19/11 os pagamentos com cartão da Raio
+  //    chegam por operação como "Transferencia recebida ... STRIPE BRASIL SOLUCOES DE PAGAMENTO".
+  const PROVIDERS = Object.freeze([
+    { name: "Move", re: /move solu/ },
+    { name: "Spott", re: /spott/ },
+    { name: "Raio", re: /\braio\b/ },
+    { name: "Raio (Stripe)", re: /stripe/ }
+  ]);
+  // Ordem das colunas/opções: fornecedores, cartão, depois o que não é faturamento.
+  const INFLOW_SOURCES = Object.freeze(["Spott", "Move", "Raio", "Raio (Stripe)", "Cartão (vendas)", "Rendimentos", "Outras entradas", "Não é da UBY (devolver)"]);
+  // O que é faturamento da UBY (base dos impostos e das NFs).
+  const REVENUE_SOURCES = Object.freeze(["Spott", "Move", "Raio", "Raio (Stripe)", "Cartão (vendas)"]);
   function inflowSource(t) {
     const d = norm(`${t.type} ${t.description}`);
-    if (/move solu/.test(d)) return "Move";
-    if (/spott/.test(d)) return "Spott";
-    // Raio (RK, desde nov/2026). Extratos de nov/2026: Inter "Pix recebido: Cp :10573521-RAIO CHARGE LTDA" e
-    // Mercado Pago "Pix recebido RAIO CHARGE" (Pix D+1, 3%); desde 19/11 os pagamentos com cartão da Raio
-    // chegam por operação como "Transferencia recebida ... STRIPE BRASIL SOLUCOES DE PAGAMENTO".
-    if (/\braio\b/.test(d)) return "Raio";
-    if (/stripe/.test(d)) return "Raio (Stripe)";
+    const p = PROVIDERS.find(x => x.re.test(d));
+    if (p) return p.name;
     if (/credito (visa|master|elo|amex|hiper)|debito (visa|master|elo)|vendas/.test(d)) return "Cartão (vendas)";
     if (/rendimento/.test(d)) return "Rendimentos";
     return "Outras entradas";
@@ -274,15 +284,29 @@
 
   // Entradas por mês e origem. links[id].source corrige a origem à mão (ex.: repasse da Spott que
   // chegou por outra conta).
+  function inflowList(transactions, links = {}) {
+    const ret = returnedPairs(transactions, links);
+    return (transactions || []).filter(t => t.amount > 0 && !ret.inn.has(t.id))
+      .map(t => ({ ...t, source: links[t.id]?.source || inflowSource(t) }))
+      .sort((a, b) => a.date.localeCompare(b.date));
+  }
   function inflows(transactions, links = {}) {
     const out = {};
-    const ret = returnedPairs(transactions, links);
-    transactions.filter(t => t.amount > 0 && !ret.inn.has(t.id)).forEach(t => {
-      const mk = t.date.slice(0, 7), src = links[t.id]?.source || inflowSource(t);
+    inflowList(transactions, links).forEach(t => {
+      const mk = t.date.slice(0, 7), src = t.source;
       out[mk] = out[mk] || {};
       out[mk][src] = r2((out[mk][src] || 0) + t.amount);
     });
     return out;
+  }
+  // Recebido por fornecedor num mês (para as NFs): quantos lançamentos, total e as datas.
+  function inflowsByProvider(transactions, links = {}, month) {
+    const by = {};
+    inflowList(transactions, links).filter(t => t.date.slice(0, 7) === month && REVENUE_SOURCES.includes(t.source)).forEach(t => {
+      const g = by[t.source] = by[t.source] || { source: t.source, count: 0, total: 0, entries: [] };
+      g.count++; g.total = r2(g.total + t.amount); g.entries.push(t);
+    });
+    return REVENUE_SOURCES.filter(s => by[s]).map(s => by[s]).concat(Object.values(by).filter(g => !REVENUE_SOURCES.includes(g.source)));
   }
 
   // Remove um extrato anexado (ex.: lido errado) e os lançamentos que ele trouxe, com os vínculos deles.
@@ -300,7 +324,7 @@
   //   por trimestre), vence no último dia útil do mês seguinte ao trimestre.
   // Só a partir de TAX.from: antes disso valem as guias reais já emitidas. Feriados não são considerados.
   const TAX = Object.freeze({ from: "2026-10", pis: 0.0065, cofins: 0.03, presumption: 0.32, irpj: 0.15, csll: 0.09,
-    adicionalAbove: 60000, adicional: 0.10, sources: Object.freeze(["Spott", "Move", "Cartão (vendas)"]) });
+    adicionalAbove: 60000, adicional: 0.10, sources: REVENUE_SOURCES });
   const MES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
   const brl = v => Number(v).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   function backToBusinessDay(y, m, d) {
@@ -385,5 +409,5 @@
     return { costs: list, report, changed: report.added.length + report.updated.length + report.removed.length > 0 };
   }
 
-  global.UBY_BANK = Object.freeze({ parseRows, parseCSV, parseOFX, merge, removeStatement, reconcile, returnedPairs, inflows, inflowSource, isoDate, num, norm, billBase, taxPlan, applyTaxPlan, TAX });
+  global.UBY_BANK = Object.freeze({ parseRows, parseCSV, parseOFX, merge, removeStatement, reconcile, returnedPairs, inflows, inflowList, inflowsByProvider, inflowSource, INFLOW_SOURCES, REVENUE_SOURCES, PROVIDERS, isoDate, num, norm, billBase, taxPlan, applyTaxPlan, TAX });
 })(typeof window !== "undefined" ? window : globalThis);

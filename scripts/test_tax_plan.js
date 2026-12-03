@@ -78,3 +78,18 @@ assert.ok(r.costs.some(c => c.id === 'ptaxauto-pc-2026-10'), 'paga permanece');
 assert.ok(r.costs.some(c => c.id === 'ptaxspott2608'));
 
 console.log('test_tax_plan: ok');
+
+// --- Fornecedores de recebimento (NFs): Raio por Pix e por Stripe entram como faturamento ---
+const rtx = [
+  { id: 'r1', date: '2026-11-20', type: 'PIX', description: 'Pix recebido: Cp :10573521-RAIO CHARGE LTDA', amount: 300 },
+  { id: 'r2', date: '2026-11-21', type: 'TED', description: 'Transferencia recebida STRIPE BRASIL SOLUCOES DE PAGAMENTO', amount: 120.5 },
+  { id: 'r3', date: '2026-11-22', type: 'PIX', description: 'SPOTT TECNOLOGIA LTDA', amount: 1000 },
+  { id: 'r4', date: '2026-11-23', type: 'RENDIMENTO', description: 'rendimento', amount: 1 }
+];
+assert.strictEqual(B.inflowSource(rtx[0]), 'Raio');
+assert.strictEqual(B.inflowSource(rtx[1]), 'Raio (Stripe)');
+const nf = B.inflowsByProvider(rtx, {}, '2026-11');
+assert.deepStrictEqual(nf.map(g => [g.source, g.total, g.count]), [['Spott', 1000, 1], ['Raio', 300, 1], ['Raio (Stripe)', 120.5, 1]], 'rendimento fora das NFs');
+assert.strictEqual(B.taxPlan(rtx, {}).byMonth['2026-11'], 1420.5, 'Raio entra na base dos impostos');
+assert.ok(B.INFLOW_SOURCES.includes('Raio'));
+console.log('test_tax_plan (fornecedores): ok');
