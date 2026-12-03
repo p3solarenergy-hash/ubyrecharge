@@ -1077,6 +1077,17 @@
     const nfMonths = inflMonths.filter(m => revOf(m) > 0);
     const nfMk = nfMonths.includes(ui.nfMonth) ? ui.nfMonth : (nfMonths[0] || mk);
     const nfMonth = window.UBY_BANK?.inflowsByProvider ? window.UBY_BANK.inflowsByProvider(bs.tx, bs.p.links || {}, nfMk) : [];
+    // Conferência com a plataforma (motor financeiro): a Spott paga a competência anterior (por volta do dia 10);
+    // a Raio paga por operação no dia seguinte, então vale a própria competência (02 deste mês a 01 do seguinte).
+    const nfPrev = (() => { const [y, m] = nfMk.split("-").map(Number); return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`; })();
+    let rcvRows = []; try { rcvRows = receivedRows(data.bank); } catch (_) {}
+    const rSp = rcvRows.find(r => r.mk === nfPrev), rRa = rcvRows.find(r => r.mk === nfMk);
+    const chk = [
+      rSp ? { src: "Spott", comp: nfPrev, exp: rSp.uby, got: rSp.ubyGot, diff: rSp.ubyDiff, done: rSp.covered, when: `entrada da Spott em ${UBY.state.api?.monthName?.(nfMk) || nfMk}` } : null,
+      rRa && (rRa.raio > 0.05 || rRa.raioGot != null) ? { src: "Raio", comp: nfMk, exp: rRa.raio, got: rRa.raioGot, diff: rRa.raioDiff, done: rRa.raioCovered, when: `entradas de ${fmtDay(rRa.raioFrom)} a ${fmtDay(rRa.raioTo)}` } : null
+    ].filter(Boolean);
+    const chkBadge = c => c.got == null ? `<span class="badge ${c.done ? "bad" : "warn"}">${c.done ? "não achado no extrato" : "extrato pendente"}</span>`
+      : Math.abs(c.diff) <= 0.05 ? `<span class="badge ok">bate</span>` : `<span class="badge ${c.done ? "bad" : "warn"}">diferença ${fmt.brl(c.diff)}${c.done ? "" : " (período ainda aberto)"}</span>`;
     const payerOf = src => (window.UBY_BANK?.PROVIDERS || []).find(p => p.name === src)?.payer || (src === "Cartão (vendas)" ? "Consumidor final (cartão)" : src);
     return `
       <div class="toolbar"><label>Vencimentos de <input class="select" id="pmCentralMonth" type="month" value="${esc(mk)}"></label>
@@ -1163,6 +1174,11 @@
               || `<tr><td colspan="4" class="empty">Nenhum recebimento de fornecedor no extrato de ${esc(UBY.state.api?.monthName?.(nfMk) || nfMk)}.</td></tr>`}
             ${nfMonth.length ? `<tr><td colspan="3"><strong>Total de ${esc(UBY.state.api?.monthName?.(nfMk) || nfMk)}</strong></td><td class="num"><strong>${fmt.brl(nfMonth.reduce((a, g) => a + g.total, 0))}</strong></td></tr>` : ""}
           </tbody></table></div>
+          ${chk.length ? `<h3 style="margin:14px 0 8px;font-size:12px">Conferência com a plataforma (recargas × splits cadastrados)</h3>
+          <div class="table-wrap"><table><thead><tr><th>Fornecedor</th><th>Competência das recargas</th><th class="num">Plataforma (parte da UBY)</th><th class="num">Extrato</th><th>Situação</th></tr></thead><tbody>
+            ${chk.map(c => `<tr><td><strong>${esc(c.src)}</strong></td><td>${esc(UBY.state.api?.monthName?.(c.comp) || c.comp)}<small>${esc(c.when)}</small></td><td class="num">${fmt.brl(c.exp)}</td><td class="num">${c.got == null ? "—" : fmt.brl(c.got)}</td><td>${chkBadge(c)}</td></tr>`).join("")}
+          </tbody></table></div>
+          <p class="source-line">Plataforma = recargas importadas de cada carregador − taxa da Spott/Raio − gestão da P3 − parte do local paga na origem (Aurora, Posto Central), pelos percentuais cadastrados em Carregadores; nos carregadores de terceiros entra o royalty da UBY. A NF sai pelo que entrou no extrato; a diferença mostra quando um split ou repasse não veio como cadastrado. Raio: o Pix cai no dia seguinte (02 do mês a 01 do seguinte); o cartão pela Stripe pode cair alguns dias depois e aparecer como diferença no fim do mês.</p>` : ""}
           ${inMonth.length ? `<details style="margin-top:10px" ${inMonth.some(t => srcOf(t) === "Outras entradas") ? "open" : ""}><summary style="cursor:pointer;font-weight:800;font-size:12px">Entradas de ${esc(UBY.state.api?.monthName?.(mk) || mk)} (${inMonth.length}) · corrigir a origem</summary>
             <div class="table-wrap" style="margin-top:8px"><table><thead><tr><th>Data</th><th>Descrição no extrato</th><th class="num">Valor</th><th>Origem</th></tr></thead><tbody>
               ${inMonth.map(t => `<tr><td>${fmtDay(t.date)}</td><td>${esc(t.description)}<small>${esc(t.type || "")}</small></td><td class="num"><strong>${fmt.brl(t.amount)}</strong></td>
@@ -1918,13 +1934,23 @@
       try { d = UBY.data("finance", mk).dre; } catch (_) {}
       if (!d) return null;
       const nx = nextMonthKey(mk);
-      const uby = Math.round((d.networkRevenue - d.platform - d.management - (d.areaAtSource || 0) + d.royalties) * 100) / 100;
+      // Repasse da Spott previsto pelo motor (recargas da Spott − plataforma − gestão P3 − área paga na origem
+      // + royalty dos carregadores de terceiros). Sem as recargas da Raio nem outras receitas, que não vêm da Spott.
+      const uby = Math.round((d.toUby ? d.toUby.spott : d.networkRevenue - d.platform - d.management - (d.areaAtSource || 0) + d.royalties) * 100) / 100;
+      // Raio: paga por operação no dia seguinte (Pix D+1). A competência M é o que entrou de 02/M a 01/M+1.
+      // Cartão pela Stripe pode cair alguns dias depois: aparece como diferença e entra no mês seguinte.
+      const raio = Math.round((d.toUby?.raio || 0) * 100) / 100;
+      const rFrom = `${mk}-02`, rTo = `${nx}-01`;
+      const raioList = B && tx.length ? B.inflowList(tx, bank.links || {}).filter(t => t.source === "Raio" && t.date >= rFrom && t.date <= rTo) : [];
+      const raioGot = raioList.length ? Math.round(raioList.reduce((a, t) => a + t.amount, 0) * 100) / 100 : null;
+      const raioCovered = lastTx >= rTo;
       const p3 = Math.round((d.management + (d.partnerManagement || 0)) * 100) / 100;
       const got = infl[nx]?.Spott;
       const covered = lastTx >= `${nx}-15`;
       const ubyGot = rec[mk]?.uby != null ? Number(rec[mk].uby) : got != null ? got : null;
       const p3Got = rec[mk]?.p3 != null ? Number(rec[mk].p3) : null;
-      return { mk, nx, uby, p3, ubyGot, ubyManual: rec[mk]?.uby != null, covered, p3Got, p3At: rec[mk]?.p3At || "", note: rec[mk]?.note || "",
+      return { mk, nx, raio, raioGot, raioCount: raioList.length, raioFrom: rFrom, raioTo: rTo, raioCovered, raioDiff: raioGot == null ? null : Math.round((raioGot - raio) * 100) / 100,
+        uby, p3, ubyGot, ubyManual: rec[mk]?.uby != null, covered, p3Got, p3At: rec[mk]?.p3At || "", note: rec[mk]?.note || "",
         ubyDiff: ubyGot == null ? null : Math.round((ubyGot - uby) * 100) / 100, p3Diff: p3Got == null ? null : Math.round((p3Got - p3) * 100) / 100 };
     }).filter(Boolean);
   }
@@ -1938,6 +1964,10 @@
     const out = [];
     if (r.ubyGot == null) out.push({ cat: "Recebidos", status: r.covered ? "bad" : "warn", title: r.covered ? `Repasse da Spott de ${mName(mk)} não achado no extrato` : `Repasse da Spott de ${mName(mk)} ainda não conferido`, detail: r.covered ? `Previsto ${fmt.brl(r.uby)} em ${mName(r.nx)}; nenhuma entrada da Spott nesse mês.` : `Previsto ${fmt.brl(r.uby)} por volta de 10/${r.nx.slice(5)}. Anexe o extrato de ${mName(r.nx)}.`, href: "#/parametros/pagamentos", action: r.covered ? "Ver extrato" : "Anexar extrato" });
     else if (Math.abs(r.ubyDiff) > TOL) out.push({ cat: "Recebidos", status: "bad", title: `Recebido pela UBY não bate: diferença de ${fmt.brl(r.ubyDiff)}`, detail: `Plataforma ${fmt.brl(r.uby)} × ${r.ubyManual ? "informado" : "extrato"} ${fmt.brl(r.ubyGot)}. Confira recargas, ajustes de fechamento da Spott e o split.`, href: "#fc-recebidos", action: "Conferir" });
+    if (r.raio > TOL || r.raioGot != null) {
+      if (r.raioGot == null) out.push({ cat: "Recebidos", status: r.raioCovered ? "bad" : "warn", title: r.raioCovered ? `Raio de ${mName(mk)} não achada no extrato` : `Raio de ${mName(mk)} ainda não conferida`, detail: `Previsto pela plataforma ${fmt.brl(r.raio)} entre ${fmtDay(r.raioFrom)} e ${fmtDay(r.raioTo)}.${r.raioCovered ? "" : " Anexe os extratos do Inter e do Mercado Pago do período."}`, href: "#/parametros/pagamentos", action: "Ver extrato" });
+      else if (Math.abs(r.raioDiff) > TOL) out.push({ cat: "Recebidos", status: r.raioCovered ? "bad" : "warn", title: `Recebido da Raio não bate: diferença de ${fmt.brl(r.raioDiff)}`, detail: `Plataforma ${fmt.brl(r.raio)} × extrato ${fmt.brl(r.raioGot)} (${r.raioCount} entrada(s) de ${fmtDay(r.raioFrom)} a ${fmtDay(r.raioTo)}). Confira as recargas da Raio importadas, a taxa e o split.`, href: "#/parametros/pagamentos", action: "Conferir" });
+    }
     if (r.p3Got == null) out.push({ cat: "Recebidos", status: "warn", title: `Quanto a P3 recebeu em ${mName(mk)} não foi informado`, detail: `Previsto pela plataforma: ${fmt.brl(r.p3)}.`, href: "#fc-recebidos", action: "Informar" });
     else if (Math.abs(r.p3Diff) > TOL) out.push({ cat: "Recebidos", status: "bad", title: `Recebido pela P3 não bate: diferença de ${fmt.brl(r.p3Diff)}`, detail: `Plataforma ${fmt.brl(r.p3)} × informado ${fmt.brl(r.p3Got)}.`, href: "#fc-recebidos", action: "Conferir" });
     return out;
