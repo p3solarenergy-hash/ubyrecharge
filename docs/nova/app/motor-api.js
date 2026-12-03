@@ -2568,7 +2568,7 @@
     // DRE consolidada da rede: ativos UBY + royalties − impostos, com reservas e cotistas pela regra corrigida.
     const ownedDre = aggs.filter(x => ["uby", "hybrid"].includes(x.f.operationModel));
     const sumF = (list, k) => list.reduce((s, x) => s + n0(x.f[k]), 0);
-    const owned = Object.fromEntries(["revenue", "extraRevenue", "marketingRevenue", "energyCost", "energyReimbursement", "extraCosts", "matrizCost", "matrizTaxCost", "matrizDedicatedCost", "taxes", "areaParticipation", "management", "platform", "operationNet", "ubyRoyalty"].map(k => [k, sumF(ownedDre, k)]));
+    const owned = Object.fromEntries(["revenue", "extraRevenue", "marketingRevenue", "energyCost", "energyReimbursement", "extraCosts", "matrizCost", "matrizTaxCost", "matrizDedicatedCost", "taxes", "areaParticipation", "management", "platform", "operationNet", "ubyRoyalty", "raioToUby", "spottToUby", "extrasToUby"].map(k => [k, sumF(ownedDre, k)]));
     const net = fv2Network();
     const policy = loadNetworkDistribution();
     const nm = isMonthView ? (net.months.find(m => m.monthKey === mk) || {}) : null;
@@ -2588,6 +2588,8 @@
       otherMatriz: Math.max(0, n0(owned.matrizCost) - n0(owned.matrizTaxCost) - n0(owned.matrizDedicatedCost)), matrizCost: n0(owned.matrizCost),
       management: n0(owned.management), platform: n0(owned.platform), areaParticipation: n0(owned.areaParticipation),
       partnerManagement: sumF(partnerRows, "management"),
+      // O que a UBY deve receber por fornecedor (Spott inclui o royalty dos carregadores de terceiros, pago no split).
+      toUby: { spott: n0(owned.spottToUby) + n0(royalties), raio: n0(owned.raioToUby), other: n0(owned.extrasToUby) },
       networkTaxes, networkTaxBase: pick("taxBase"), taxRatePct: isMonthView ? taxRateFor(mk) : n0(policy.taxRatePct), taxesTotal: n0(owned.taxes) + networkTaxes,
       operationalResult, networkResult, margin: networkRevenue ? networkResult / networkRevenue * 100 : 0,
       distributable: pick("distributable"), lossCarried: isMonthView ? n0(nm.carryIn) : n0(net.totals.carryOut),

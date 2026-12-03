@@ -331,6 +331,18 @@
     const raioP3ViaUby = (model === "uby" || model === "hybrid") && !raioFees ? raioManagement : 0;
     const receivedBase = receivedTax ? Math.max(0, totalRevenue - platform - (management - raioP3ViaUby) - areaAtSource) : 0;
     if (receivedTax) taxes = receivedBase * num(receivedTax.pct) / 100;
+    // O que cai na conta da UBY, por quem paga (conferência com o extrato e NFs por fornecedor):
+    //  - Raio: recargas da Raio − taxa da Raio − gestão da P3 retida na origem (desde dez/2026);
+    //  - outras receitas (reembolsos, marketing): não vêm da Spott, entram líquidas da gestão;
+    //  - Spott: o restante do recebido (recargas − plataforma − gestão P3 − área paga na origem);
+    //  - carregador de terceiro: o royalty da UBY, pago pela Spott no split.
+    const ownedModel = model === "uby" || model === "hybrid";
+    const raioToUby = ownedModel ? Math.max(0, raioRevenue - raioPlatform - (raioFees ? raioManagement : 0)) : 0;
+    // Mesmo recebido de receivedBase, mas sem depender de haver alíquota (receivedBase é 0 sem imposto central).
+    const areaOut = input.receivedTax && input.receivedTax.areaAtSource ? areaParticipation : 0;
+    const receivedNet = Math.max(0, totalRevenue - platform - (management - raioP3ViaUby) - areaOut);
+    const extrasToUby = ownedModel ? (totalRevenue - revenue) * (1 - num(cfg.managementPct) / 100) : 0;
+    const spottToUby = ownedModel ? Math.max(0, receivedNet - raioToUby - extrasToUby) : ubyRoyalty;
     const costs = energyCost + extraCosts + taxes;
     const preAreaNet = totalRevenue - management - platform - ubyRoyalty - costs;
     const operationNet = preAreaNet - areaParticipation;
@@ -373,7 +385,7 @@
     return {
       monthKey: input.monthKey || "", operationModel: model,
       revenue, chargingRevenue: revenue, energy, commercialEnergy, acRevenue, dcRevenue,
-      extraRevenue, marketingRevenue, totalRevenue, spottAdjust, raioRevenue, raioPlatform, raioManagement, receivedBase, areaAtSource, taxRateReceived: receivedTax ? num(receivedTax.pct) : 0,
+      extraRevenue, marketingRevenue, totalRevenue, spottAdjust, raioRevenue, raioPlatform, raioManagement, receivedBase, areaAtSource, raioToUby, spottToUby, extrasToUby, taxRateReceived: receivedTax ? num(receivedTax.pct) : 0,
       management, platform, ubyRoyalty, feesOnNet, taxes, energyCost, energyCostGross, energyReimbursement, energyReimb, energyComposition: comp, courtesyInvoiceExcluded,
       localExtraCosts, matrizCost, matrizTaxCost, matrizDedicatedCost, matrizCash, extraCosts, areaSharePct, areaParticipation, areaParticipationCalc,
       preAreaNet, operationNet, acNet, dcNet, unknownNet,
@@ -394,7 +406,7 @@
   }
 
   // Campos que somam entre meses/carregadores.
-  const ADDITIVE = ["revenue", "chargingRevenue", "energy", "commercialEnergy", "acRevenue", "dcRevenue", "extraRevenue", "marketingRevenue", "totalRevenue", "spottAdjust", "raioRevenue", "raioPlatform", "raioManagement", "receivedBase", "areaAtSource",
+  const ADDITIVE = ["revenue", "chargingRevenue", "energy", "commercialEnergy", "acRevenue", "dcRevenue", "extraRevenue", "marketingRevenue", "totalRevenue", "spottAdjust", "raioRevenue", "raioPlatform", "raioManagement", "receivedBase", "areaAtSource", "raioToUby", "spottToUby", "extrasToUby",
     "management", "platform", "ubyRoyalty", "taxes", "energyCost", "energyCostGross", "energyReimbursement", "courtesyInvoiceExcluded", "localExtraCosts", "matrizCost", "matrizTaxCost", "matrizDedicatedCost", "matrizCash", "extraCosts",
     "areaParticipation", "preAreaNet", "operationNet", "ubyNet", "p3SocietyProfit", "partnerShare", "p3Gross", "p3OperationalResult", "ownResult", "paybackBase",
     "saRetention", "ubyDistributable", "investorDistribution", "partnerInvestorDistribution", "finalDistribution", "ubyRetained", "totalOperatingCost",
