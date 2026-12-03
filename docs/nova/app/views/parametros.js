@@ -917,7 +917,7 @@
           ${rp.removed.map(id => `<tr><td colspan="4"><small>${esc(id)}: sem recebido na base</small></td><td><span class="badge warn">será removida</span></td></tr>`).join("")}
         </tbody></table></div>
         ${plan.warnings.map(m => `<div class="note" style="border-color:var(--uby-amber,#c9962b);margin-top:8px">${esc(m)}</div>`).join("")}
-        <p class="source-line">Base: entradas de Spott, Move e cartão, no mês do recebimento. "Rendimentos", "Outras entradas" e "Não é da UBY" ficam de fora. Antes de out/2026 valem as guias reais já emitidas. Vencimento que cai em fim de semana vai para o dia útil anterior (feriados não são considerados).</p>
+        <p class="source-line">Base: entradas de Spott, Move, Raio (Pix e Stripe) e cartão, no mês do recebimento. "Rendimentos", "Outras entradas" e "Não é da UBY" ficam de fora. Antes de out/2026 valem as guias reais já emitidas. Vencimento que cai em fim de semana vai para o dia útil anterior (feriados não são considerados).</p>
       </section>`;
     })();
     const docPanel = b => {
@@ -1063,12 +1063,17 @@
     };
     const infl = window.UBY_BANK ? window.UBY_BANK.inflows(bs.tx, bs.p.links || {}) : {};
     // Entradas do mês, com a origem corrigível à mão (fica guardada no extrato).
-    const SRCS = ["Spott", "Move", "Cartão (vendas)", "Rendimentos", "Outras entradas", "Não é da UBY (devolver)"];
+    const SRCS = window.UBY_BANK?.INFLOW_SOURCES || ["Spott", "Move", "Raio", "Cartão (vendas)", "Rendimentos", "Outras entradas", "Não é da UBY (devolver)"];
+    const REV = window.UBY_BANK?.REVENUE_SOURCES || ["Spott", "Move", "Raio", "Cartão (vendas)"];
     const retIn = window.UBY_BANK ? window.UBY_BANK.returnedPairs(bs.tx, bs.p.links || {}).inn : new Set();
     const inMonth = bs.tx.filter(t => t.amount > 0 && !retIn.has(t.id) && t.date.slice(0, 7) === mk).sort((a, b) => a.date.localeCompare(b.date));
     const srcOf = t => (bs.p.links || {})[t.id]?.source || window.UBY_BANK.inflowSource(t);
     const inflMonths = Object.keys(infl).sort().reverse();
-    const inflSrc = ["Spott", "Move", "Cartão (vendas)", "Rendimentos", "Outras entradas", "Não é da UBY (devolver)"].filter(s => inflMonths.some(m => infl[m][s]));
+    // Colunas: só as origens com valor; origem nova (fornecedor ainda fora da lista) aparece no fim.
+    const extraSrc = [...new Set(inflMonths.flatMap(m => Object.keys(infl[m])))].filter(s => !SRCS.includes(s));
+    const inflSrc = SRCS.concat(extraSrc).filter(s => inflMonths.some(m => infl[m][s]));
+    const revOf = m => Object.entries(infl[m]).filter(([k]) => REV.includes(k)).reduce((a, [, v]) => a + v, 0);
+    const nfMonth = window.UBY_BANK?.inflowsByProvider ? window.UBY_BANK.inflowsByProvider(bs.tx, bs.p.links || {}, mk) : [];
     return `
       <div class="toolbar"><label>Vencimentos de <input class="select" id="pmCentralMonth" type="month" value="${esc(mk)}"></label>
         <span class="spacer"></span><small>Energia, repasses às áreas, custos da matriz e pagamentos programados · para cotistas, veja Cotas e fechamentos</small></div>
@@ -1141,15 +1146,18 @@
           <p class="source-line">Confirmar marca a conta como paga na data e no valor do banco (desconto ou juros ficam registrados) e ensina a plataforma: na próxima vez, o mesmo lançamento já vem sugerido para essa conta.</p>`;
           })()}
           <h3 style="margin:18px 0 8px;font-size:13px">Entradas por mês e origem</h3>
-          <div class="table-wrap"><table><thead><tr><th>Mês</th>${inflSrc.map(s => `<th class="num">${esc(s)}</th>`).join("")}<th class="num">Total da UBY</th></tr></thead><tbody>
-            ${inflMonths.map(m => `<tr><td><strong>${esc(UBY.state.api?.monthName?.(m) || m)}</strong></td>${inflSrc.map(s => `<td class="num">${infl[m][s] ? fmt.brl(infl[m][s]) : "—"}</td>`).join("")}<td class="num"><strong>${fmt.brl(Object.entries(infl[m]).filter(([k]) => k !== "Não é da UBY (devolver)").reduce((a, [, v]) => a + v, 0))}</strong></td></tr>`).join("")}
+          <div class="table-wrap"><table><thead><tr><th>Mês</th>${inflSrc.map(s => `<th class="num">${esc(s)}</th>`).join("")}<th class="num" title="Fornecedores de recebimento + cartão: a base das NFs e dos impostos">Faturamento (NFs)</th><th class="num">Total da UBY</th></tr></thead><tbody>
+            ${inflMonths.map(m => `<tr><td><strong>${esc(UBY.state.api?.monthName?.(m) || m)}</strong></td>${inflSrc.map(s => `<td class="num">${infl[m][s] ? fmt.brl(infl[m][s]) : "—"}</td>`).join("")}<td class="num"><strong>${fmt.brl(revOf(m))}</strong></td><td class="num"><strong>${fmt.brl(Object.entries(infl[m]).filter(([k]) => k !== "Não é da UBY (devolver)").reduce((a, [, v]) => a + v, 0))}</strong></td></tr>`).join("")}
           </tbody></table></div>
+          <div class="note" style="margin-top:10px"><strong>Para as NFs de ${esc(UBY.state.api?.monthName?.(mk) || mk)}:</strong>
+            ${nfMonth.length ? nfMonth.map(g => `${esc(g.source)} <strong>${fmt.brl(g.total)}</strong> <small>(${g.count} lançamento${g.count > 1 ? "s" : ""})</small>`).join(" · ") + ` · total <strong>${fmt.brl(nfMonth.reduce((a, g) => a + g.total, 0))}</strong>` : "nenhum recebimento de fornecedor no extrato deste mês."}
+            <button class="btn ghost" data-bank-nf-csv type="button" style="margin-left:8px" ${inflMonths.length ? "" : "disabled"}>Baixar recebimentos por fornecedor (CSV)</button></div>
           ${inMonth.length ? `<details style="margin-top:10px" ${inMonth.some(t => srcOf(t) === "Outras entradas") ? "open" : ""}><summary style="cursor:pointer;font-weight:800;font-size:12px">Entradas de ${esc(UBY.state.api?.monthName?.(mk) || mk)} (${inMonth.length}) · corrigir a origem</summary>
             <div class="table-wrap" style="margin-top:8px"><table><thead><tr><th>Data</th><th>Descrição no extrato</th><th class="num">Valor</th><th>Origem</th></tr></thead><tbody>
               ${inMonth.map(t => `<tr><td>${fmtDay(t.date)}</td><td>${esc(t.description)}<small>${esc(t.type || "")}</small></td><td class="num"><strong>${fmt.brl(t.amount)}</strong></td>
                 <td><select class="select" data-bank-src="${esc(t.id)}" ${can}>${SRCS.map(x => `<option ${srcOf(t) === x ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>${(bs.p.links || {})[t.id]?.source ? ' <small class="badge neutral">corrigida à mão</small>' : ""}</td></tr>`).join("")}
             </tbody></table></div></details>` : ""}
-          <p class="source-line">Spott e Move repassam o faturamento das recargas; "Cartão (vendas)" são vendas no crédito que caem na conta. Os repasses chegam depois do mês das recargas, então comparar com o faturamento pede o mês seguinte.</p>` : ""}
+          <p class="source-line">Spott, Move e Raio repassam o faturamento das recargas (na Raio entram o Pix da Raio Charge e o cartão, que chega pela Stripe); "Cartão (vendas)" são vendas no crédito que caem na conta. "Faturamento (NFs)" soma só esses (sem rendimentos, outras entradas e o que não é da UBY). O CSV traz cada lançamento com mês, fornecedor, data e descrição do extrato. Os repasses chegam depois do mês das recargas, então comparar com o faturamento pede o mês seguinte.</p>` : ""}
       </section>`;
   }
   // Baixa (ou reabertura) de uma conta, pelo tipo: custo da matriz, fatura de energia ou repasse à área.
@@ -2445,6 +2453,22 @@
         return `${res.total} lançamento(s) de ${fmtDay(parsed.meta.from)} a ${fmtDay(parsed.meta.to)}, ${res.added} novo(s)${tax}`;
       });
     };
+    target.querySelectorAll("[data-bank-nf-csv]").forEach(btn => btn.onclick = () => {
+      const B = window.UBY_BANK, bank = data.bank || {};
+      const list = B.inflowList(bank.transactions || [], bank.links || {}).filter(t => B.REVENUE_SOURCES.includes(t.source));
+      const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`, money = v => Number(v).toFixed(2).replace(".", ",");
+      const head = ["Mês", "Fornecedor", "Data", "Descrição no extrato", "Valor"];
+      const rows = list.map(t => [t.date.slice(0, 7), t.source, t.date.split("-").reverse().join("/"), t.description, money(t.amount)]);
+      // Resumo mês × fornecedor no fim (o que vai em cada NF).
+      const sum = {};
+      list.forEach(t => { const k = `${t.date.slice(0, 7)}|${t.source}`; sum[k] = (sum[k] || 0) + t.amount; });
+      const resumo = Object.keys(sum).sort().reverse().map(k => { const [m, f] = k.split("|"); return [m, f, "", "TOTAL DO MÊS", money(sum[k])]; });
+      const csv = "\ufeff" + [head, ...rows.reverse(), [], ["Resumo"], head, ...resumo].map(r => r.map(q).join(";")).join("\r\n");
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+      a.download = "recebimentos-por-fornecedor.csv"; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    });
     target.querySelectorAll("[data-bank-src]").forEach(sel => sel.onchange = () => {
       const id = sel.dataset.bankSrc, v = sel.value;
       saveLinks(`Entrada classificada como ${v}`, l => { l[id] = { ...(l[id] || {}), source: v }; }, () => syncTaxLines(w));
