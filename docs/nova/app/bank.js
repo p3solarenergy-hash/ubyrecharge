@@ -151,10 +151,11 @@
   //  - Raio (RK, desde nov/2026). Extratos de nov/2026: Inter "Pix recebido: Cp :10573521-RAIO CHARGE LTDA" e
   //    Mercado Pago "Pix recebido RAIO CHARGE" (Pix D+1, 3%); desde 19/11 os pagamentos com cartão da Raio
   //    chegam por operação como "Transferencia recebida ... STRIPE BRASIL SOLUCOES DE PAGAMENTO".
+  // payer: tomador da NF (razão social como aparece no extrato).
   const PROVIDERS = Object.freeze([
-    { name: "Move", re: /move solu/ },
-    { name: "Spott", re: /spott/ },
-    { name: "Raio", re: /\braio\b|stripe/ } // Pix da Raio Charge e cartão da Raio (repasse pela Stripe)
+    { name: "Move", re: /move solu/, payer: "Move Soluções em Eletromobilidade" },
+    { name: "Spott", re: /spott/, payer: "Spott Tecnologia Ltda" },
+    { name: "Raio", re: /\braio\b|stripe/, payer: "Raio Charge Ltda", note: "Pix da Raio e cartão repassado pela Stripe" } // Pix da Raio Charge e cartão da Raio (Stripe)
   ]);
   // Ordem das colunas/opções: fornecedores, cartão, depois o que não é faturamento.
   const INFLOW_SOURCES = Object.freeze(["Spott", "Move", "Raio", "Cartão (vendas)", "Rendimentos", "Outras entradas", "Não é da UBY (devolver)"]);
@@ -308,6 +309,15 @@
     return out;
   }
   // Recebido por fornecedor num mês (para as NFs): quantos lançamentos, total e as datas.
+  // Texto pronto para mandar ao contador: uma NF por fornecedor no mês (valor recebido na conta).
+  function nfText(groups, monthLabel) {
+    const brl2 = v => `R$ ${Number(v).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    const label = g => { const p = PROVIDERS.find(x => x.name === g.source); return p ? `${p.payer} (${p.name})` : g.source === "Cartão (vendas)" ? "Vendas no cartão (consumidor final)" : g.source; };
+    const lines = groups.map(g => { const p = PROVIDERS.find(x => x.name === g.source);
+      return `• ${label(g)}: ${brl2(g.total)} (${g.count} recebimento${g.count > 1 ? "s" : ""}${p?.note ? `: ${p.note}` : ""})`; });
+    const total = groups.reduce((a, g) => a + g.total, 0);
+    return [`NFs a emitir · ${monthLabel} (valores recebidos na conta)`, ...lines, `Total: ${brl2(total)}`].join("\n");
+  }
   function inflowsByProvider(transactions, links = {}, month) {
     const by = {};
     inflowList(transactions, links).filter(t => t.date.slice(0, 7) === month && REVENUE_SOURCES.includes(t.source)).forEach(t => {
@@ -417,5 +427,5 @@
     return { costs: list, report, changed: report.added.length + report.updated.length + report.removed.length > 0 };
   }
 
-  global.UBY_BANK = Object.freeze({ parseRows, parseCSV, parseOFX, merge, removeStatement, reconcile, returnedPairs, inflows, inflowList, inflowsByProvider, inflowSource, INFLOW_SOURCES, REVENUE_SOURCES, PROVIDERS, isoDate, num, norm, billBase, taxPlan, applyTaxPlan, TAX });
+  global.UBY_BANK = Object.freeze({ parseRows, parseCSV, parseOFX, merge, removeStatement, reconcile, returnedPairs, inflows, inflowList, inflowsByProvider, nfText, inflowSource, INFLOW_SOURCES, REVENUE_SOURCES, PROVIDERS, isoDate, num, norm, billBase, taxPlan, applyTaxPlan, TAX });
 })(typeof window !== "undefined" ? window : globalThis);

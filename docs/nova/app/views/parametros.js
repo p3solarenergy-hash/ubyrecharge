@@ -1073,7 +1073,11 @@
     const extraSrc = [...new Set(inflMonths.flatMap(m => Object.keys(infl[m])))].filter(s => !SRCS.includes(s));
     const inflSrc = SRCS.concat(extraSrc).filter(s => inflMonths.some(m => infl[m][s]));
     const revOf = m => Object.entries(infl[m]).filter(([k]) => REV.includes(k)).reduce((a, [, v]) => a + v, 0);
-    const nfMonth = window.UBY_BANK?.inflowsByProvider ? window.UBY_BANK.inflowsByProvider(bs.tx, bs.p.links || {}, mk) : [];
+    // NFs a emitir: mês escolhido (padrão: o mais recente com faturamento).
+    const nfMonths = inflMonths.filter(m => revOf(m) > 0);
+    const nfMk = nfMonths.includes(ui.nfMonth) ? ui.nfMonth : (nfMonths[0] || mk);
+    const nfMonth = window.UBY_BANK?.inflowsByProvider ? window.UBY_BANK.inflowsByProvider(bs.tx, bs.p.links || {}, nfMk) : [];
+    const payerOf = src => (window.UBY_BANK?.PROVIDERS || []).find(p => p.name === src)?.payer || (src === "Cartão (vendas)" ? "Consumidor final (cartão)" : src);
     return `
       <div class="toolbar"><label>Vencimentos de <input class="select" id="pmCentralMonth" type="month" value="${esc(mk)}"></label>
         <span class="spacer"></span><small>Energia, repasses às áreas, custos da matriz e pagamentos programados · para cotistas, veja Cotas e fechamentos</small></div>
@@ -1149,9 +1153,16 @@
           <div class="table-wrap"><table><thead><tr><th>Mês</th>${inflSrc.map(s => `<th class="num">${esc(s)}</th>`).join("")}<th class="num" title="Fornecedores de recebimento + cartão: a base das NFs e dos impostos">Faturamento (NFs)</th><th class="num">Total da UBY</th></tr></thead><tbody>
             ${inflMonths.map(m => `<tr><td><strong>${esc(UBY.state.api?.monthName?.(m) || m)}</strong></td>${inflSrc.map(s => `<td class="num">${infl[m][s] ? fmt.brl(infl[m][s]) : "—"}</td>`).join("")}<td class="num"><strong>${fmt.brl(revOf(m))}</strong></td><td class="num"><strong>${fmt.brl(Object.entries(infl[m]).filter(([k]) => k !== "Não é da UBY (devolver)").reduce((a, [, v]) => a + v, 0))}</strong></td></tr>`).join("")}
           </tbody></table></div>
-          <div class="note" style="margin-top:10px"><strong>Para as NFs de ${esc(UBY.state.api?.monthName?.(mk) || mk)}:</strong>
-            ${nfMonth.length ? nfMonth.map(g => `${esc(g.source)} <strong>${fmt.brl(g.total)}</strong> <small>(${g.count} lançamento${g.count > 1 ? "s" : ""})</small>`).join(" · ") + ` · total <strong>${fmt.brl(nfMonth.reduce((a, g) => a + g.total, 0))}</strong>` : "nenhum recebimento de fornecedor no extrato deste mês."}
-            <button class="btn ghost" data-bank-nf-csv type="button" style="margin-left:8px" ${inflMonths.length ? "" : "disabled"}>Baixar recebimentos por fornecedor (CSV)</button></div>
+          <h3 style="margin:18px 0 8px;font-size:13px">NFs a emitir (para o contador)</h3>
+          <div class="toolbar" style="margin-bottom:8px"><label>Mês <select class="select" data-nf-month>${(nfMonths.length ? nfMonths : [nfMk]).map(m => `<option value="${esc(m)}" ${m === nfMk ? "selected" : ""}>${esc(UBY.state.api?.monthName?.(m) || m)}</option>`).join("")}</select></label>
+            <span class="spacer"></span>
+            <button class="btn primary" data-nf-copy="${esc(nfMk)}" type="button" ${nfMonth.length ? "" : "disabled"}>Copiar texto para o contador</button>
+            <button class="btn ghost" data-bank-nf-csv type="button" ${inflMonths.length ? "" : "disabled"}>Baixar recebimentos por fornecedor (CSV)</button></div>
+          <div class="table-wrap"><table><thead><tr><th>Emitir NF para</th><th>Origem</th><th class="num">Recebimentos</th><th class="num">Valor da NF</th></tr></thead><tbody>
+            ${nfMonth.map(g => `<tr><td><strong>${esc(payerOf(g.source))}</strong></td><td>${esc(g.source)}</td><td class="num">${g.count}</td><td class="num"><strong>${fmt.brl(g.total)}</strong></td></tr>`).join("")
+              || `<tr><td colspan="4" class="empty">Nenhum recebimento de fornecedor no extrato de ${esc(UBY.state.api?.monthName?.(nfMk) || nfMk)}.</td></tr>`}
+            ${nfMonth.length ? `<tr><td colspan="3"><strong>Total de ${esc(UBY.state.api?.monthName?.(nfMk) || nfMk)}</strong></td><td class="num"><strong>${fmt.brl(nfMonth.reduce((a, g) => a + g.total, 0))}</strong></td></tr>` : ""}
+          </tbody></table></div>
           ${inMonth.length ? `<details style="margin-top:10px" ${inMonth.some(t => srcOf(t) === "Outras entradas") ? "open" : ""}><summary style="cursor:pointer;font-weight:800;font-size:12px">Entradas de ${esc(UBY.state.api?.monthName?.(mk) || mk)} (${inMonth.length}) · corrigir a origem</summary>
             <div class="table-wrap" style="margin-top:8px"><table><thead><tr><th>Data</th><th>Descrição no extrato</th><th class="num">Valor</th><th>Origem</th></tr></thead><tbody>
               ${inMonth.map(t => `<tr><td>${fmtDay(t.date)}</td><td>${esc(t.description)}<small>${esc(t.type || "")}</small></td><td class="num"><strong>${fmt.brl(t.amount)}</strong></td>
@@ -2453,6 +2464,12 @@
         return `${res.total} lançamento(s) de ${fmtDay(parsed.meta.from)} a ${fmtDay(parsed.meta.to)}, ${res.added} novo(s)${tax}`;
       });
     };
+    target.querySelectorAll("[data-nf-month]").forEach(sel => sel.onchange = () => { ui.nfMonth = sel.value; draw(target, w); });
+    target.querySelectorAll("[data-nf-copy]").forEach(btn => btn.onclick = async () => {
+      const B = window.UBY_BANK, bank = data.bank || {}, m = btn.dataset.nfCopy;
+      const text = B.nfText(B.inflowsByProvider(bank.transactions || [], bank.links || {}, m), UBY.state.api?.monthName?.(m) || m);
+      try { await navigator.clipboard.writeText(text); alert(`Copiado:\n\n${text}`); } catch (_) { window.prompt("Copie o texto:", text); }
+    });
     target.querySelectorAll("[data-bank-nf-csv]").forEach(btn => btn.onclick = () => {
       const B = window.UBY_BANK, bank = data.bank || {};
       const list = B.inflowList(bank.transactions || [], bank.links || {}).filter(t => B.REVENUE_SOURCES.includes(t.source));
