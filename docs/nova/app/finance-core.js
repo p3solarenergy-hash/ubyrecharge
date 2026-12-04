@@ -191,17 +191,21 @@
         // (JK out/2026: R$ 1,06/kWh pela leitura × R$ 0,70/kWh pelo mês de setembro).
         const rm = months[ref.ref];
         const monthKWh = Object.keys(dailyKWh).filter(d => d.startsWith(ref.ref)).reduce((s, d) => s + pos(dailyKWh[d]), 0);
-        const byMonthBase = rm && monthKWh > 0;
-        const copelRate = byMonthBase ? rm.copel / monthKWh : ref.copel / ref.deliveredKWh;
-        const leaseRate = byMonthBase ? rm.lease / monthKWh : ref.lease / ref.deliveredKWh;
-        const meterRate = byMonthBase ? rm.kwh / monthKWh : ref.kwh / ref.deliveredKWh;
+        // De nov/2026 em diante (usuário, 01/12/2026) o custo médio é fatura ÷ kWh entregues na leitura (mesma
+        // base do mês com fatura lançada, ver ENERGY_AVG_FROM no motor-api), não ÷ kWh vendidos no mês-calendário.
+        const byReading = mk >= "2026-11" && rm && rm.deliveredKWh > 0;
+        const byMonthBase = !byReading && rm && monthKWh > 0;
+        const base = byReading ? rm.deliveredKWh : byMonthBase ? monthKWh : 0;
+        const copelRate = base ? rm.copel / base : ref.copel / ref.deliveredKWh;
+        const leaseRate = base ? rm.lease / base : ref.lease / ref.deliveredKWh;
+        const meterRate = base ? rm.kwh / base : ref.kwh / ref.deliveredKWh;
         const m = month(mk);
         m.estimatedDeliveredKWh = kwh;
         m.estimatedCopel = Math.round(kwh * copelRate * 100) / 100;
         m.estimatedLease = Math.round(kwh * leaseRate * 100) / 100;
         m.estimatedCost = m.estimatedCopel + m.estimatedLease;
         m.estimatedCopelRate = copelRate; m.estimatedLeaseRate = leaseRate;
-        m.estimatedBaseKWh = byMonthBase ? monthKWh : ref.deliveredKWh;
+        m.estimatedBaseKWh = base || ref.deliveredKWh;
         m.estimatedKWh = kwh * meterRate;
         m.estimatedRef = ref.ref || ref.id;
         m.estimatedFrom = byMonth[mk][0][0]; m.estimatedTo = byMonth[mk].at(-1)[0];
