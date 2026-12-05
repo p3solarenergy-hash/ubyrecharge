@@ -33,7 +33,9 @@
   const dLabel = t => { const d = new Date(t); return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`; };
   const COL = { green: "#187457", blue: "#3d6f8e", gold: "#b98527", red: "#b75450", purple: "#77637d", teal: "#2e8c8c", gray: "#8a95a5" };
   const STATUS_COL = { ativo: COL.green, esfriando: COL.gold, risco: COL.red, perdido: COL.gray };
-  const STATUS_TIP = { ativo: "recarregou nos últimos 30 dias", esfriando: "31 a 60 dias sem recarga", risco: "61 a 90 dias sem recarga", perdido: "mais de 90 dias sem recarga" };
+  // Prazos: quem tem ritmo (3+ dias com recarga) é medido pelo intervalo típico dele; os demais
+  // pelos dias corridos. Ver statusFor em analytics-core.js.
+  const STATUS_TIP = { ativo: "até 2× o intervalo dele (mín. 7 dias; máx. 30)", esfriando: "até 3× o intervalo (mín. 10; máx. 60)", risco: "até 8× o intervalo (mín. 30; máx. 90)", perdido: "passou do prazo de risco (máx. 90 dias)" };
 
   const PRESETS = [["all", "Todo o histórico"], ["30", "Últimos 30 dias"], ["90", "Últimos 90 dias"], ["180", "Últimos 6 meses"], ["365", "Últimos 12 meses"], ["month", "Mês do seletor no topo"], ["custom", "Datas (de/até)"]];
   function trendOpts() {
@@ -121,7 +123,7 @@
         <div class="grid g6">
           ${kpi(filt ? "Clientes no período" : "Clientes atendidos", fmt.int(pt.clients), `${fmt.int(pt.fresh)} novos · ${fmt.int(pt.sessions)} recargas`, "", "lead")}
           ${kpi(filt ? "Receita no período" : "Receita total", fmt.brl(pt.revenue), `${fmt.brl(pt.clients ? pt.revenue / pt.clients : 0)} por cliente · ${fmt.kwh0(pt.kwh)}`)}
-          ${kpi("Base ativa (30 dias)", fmt.int(st.ativo?.clients || 0), `${fmt.pct1(base ? (st.ativo?.clients || 0) / base * 100 : 0)} da base · ${fmt.int(st.ativo?.recurring || 0)} recorrentes`)}
+          ${kpi("Base ativa", fmt.int(st.ativo?.clients || 0), `${fmt.pct1(base ? (st.ativo?.clients || 0) / base * 100 : 0)} da base · ${fmt.int(st.ativo?.recurring || 0)} recorrentes`)}
           ${kpi(`Retenção ${lm ? mLabel(lm.key) : ""}`, lm?.retentionPct == null ? "—" : fmt.pct1(lm.retentionPct), lm ? `ficaram ${fmt.int(lm.retained)} de ${fmt.int(lm.retained + lm.lost)} do mês anterior` : "último mês fechado", "", lm && lm.retentionPct !== null && lm.retentionPct < 40 ? "warn" : "")}
           ${kpi("Voltam para a 2ª recarga", fmt.pct1(fr.returnPct), `${fmt.int(fr.returned)} de ${fmt.int(fr.mature)} · mediana ${fr.medianDays == null ? "—" : fmt.int(fr.medianDays) + " dias"}`, "", fr.mature && fr.returnPct < 40 ? "warn" : "")}
           ${kpi("Em risco ou esfriando", fmt.int((st.esfriando?.clients || 0) + (st.risco?.clients || 0)), `${fmt.int((st.esfriando?.recurring || 0) + (st.risco?.recurring || 0))} recorrentes para reativar`, "", "warn")}
@@ -138,7 +140,7 @@
           <div class="meta">${wk ? `${fmt.int(wk.active)} clientes · ${fmt.brl(wk.revenue)} na última semana` : ""}</div></div>
         <div class="chart-box" style="height:260px"><canvas id="chBaseWeeks"></canvas></div></section>
       <div class="grid g3" style="margin-bottom:18px">
-        <section class="section" style="margin:0"><div class="section-head"><div><p class="kicker">Situação</p><h2>Saúde da base</h2><p>Pela última recarga de cada cliente. Clique para ver a lista.</p></div></div>
+        <section class="section" style="margin:0"><div class="section-head"><div><p class="kicker">Situação</p><h2>Saúde da base</h2><p>Pelo tempo sem recarga comparado ao ritmo de cada cliente: quem voltava a cada 2 dias e sumiu há 13 já está em risco. Quem tem 1 ou 2 recargas segue 30/60/90 dias. Clique para ver a lista.</p></div></div>
           <div class="chart-box sm"><canvas id="chBaseStatus"></canvas></div>
           <div class="list" style="margin-top:10px">${t.status.map(x => `<div class="list-row" data-status="${x.id}" style="cursor:pointer"><span><strong style="color:${STATUS_COL[x.id]}">●</strong> ${esc(x.label)}<small style="display:block;color:var(--uby-muted)">${esc(STATUS_TIP[x.id])} · ${fmt.int(x.recurring)} recorrentes</small></span><span><strong>${fmt.int(x.clients)}</strong></span></div>`).join("")}</div></section>
         <section class="section" style="margin:0"><div class="section-head"><div><p class="kicker">Onde está o dinheiro</p><h2>Frequência × receita</h2><p>Recargas de cada cliente ${filt ? "no período" : "no histórico"}. ${top && top.clients ? `${fmt.pct1(top.clientsPct)} dos clientes (10+ recargas) geram ${fmt.pct1(top.revenuePct)} da receita.` : ""}</p></div></div>
