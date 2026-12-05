@@ -439,7 +439,23 @@
   //   pareto:   % da receita dos últimos 90 dias nas mãos de x% dos clientes.
   //   sites:    clientes de cada carregador nos últimos 30 dias (novos × recorrentes).
   // ------------------------------------------------------------------
+  // Situação: teto fixo por dias sem recarga (vale para quem tem 1 ou 2 recargas) e, para
+  // quem já tem ritmo (3+ dias com recarga), prazos proporcionais ao intervalo típico dele
+  // (mediana): quem voltava a cada 2 dias e some há 13 já não está "ativo". O prazo relativo
+  // só encurta, nunca alonga o teto fixo. Esfriando termina onde o alerta "sumiu" dispara.
   const STATUS = [["ativo", "Ativo", 0, 30], ["esfriando", "Esfriando", 31, 60], ["risco", "Em risco", 61, 90], ["perdido", "Perdido", 91, Infinity]];
+  const STATUS_PACE = { minDays: 3, ativo: [2, 7], esfriando: [3, 10], risco: [8, 30] };   // [× intervalo, mínimo de dias]
+  function statusLimits(gap, nDays) {
+    const fixed = { ativo: 30, esfriando: 60, risco: 90 };
+    if (!(gap > 0) || nDays < STATUS_PACE.minDays) return fixed;
+    const lim = {};
+    ["ativo", "esfriando", "risco"].forEach(k => { const [f, m] = STATUS_PACE[k]; lim[k] = Math.min(fixed[k], Math.max(m, Math.ceil(f * gap))); });
+    return lim;
+  }
+  function statusFor(daysSince, gap, nDays) {
+    const lim = statusLimits(gap, nDays);
+    return daysSince <= lim.ativo ? "ativo" : daysSince <= lim.esfriando ? "esfriando" : daysSince <= lim.risco ? "risco" : "perdido";
+  }
   const FREQ = [["1", "1 recarga", 1, 1], ["2-3", "2 a 3", 2, 3], ["4-9", "4 a 9", 4, 9], ["10+", "10 ou mais", 10, Infinity]];
   const RETURN = [["7", "até 7 dias", 0, 7], ["15", "8 a 15", 8, 15], ["30", "16 a 30", 16, 30], ["60", "31 a 60", 31, 60], ["60+", "mais de 60", 61, Infinity]];
 
@@ -484,7 +500,9 @@
       p.siteN[s.site] = (p.siteN[s.site] || 0) + 1;
     });
     const all = [...cli.values()];
-    const statusOf = p => { const d = Math.floor((asOf - p.last) / DAY); return STATUS.find(([, , a, b]) => d >= a && d <= b)[0]; };
+    const gapOf = p => median(p.days.slice(1).map((d, i) => dayIndex(d) - dayIndex(p.days[i])));
+    all.forEach(p => { p.medianGap = gapOf(p); p.status = statusFor(Math.floor((asOf - p.last) / DAY), p.medianGap, p.days.length); });
+    const statusOf = p => p.status;
 
     // ---- meses: calcula em todo o histórico, mostra só os do período ----
     const mkOf = d => d.slice(0, 7);
@@ -574,7 +592,7 @@
     const clients = all.map(p => ({ key: p.key, name: p.name, email: p.email, phone: p.phone, status: statusOf(p), daysSince: Math.floor((asOf - p.last) / DAY),
       first: p.first, last: p.last, isNew: p.firstDay >= fromEff && !!from, n: p.n, revenue: r2(p.revenue), kwh: r2(p.kwh), nP: p.nP, revP: r2(p.revP), kwhP: r2(p.kwhP),
       ticket: p.n ? r2(p.revenue / p.n) : 0, mainSite: Object.entries(p.siteN).sort((x, y) => y[1] - x[1])[0]?.[0] || "", sites: Object.keys(p.siteN).length,
-      medianGap: median(p.days.slice(1).map((d, i) => dayIndex(d) - dayIndex(p.days[i]))) }))
+      medianGap: p.medianGap, paced: p.medianGap > 0 && p.days.length >= STATUS_PACE.minDays }))
       .sort((x, y) => y.revP - x.revP || y.revenue - x.revenue);
 
     const periodTotals = { clients: act.length, sessions: period.length, revenue: r2(period.reduce((t, s) => t + num(s.revenue), 0)), kwh: r2(period.reduce((t, s) => t + num(s.kwh), 0)),
@@ -602,5 +620,5 @@
   }
 
   global.UBY_ANALYTICS_CORE = Object.freeze({ DEFAULTS, customerProfiles, customerAlerts, segmentSummary, concentration, keyClients, siteTrend, loadProfile, kwhInHours,
-    priceLadder, listPrice, priceEvents, margin, breakeven, scenario, sweep, segmentScenario, customerWatch, comparePeriods, clientTrends });
+    priceLadder, listPrice, priceEvents, margin, breakeven, scenario, sweep, segmentScenario, customerWatch, comparePeriods, clientTrends, statusFor, statusLimits });
 })(typeof window !== "undefined" ? window : globalThis);
