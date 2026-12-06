@@ -6554,8 +6554,8 @@ async function ensureAllOverviewSessionsLoaded() {
 // nome). Spott "DC 60kW - 1", "ROBERT KOCH DC 60kW - 1", "JK DC 80kW - 1" e Raio "Conector 1" = conector 1.
 // Onde o nome traz o nº do carregador (Aurora DC: "…AURORA DC 3 - 1" e "AURORA DC 3 - 1"), ele entra na
 // identidade (carregador 3 · conector 1). CCS2 A/B = conectores 1/2.
-// ID do equipamento (planilha Spott nova) → nº do carregador no histórico. Preencher: { '70066': 3, ... }
-const CONNECTOR_ID_ALIASES = {};
+// ID (CP code) do equipamento na planilha Spott nova → nº do carregador no histórico ("AURORA DC 3").
+const CONNECTOR_ID_ALIASES = { '76762': 1, '32782': 2, '42274': 3, '16496': 4, '70066': 5 }; // Aurora DC 1–5 (CP code no CMS da Spott)
 
 function connectorIdentity(charge = {}) {
   const raw = safeText(charge.connType || charge.connectorType || charge.connector || '').trim();
