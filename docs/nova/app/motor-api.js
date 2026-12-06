@@ -3319,7 +3319,11 @@
       const [y, m] = mk.split("-").map(Number);
       const elapsed = (now - new Date(y, m - 1, 1)) / 86400000, dim = daysInMonth(y, m);
       const cur = sumOps(combinedCharges);
-      if (elapsed > 0.5) projection = { revenue: cur.revenue / elapsed * dim, sessions: cur.sessions / elapsed * dim, energy: cur.energy / elapsed * dim, elapsedDays: elapsed, days: dim };
+      if (elapsed > 0.5) {
+        const proj = o => ({ revenue: o.revenue / elapsed * dim, sessions: o.sessions / elapsed * dim, energy: o.energy / elapsed * dim });
+        // Projeção de cada carregador (AC e DC) no mesmo ritmo; a soma delas é a projeção do local.
+        projection = { ...proj(cur), members: members.map(x => proj(sumOps(x.charges.filter(inPeriod)))), elapsedDays: elapsed, days: dim };
+      }
     }
     // Dia a dia do mês: faturamento de cada carregador e ocupação conjunta.
     const daily = [];
