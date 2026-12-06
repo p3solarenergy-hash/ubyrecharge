@@ -6554,6 +6554,9 @@ async function ensureAllOverviewSessionsLoaded() {
 // nome). Spott "DC 60kW - 1", "ROBERT KOCH DC 60kW - 1", "JK DC 80kW - 1" e Raio "Conector 1" = conector 1.
 // Onde o nome traz o nº do carregador (Aurora DC: "…AURORA DC 3 - 1" e "AURORA DC 3 - 1"), ele entra na
 // identidade (carregador 3 · conector 1). CCS2 A/B = conectores 1/2.
+// ID do equipamento (planilha Spott nova) → nº do carregador no histórico. Preencher: { '70066': 3, ... }
+const CONNECTOR_ID_ALIASES = {};
+
 function connectorIdentity(charge = {}) {
   const raw = safeText(charge.connType || charge.connectorType || charge.connector || '').trim();
   const text = normalizeTextForInsight(raw);
@@ -6566,9 +6569,20 @@ function connectorIdentity(charge = {}) {
   else if (ccs) { plug = ccs[1] === 'a' ? '1' : '2'; }
   // Nº do carregador: "dc 3" / "ac 2" no fim do nome, sem unidade de potência (60kW não é carregador 60).
   const chargerMatch = base.trim().match(/\b(?:dc|ac)\s*(\d{1,2})$/);
-  const charger = chargerMatch ? String(Number(chargerMatch[1])) : '';
+  let charger = chargerMatch ? String(Number(chargerMatch[1])) : '';
+  // Planilha nova da Spott (dez/2026): a coluna Carregador vem só com o ID do equipamento ("70066 - 1").
+  // Cada ID é um carregador; sem isso todos caíam em "conector 1". CONNECTOR_ID_ALIASES liga o ID ao nº
+  // do carregador do histórico (ex.: '70066' → '3') para somar com as planilhas antigas ("AURORA DC 3 - 1").
+  let idLabel = '';
+  const idMatch = !charger && base.trim().match(/^(\d{4,})$/);
+  if (idMatch) {
+    const alias = CONNECTOR_ID_ALIASES[idMatch[1]];
+    if (alias) charger = String(alias);
+    else { charger = `id${idMatch[1]}`; idLabel = idMatch[1]; }
+  }
   const key = `${charger ? `c${charger}|` : ''}${plug ? `p${plug}` : 'p?'}`;
-  const label = `${charger ? `Carregador ${charger} · ` : ''}${plug ? `${charger ? 'conector' : 'Conector'} ${plug}` : `${charger ? 'conector' : 'Conector'} não informado`}`;
+  const chargerText = idLabel || charger;
+  const label = `${charger ? `Carregador ${chargerText} · ` : ''}${plug ? `${charger ? 'conector' : 'Conector'} ${plug}` : `${charger ? 'conector' : 'Conector'} não informado`}`;
   return { key, label, raw };
 }
 
