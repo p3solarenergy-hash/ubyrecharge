@@ -2103,10 +2103,11 @@
   };
   const MONTH_SPECIFIC = ["energyCopelAmount", "energyCopelKWh", "energyLeaseCreditedKWh"];
 
-  // Último instante com recarga válida na base: serve para projetar o mês corrente (dias decorridos).
-  function lastSessionIso() {
-    const t = analyticsSessions("all").reduce((m, x) => x.valid ? Math.max(m, x.t) : m, 0);
-    return t ? new Date(t).toISOString() : "";
+  // Último instante com recarga válida e faturamento por dia (todos os carregadores): base da projeção do mês.
+  function projectionBase() {
+    const daily = {}; let last = 0;
+    analyticsSessions("all").forEach(x => { if (!x.valid) return; last = Math.max(last, x.t); daily[x.day] = (daily[x.day] || 0) + x.revenue; });
+    return { asOf: last ? new Date(last).toISOString() : "", daily };
   }
 
   function fv2Stamp() {
@@ -2611,7 +2612,7 @@
         costPerKWh: g("commercialEnergy") > 0 ? g("totalOperatingCost") / g("commercialEnergy") : null };
     });
     return {
-      engine: "v2", period: { monthKey: mk, label: isMonthView ? monthLabel(mk) : "Acumulado", months: sourceMonths, asOf: lastSessionIso() },
+      engine: "v2", period: { monthKey: mk, label: isMonthView ? monthLabel(mk) : "Acumulado", months: sourceMonths, ...projectionBase() },
       total: { ...total, totalCostPerKWh, plannedCostPerKWh: null, margin, partnerRoyalty, partnerCount: partnerRows.length },
       composition: [
         { label: "Energia", value: total.energyCost, detail: "faturas de energia vinculadas às recargas" },
