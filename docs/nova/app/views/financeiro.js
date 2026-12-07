@@ -251,6 +251,33 @@
       <div class="toolbar"><div class="seg" id="finTabs">${TABS.map(([id, label]) => `<button data-tab="${id}" class="${tab === id ? "on" : ""}">${label}</button>`).join("")}</div></div>`;
   }
 
+  // ---------- Projeção do mês ----------
+  // Ritmo linear do faturamento parcial até o fim do mês. Custos variáveis (energia, gestão, plataforma,
+  // área, tributos) acompanham o faturamento; a matriz é fixa no mês e não é esticada.
+  function projecao(f) {
+    const mk = f.period.monthKey, asOf = f.period.asOf ? new Date(f.period.asOf) : null;
+    if (!mk || !asOf || Number.isNaN(asOf.getTime())) return "";
+    const [y, m] = mk.split("-").map(Number);
+    if (asOf.getFullYear() !== y || asOf.getMonth() + 1 !== m) return "";
+    const dim = new Date(y, m, 0).getDate(), day = asOf.getDate();
+    if (day >= dim) return "";
+    const k = dim / day, t = f.total;
+    const netRev = f.rows.reduce((s, r) => s + (r.revenue || 0), 0);
+    const proj = v => v * k;
+    const matriz = t.matrizCost || 0;
+    const resPart = t.operationNet + (t.partnerRoyalty || 0);
+    const resProj = (resPart + matriz) * k - matriz;
+    return `<section class="section"><div class="section-head"><div><p class="kicker">Projeção da rede</p><h2>Fechamento estimado de ${esc(f.period.label)}</h2><p>Faturamento parcial até ${day}/${dim} dias, projetado no ritmo médio diário.</p></div><div class="meta">${day} de ${dim} dias · ${fmt.pct1(day / dim * 100)} do mês</div></div>
+      <div class="grid g4">
+        ${kpi("Faturamento projetado", fmt.brl(proj(netRev)), `parcial ${fmt.brl(netRev)} · ${fmt.brl(netRev / day)}/dia`, "", "lead big")}
+        ${kpi("Faltam até o fim do mês", fmt.brl(proj(netRev) - netRev), `${dim - day} dia(s) no mesmo ritmo`)}
+        ${kpi("Resultado projetado", signed(resProj), `parcial ${signed(resPart)} · matriz fixa em ${fmt.brl(matriz)}`, "", resProj >= 0 ? "" : "bad")}
+        ${kpi("Custos variáveis projetados", fmt.brl(proj(t.totalOperatingCost - matriz)), "energia, gestão, plataforma, área e tributos")}
+      </div>
+      <div class="note" style="margin-top:10px">Estimativa linear: o dia ${day} pode estar incompleto e a sazonalidade (fins de semana, feriados) não entra. Use como ordem de grandeza; o fechamento real vem das faturas e da guia de impostos.</div>
+    </section>`;
+  }
+
   // ---------- Resultado ----------
   function resultado(f) {
     const t = f.total, d = f.distribution;
@@ -283,6 +310,8 @@
           ${kpi(`Cotistas (${fmt.pct1(p.investorPct)} após o fundo de reserva)`, fmt.brl(r.investorPool), `${fmt.brl(r.perQuota)} por cota`)}
         </div>
       </section>`; })()}
+
+      ${projecao(f)}
 
       <section class="section"><div class="section-head"><div><p class="kicker">Por carregador</p><h2>Resultado por ativo</h2><p>Parceiros aparecem com o royalty UBY como única receita da marca.</p></div></div>
         <div class="table-wrap"><table>

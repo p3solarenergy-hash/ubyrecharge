@@ -2103,6 +2103,12 @@
   };
   const MONTH_SPECIFIC = ["energyCopelAmount", "energyCopelKWh", "energyLeaseCreditedKWh"];
 
+  // Último instante com recarga válida na base: serve para projetar o mês corrente (dias decorridos).
+  function lastSessionIso() {
+    const t = analyticsSessions("all").reduce((m, x) => x.valid ? Math.max(m, x.t) : m, 0);
+    return t ? new Date(t).toISOString() : "";
+  }
+
   function fv2Stamp() {
     let charges = 0, updated = "";
     Object.values(S.allRechargeRecords || {}).forEach(r => {
@@ -2605,7 +2611,7 @@
         costPerKWh: g("commercialEnergy") > 0 ? g("totalOperatingCost") / g("commercialEnergy") : null };
     });
     return {
-      engine: "v2", period: { monthKey: mk, label: isMonthView ? monthLabel(mk) : "Acumulado", months: sourceMonths },
+      engine: "v2", period: { monthKey: mk, label: isMonthView ? monthLabel(mk) : "Acumulado", months: sourceMonths, asOf: lastSessionIso() },
       total: { ...total, totalCostPerKWh, plannedCostPerKWh: null, margin, partnerRoyalty, partnerCount: partnerRows.length },
       composition: [
         { label: "Energia", value: total.energyCost, detail: "faturas de energia vinculadas às recargas" },
