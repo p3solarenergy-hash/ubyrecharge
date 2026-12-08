@@ -300,6 +300,8 @@
     // Parte da matriz lançada para um carregador só (custo exclusivo dele, não rateio).
     const matrizDedicatedCost = matrixItems.filter(i => i.dedicated).reduce((s, i) => s + num(i.amount), 0);
     const localExtraCosts = costEval.actual;
+    // Parte mensal fixa (ex.: internet): a projeção do mês não pode multiplicá-la pelo faturamento.
+    const localFixedCosts = costEval.details.filter(d => !["per_kwh", "revenue_pct", "per_charge"].includes(d.basis)).reduce((s, d) => s + num(d.actual), 0);
     const extraCosts = localExtraCosts + matrizCost;
 
     const totalRevenue = revenue + extraRevenue + marketingRevenue;
@@ -387,7 +389,7 @@
       revenue, chargingRevenue: revenue, energy, commercialEnergy, acRevenue, dcRevenue,
       extraRevenue, marketingRevenue, totalRevenue, spottAdjust, raioRevenue, raioPlatform, raioManagement, receivedBase, areaAtSource, raioToUby, spottToUby, extrasToUby, taxRateReceived: receivedTax ? num(receivedTax.pct) : 0,
       management, platform, ubyRoyalty, feesOnNet, taxes, energyCost, energyCostGross, energyReimbursement, energyReimb, energyComposition: comp, courtesyInvoiceExcluded,
-      localExtraCosts, matrizCost, matrizTaxCost, matrizDedicatedCost, matrizCash, extraCosts, areaSharePct, areaParticipation, areaParticipationCalc,
+      localExtraCosts, localFixedCosts, matrizCost, matrizTaxCost, matrizDedicatedCost, matrizCash, extraCosts, areaSharePct, areaParticipation, areaParticipationCalc,
       preAreaNet, operationNet, acNet, dcNet, unknownNet,
       ubyNet, p3SocietyProfit, p3AcEquity: model === "hybrid" ? acNet * num(cfg.p3AcEquityPct) / 100 : 0, p3DcEquity: model === "hybrid" ? dcNet * num(cfg.p3DcEquityPct) / 100 : 0,
       partnerShare, p3Gross: management + p3SocietyProfit, p3OperationalResult, ownResult,
@@ -407,7 +409,7 @@
 
   // Campos que somam entre meses/carregadores.
   const ADDITIVE = ["revenue", "chargingRevenue", "energy", "commercialEnergy", "acRevenue", "dcRevenue", "extraRevenue", "marketingRevenue", "totalRevenue", "spottAdjust", "raioRevenue", "raioPlatform", "raioManagement", "receivedBase", "areaAtSource", "raioToUby", "spottToUby", "extrasToUby",
-    "management", "platform", "ubyRoyalty", "taxes", "energyCost", "energyCostGross", "energyReimbursement", "courtesyInvoiceExcluded", "localExtraCosts", "matrizCost", "matrizTaxCost", "matrizDedicatedCost", "matrizCash", "extraCosts",
+    "management", "platform", "ubyRoyalty", "taxes", "energyCost", "energyCostGross", "energyReimbursement", "courtesyInvoiceExcluded", "localExtraCosts", "localFixedCosts", "matrizCost", "matrizTaxCost", "matrizDedicatedCost", "matrizCash", "extraCosts",
     "areaParticipation", "preAreaNet", "operationNet", "ubyNet", "p3SocietyProfit", "partnerShare", "p3Gross", "p3OperationalResult", "ownResult", "paybackBase",
     "saRetention", "ubyDistributable", "investorDistribution", "partnerInvestorDistribution", "finalDistribution", "ubyRetained", "totalOperatingCost",
     "courtesyCharges", "courtesyEnergy", "courtesyEnergyCost", "courtesyCostExcluded"];

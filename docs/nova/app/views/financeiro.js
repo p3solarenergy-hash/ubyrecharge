@@ -253,7 +253,7 @@
 
   // ---------- Projeção do mês ----------
   // Cruza o ritmo do mês inteiro com o dos últimos 7 dias completos. O faturamento restante usa a média das duas
-  // leituras; custos variáveis acompanham o faturamento e a matriz fica fixa no mês.
+  // leituras; custos variáveis acompanham o faturamento; a matriz e os fixos do carregador entram uma vez no mês.
   function projecao(f) {
     const mk = f.period.monthKey, asOf = f.period.asOf ? new Date(f.period.asOf) : null;
     if (!mk || !asOf || Number.isNaN(asOf.getTime())) return "";
@@ -272,12 +272,17 @@
     const n7 = Math.min(7, done); let sum7 = 0; for (let d = done - n7 + 1; d <= done; d++) sum7 += rev(d);
     const avg7 = n7 > 0 ? sum7 / n7 : 0;
     const ratio = avgMonth > 0 && n7 >= 3 ? avg7 / avgMonth : 1;           // >1 = últimos dias acima da média do mês
-    const base = netRev / day;                                              // ritmo do financeiro (parcial ÷ dias)
-    const pMonth = netRev + base * rem, p7 = netRev + base * ratio * rem;
+    // Ritmo só dos dias completos: tira do parcial a fatia do dia em andamento (no dia 1, usa o próprio parcial).
+    const sumAll = sumDone + rev(day);
+    const netDone = done > 0 && sumDone > 0 ? netRev * sumDone / sumAll : netRev;
+    const elapsed = done > 0 && sumDone > 0 ? done : day;
+    const base = netDone / elapsed, left = dim - elapsed;
+    const pMonth = netDone + base * left, p7 = netDone + base * ratio * left;
     const pBlend = (pMonth + p7) / 2;
     const kB = netRev > 0 ? pBlend / netRev : 1;
     const matriz = t.matrizCost || 0, resPart = t.operationNet + (t.partnerRoyalty || 0);
-    const resProj = (resPart + matriz) * kB - matriz;
+    const fixos = matriz + (t.localFixedCosts || 0);
+    const resProj = (resPart + fixos) * kB - fixos;
     const varPct = (ratio - 1) * 100;
     const trend = n7 < 3 ? "poucos dias para comparar" : Math.abs(varPct) < 3 ? "estável vs. média do mês" : `${varPct > 0 ? "acelerando" : "desacelerando"} ${fmt.pct1(Math.abs(varPct))} vs. média do mês`;
     return `<section class="section"><div class="section-head"><div><p class="kicker">Projeção da rede</p><h2>Fechamento estimado de ${esc(f.period.label)}</h2><p>Faturamento parcial até o dia ${day} de ${dim}, cruzando a média do mês com o ritmo dos últimos ${n7 || 0} dias.</p></div><div class="meta">${day} de ${dim} dias · ${fmt.pct1(day / dim * 100)} do mês</div></div>
@@ -285,7 +290,7 @@
         ${kpi("Faturamento projetado", fmt.brl(pBlend), `parcial ${fmt.brl(netRev)} · faltam ${fmt.brl(pBlend - netRev)} em ${rem} dia(s)`, "", "lead big")}
         ${kpi("Média do mês", `${fmt.brl(avgMonth)}/dia`, `dias 1 a ${done} · fecha em ${fmt.brl(pMonth)}`)}
         ${kpi(`Últimos ${n7} dias`, `${fmt.brl(avg7)}/dia`, `${trend} · fecha em ${fmt.brl(p7)}`, "", ratio < 0.97 ? "warn" : "")}
-        ${kpi("Resultado projetado", signed(resProj), `parcial ${signed(resPart)} · matriz fixa em ${fmt.brl(matriz)}`, "", resProj >= 0 ? "" : "bad")}
+        ${kpi("Resultado projetado", signed(resProj), `parcial ${signed(resPart)} · custos fixos ${fmt.brl(fixos)}`, "", resProj >= 0 ? "" : "bad")}
       </div>
       <div class="note" style="margin-top:10px">Faixa de fechamento: <strong>${fmt.brl(Math.min(pMonth, p7))}</strong> a <strong>${fmt.brl(Math.max(pMonth, p7))}</strong>. O valor central é a média das duas leituras. Não considera sazonalidade (fins de semana, feriados); o fechamento real vem das faturas e da guia de impostos.</div>
     </section>`;

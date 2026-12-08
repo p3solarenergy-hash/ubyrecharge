@@ -971,7 +971,7 @@
   // monthKey: 'YYYY-MM' ou '' para acumulado.
   // ---------------------------------------------------------------------
   const FINANCE_FIELDS = ["revenue", "extraRevenue", "marketingRevenue", "totalRevenue", "energy", "commercialEnergy", "courtesyCharges", "courtesyEnergy",
-    "courtesyEnergyCost", "courtesyCostExcluded", "energyCost", "extraCosts", "taxes", "matrizCost", "matrizTaxCost", "areaParticipation", "management",
+    "courtesyEnergyCost", "courtesyCostExcluded", "energyCost", "extraCosts", "localFixedCosts", "taxes", "matrizCost", "matrizTaxCost", "areaParticipation", "management",
     "platform", "ubyRoyalty", "totalOperatingCost", "operationNet", "plannedTotalCost", "planningKWh", "ubyNet", "saRetention", "investorDistribution", "ubyRetained"];
 
   function financeContext() {
