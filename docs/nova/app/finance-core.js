@@ -186,22 +186,23 @@
         const usable = list.filter(i => i.ratePerDelivered > 0).sort((a, b) => a.ref.localeCompare(b.ref) || a.start.localeCompare(b.start));
         const ref = usable.filter(i => i.ref < mk).pop() || usable[0];
         if (!ref) return;
-        // Custo médio do MÊS da fatura de referência (usuário, 16/10/2026): fatura(s) da competência ÷ kWh
-        // vendidos no mês inteiro — não ÷ kWh do período de leitura, que é menor e inflava a estimativa
-        // (JK out/2026: R$ 1,06/kWh pela leitura × R$ 0,70/kWh pelo mês de setembro).
+        // Regra (usuário, 09/12/2026): o mês sem fatura segue o custo por kWh da fatura do mês anterior e
+        // é projetado pelos kWh entregues do mês atual; quando a fatura é lançada, vale a apuração. Por isso
+        // o custo por kWh da referência é fatura ÷ kWh entregues NO PERÍODO da fatura (a mesma base da
+        // apuração em motor-api, fv2 energyInvoice). Dividir pelo mês calendário inflava a estimativa
+        // (RK dez/2026: R$ 3.048,40 ÷ 3.472 kWh de nov = R$ 0,88, em vez de ÷ 4.322 kWh do período = R$ 0,71).
         const rm = months[ref.ref];
-        const monthKWh = Object.keys(dailyKWh).filter(d => d.startsWith(ref.ref)).reduce((s, d) => s + pos(dailyKWh[d]), 0);
-        const byMonthBase = rm && monthKWh > 0;
-        const copelRate = byMonthBase ? rm.copel / monthKWh : ref.copel / ref.deliveredKWh;
-        const leaseRate = byMonthBase ? rm.lease / monthKWh : ref.lease / ref.deliveredKWh;
-        const meterRate = byMonthBase ? rm.kwh / monthKWh : ref.kwh / ref.deliveredKWh;
+        const refBase = rm && rm.deliveredKWh > 0 ? rm.deliveredKWh : ref.deliveredKWh;
+        const copelRate = rm ? rm.copel / refBase : ref.copel / ref.deliveredKWh;
+        const leaseRate = rm ? rm.lease / refBase : ref.lease / ref.deliveredKWh;
+        const meterRate = rm ? rm.kwh / refBase : ref.kwh / ref.deliveredKWh;
         const m = month(mk);
         m.estimatedDeliveredKWh = kwh;
         m.estimatedCopel = Math.round(kwh * copelRate * 100) / 100;
         m.estimatedLease = Math.round(kwh * leaseRate * 100) / 100;
         m.estimatedCost = m.estimatedCopel + m.estimatedLease;
         m.estimatedCopelRate = copelRate; m.estimatedLeaseRate = leaseRate;
-        m.estimatedBaseKWh = byMonthBase ? monthKWh : ref.deliveredKWh;
+        m.estimatedBaseKWh = refBase;
         m.estimatedKWh = kwh * meterRate;
         m.estimatedRef = ref.ref || ref.id;
         m.estimatedFrom = byMonth[mk][0][0]; m.estimatedTo = byMonth[mk].at(-1)[0];
