@@ -186,26 +186,23 @@
         const usable = list.filter(i => i.ratePerDelivered > 0).sort((a, b) => a.ref.localeCompare(b.ref) || a.start.localeCompare(b.start));
         const ref = usable.filter(i => i.ref < mk).pop() || usable[0];
         if (!ref) return;
-        // Custo médio do MÊS da fatura de referência (usuário, 16/10/2026): fatura(s) da competência ÷ kWh
-        // vendidos no mês inteiro — não ÷ kWh do período de leitura, que é menor e inflava a estimativa
-        // (JK out/2026: R$ 1,06/kWh pela leitura × R$ 0,70/kWh pelo mês de setembro).
+        // Regra (usuário, 09/12/2026): o mês sem fatura segue o custo por kWh da fatura do mês anterior e
+        // é projetado pelos kWh entregues do mês atual; quando a fatura é lançada, vale a apuração. Por isso
+        // o custo por kWh da referência é fatura ÷ kWh entregues NO PERÍODO da fatura (a mesma base da
+        // apuração em motor-api, fv2 energyInvoice). Dividir pelo mês calendário inflava a estimativa
+        // (RK dez/2026: R$ 3.048,40 ÷ 3.472 kWh de nov = R$ 0,88, em vez de ÷ 4.322 kWh do período = R$ 0,71).
         const rm = months[ref.ref];
-        const monthKWh = Object.keys(dailyKWh).filter(d => d.startsWith(ref.ref)).reduce((s, d) => s + pos(dailyKWh[d]), 0);
-        // De nov/2026 em diante (usuário, 01/12/2026) o custo médio é fatura ÷ kWh entregues na leitura (mesma
-        // base do mês com fatura lançada, ver ENERGY_AVG_FROM no motor-api), não ÷ kWh vendidos no mês-calendário.
-        const byReading = mk >= "2026-11" && rm && rm.deliveredKWh > 0;
-        const byMonthBase = !byReading && rm && monthKWh > 0;
-        const base = byReading ? rm.deliveredKWh : byMonthBase ? monthKWh : 0;
-        const copelRate = base ? rm.copel / base : ref.copel / ref.deliveredKWh;
-        const leaseRate = base ? rm.lease / base : ref.lease / ref.deliveredKWh;
-        const meterRate = base ? rm.kwh / base : ref.kwh / ref.deliveredKWh;
+        const refBase = rm && rm.deliveredKWh > 0 ? rm.deliveredKWh : ref.deliveredKWh;
+        const copelRate = rm ? rm.copel / refBase : ref.copel / ref.deliveredKWh;
+        const leaseRate = rm ? rm.lease / refBase : ref.lease / ref.deliveredKWh;
+        const meterRate = rm ? rm.kwh / refBase : ref.kwh / ref.deliveredKWh;
         const m = month(mk);
         m.estimatedDeliveredKWh = kwh;
         m.estimatedCopel = Math.round(kwh * copelRate * 100) / 100;
         m.estimatedLease = Math.round(kwh * leaseRate * 100) / 100;
         m.estimatedCost = m.estimatedCopel + m.estimatedLease;
         m.estimatedCopelRate = copelRate; m.estimatedLeaseRate = leaseRate;
-        m.estimatedBaseKWh = base || ref.deliveredKWh;
+        m.estimatedBaseKWh = refBase;
         m.estimatedKWh = kwh * meterRate;
         m.estimatedRef = ref.ref || ref.id;
         m.estimatedFrom = byMonth[mk][0][0]; m.estimatedTo = byMonth[mk].at(-1)[0];
@@ -304,6 +301,8 @@
     // Parte da matriz lançada para um carregador só (custo exclusivo dele, não rateio).
     const matrizDedicatedCost = matrixItems.filter(i => i.dedicated).reduce((s, i) => s + num(i.amount), 0);
     const localExtraCosts = costEval.actual;
+    // Parte mensal fixa (ex.: internet): a projeção do mês não pode multiplicá-la pelo faturamento.
+    const localFixedCosts = costEval.details.filter(d => !["per_kwh", "revenue_pct", "per_charge"].includes(d.basis)).reduce((s, d) => s + num(d.actual), 0);
     const extraCosts = localExtraCosts + matrizCost;
 
     const totalRevenue = revenue + extraRevenue + marketingRevenue;
@@ -391,7 +390,7 @@
       revenue, chargingRevenue: revenue, energy, commercialEnergy, acRevenue, dcRevenue,
       extraRevenue, marketingRevenue, totalRevenue, spottAdjust, raioRevenue, raioPlatform, raioManagement, receivedBase, areaAtSource, raioToUby, spottToUby, extrasToUby, taxRateReceived: receivedTax ? num(receivedTax.pct) : 0,
       management, platform, ubyRoyalty, feesOnNet, taxes, energyCost, energyCostGross, energyReimbursement, energyReimb, energyComposition: comp, courtesyInvoiceExcluded,
-      localExtraCosts, matrizCost, matrizTaxCost, matrizDedicatedCost, matrizCash, extraCosts, areaSharePct, areaParticipation, areaParticipationCalc,
+      localExtraCosts, localFixedCosts, matrizCost, matrizTaxCost, matrizDedicatedCost, matrizCash, extraCosts, areaSharePct, areaParticipation, areaParticipationCalc,
       preAreaNet, operationNet, acNet, dcNet, unknownNet,
       ubyNet, p3SocietyProfit, p3AcEquity: model === "hybrid" ? acNet * num(cfg.p3AcEquityPct) / 100 : 0, p3DcEquity: model === "hybrid" ? dcNet * num(cfg.p3DcEquityPct) / 100 : 0,
       partnerShare, p3Gross: management + p3SocietyProfit, p3OperationalResult, ownResult,
@@ -411,7 +410,7 @@
 
   // Campos que somam entre meses/carregadores.
   const ADDITIVE = ["revenue", "chargingRevenue", "energy", "commercialEnergy", "acRevenue", "dcRevenue", "extraRevenue", "marketingRevenue", "totalRevenue", "spottAdjust", "raioRevenue", "raioPlatform", "raioManagement", "receivedBase", "areaAtSource", "raioToUby", "spottToUby", "extrasToUby",
-    "management", "platform", "ubyRoyalty", "taxes", "energyCost", "energyCostGross", "energyReimbursement", "courtesyInvoiceExcluded", "localExtraCosts", "matrizCost", "matrizTaxCost", "matrizDedicatedCost", "matrizCash", "extraCosts",
+    "management", "platform", "ubyRoyalty", "taxes", "energyCost", "energyCostGross", "energyReimbursement", "courtesyInvoiceExcluded", "localExtraCosts", "localFixedCosts", "matrizCost", "matrizTaxCost", "matrizDedicatedCost", "matrizCash", "extraCosts",
     "areaParticipation", "preAreaNet", "operationNet", "ubyNet", "p3SocietyProfit", "partnerShare", "p3Gross", "p3OperationalResult", "ownResult", "paybackBase",
     "saRetention", "ubyDistributable", "investorDistribution", "partnerInvestorDistribution", "finalDistribution", "ubyRetained", "totalOperatingCost",
     "courtesyCharges", "courtesyEnergy", "courtesyEnergyCost", "courtesyCostExcluded"];

@@ -80,3 +80,21 @@ assert.strictEqual(ago2.clients.find(x => x.key === 'duda'), undefined);
 assert.deepStrictEqual(core.clientTrends([]).months, []);
 assert.deepStrictEqual(core.clientTrends(sessions, { site: 'XX' }).months, []);
 console.log('clientTrends OK');
+
+// ---- situação pelo ritmo do cliente ----
+assert.strictEqual(core.statusFor(13, 2, 67), 'risco', 'voltava a cada 2 dias, sumiu há 13: em risco');
+assert.strictEqual(core.statusFor(7, 2, 67), 'ativo');
+assert.strictEqual(core.statusFor(9, 2, 67), 'esfriando');
+assert.strictEqual(core.statusFor(31, 1, 50), 'perdido', 'diário parado há 31 dias');
+assert.strictEqual(core.statusFor(25, 10, 12), 'esfriando', 'a cada 10 dias: ativo até 20, esfriando até 30');
+assert.strictEqual(core.statusFor(45, 30, 5), 'esfriando', 'intervalo longo nunca alonga o teto fixo de 30');
+assert.strictEqual(core.statusFor(13, 2, 2), 'ativo', 'sem ritmo (2 dias de recarga): regra fixa');
+assert.strictEqual(core.statusFor(13, null, 1), 'ativo');
+const pace = [];
+for (let i = 0; i < 10; i++) pace.push(s('fab', `2026-08-${String(10 + i * 2).padStart(2, '0')}`, 'JK', 10, 20));   // a cada 2 dias até 28/08
+const rp = core.clientTrends(sessions.concat(pace));
+const fab = rp.clients.find(x => x.key === 'fab');
+assert.strictEqual(fab.medianGap, 2);
+assert.strictEqual(fab.status, 'risco', '18 dias parado, voltava a cada 2: em risco (perdido só após 30)');
+assert.ok(fab.paced);
+console.log('status por ritmo OK');

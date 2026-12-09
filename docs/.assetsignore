@@ -1,0 +1,5 @@
+# Arquivos internos que não devem ser publicados
+CNAME
+*.sql
+*.md
+*.gs

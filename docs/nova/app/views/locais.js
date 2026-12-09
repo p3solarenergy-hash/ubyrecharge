@@ -112,7 +112,8 @@
           ${kpi("Faturamento do dia", fmt.brl(tot("revenue")), `${fmt.int(tot("valid"))} recarga(s) · ${fmt.kwh(tot("energy"))}`, dd(tot("revenue"), tot("prevRevenue")), "lead")}
           ${kpi("Ocupação do dia", fmt.pct1(occ), v.members.length > 1 ? "energia ÷ capacidade dos carregadores" : "energia ÷ capacidade", dd(occ, prevOcc))}
           ${v.members.length > 1 ? units.map((u, i) => kpi(`${v.members[i].kind} · ${short(v.members[i].station)}`, `<span style="color:${colors[i]}">${fmt.brl(u?.revenue || 0)}</span>`,
-            u ? `${fmt.int(u.valid)} recarga(s) · ${fmt.kwh(u.energy)} · ocupação ${fmt.pct1(u.occupancy)}${u.lastStart ? ` · última às ${hhmm(u.lastStart)}` : ""}${u.failures ? ` · <span style="color:var(--uby-red)">${u.failures} falha(s)</span>` : ""}` : "sem recarga no dia",
+            (u ? `${fmt.int(u.valid)} recarga(s) · ${fmt.kwh(u.energy)} · ocupação ${fmt.pct1(u.occupancy)}${u.lastStart ? ` · última às ${hhmm(u.lastStart)}` : ""}${u.failures ? ` · <span style="color:var(--uby-red)">${u.failures} falha(s)</span>` : ""}` : "sem recarga no dia")
+              + (v.projection?.members?.[i] ? `<br><strong>Projeção do mês: ${fmt.brl(v.projection.members[i].revenue)}</strong>` : ""),
             u ? dd(u.revenue, u.prevRevenue) : "")).join("") : kpi("Recargas do dia", fmt.int(tot("valid")), fmt.kwh(tot("energy")), dd(tot("valid"), tot("prevValid")))}
         </div>
         <div class="dt-card dt-total" style="margin-top:14px"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><strong>${esc(v.place.label)} · hora a hora${v.members.length > 1 ? ` · ${v.members.map(m => esc(m.kind)).join(" + ")}` : ""} ${fmt.brl(tot("revenue"))} · ${fmt.int(tot("valid"))} recarga(s) · ${fmt.kwh(tot("energy"))}</strong>
@@ -174,7 +175,7 @@
       <section class="section"><div class="section-head"><div><p class="kicker">${esc(v.place.label)} · juntos</p><h2>${multi ? `${kinds} no mesmo local` : esc(v.place.label)}</h2>${cmp ? `<p>Setas: comparação com ${esc(cmp.label)}${v.live ? " (mesmos dias do mês anterior)" : ""}.</p>` : ""}</div>
           <div class="meta">${fmt.int(o.power)} kW instalados<br>${v.monthKey ? esc(v.label) : `acumulado de ${v.months.length} mês(es)`}</div></div>
         <div class="grid g6">
-          ${kpi("Faturamento", fmt.brl(f.totalRevenue), pj ? `projeção do mês ${fmt.brl(pj.revenue)}` : `${fmt.brl(o.revenuePerKwh)}/kWh médio`, dd(o.revenue, cmp?.revenue), "lead big")}
+          ${kpi("Faturamento", fmt.brl(f.totalRevenue), pj ? `projeção do mês ${fmt.brl(pj.revenue)}${multi && pj.members ? ` (${v.members.map((m, i) => `${esc(m.kind)} ${fmt.brl(pj.members[i].revenue)}`).join(" + ")})` : ""}` : `${fmt.brl(o.revenuePerKwh)}/kWh médio`, dd(o.revenue, cmp?.revenue), "lead big")}
           ${kpi("Ocupação", fmt.pct1(o.occupancy), multi ? "energia ÷ capacidade dos carregadores" : "energia ÷ capacidade", "", "lead big")}
           ${kpi("Faturamento por kW", perKwFmt(pk.total.perKw), `por mês · rede ${perKwFmt(kw.network.perKw)}`, "", (pk.total.perKw || 0) >= (kw.network.perKw || 0) ? "" : "warn")}
           ${kpi("Recargas", fmt.int(o.sessions), `${fmt.kwh0(o.energy)} entregues`, dd(o.sessions, cmp?.sessions))}
@@ -235,6 +236,7 @@
           ${group("Resultado")}
           ${line("Faturamento", c2 => fmt.brl(c2.fin.totalRevenue))}
           ${cmp ? line(`<small>Faturamento em ${esc(cmp.label)}</small>`, c2 => `<small>${fmt.brl(cmpOf(c2, "revenue"))}</small>`) : ""}
+          ${pj?.members ? line("<strong>Projeção do mês</strong> <small>no ritmo atual</small>", c2 => fmt.brl(c2.total ? pj.revenue : pj.members[c2.i].revenue)) : ""}
           ${line("Energia", c2 => fmt.brl(c2.fin.energyCost))}
           ${line("Gestão P3", c2 => fmt.brl(c2.fin.management))}
           ${line("App / plataforma", c2 => fmt.brl(c2.fin.platform))}

@@ -971,7 +971,7 @@
   // monthKey: 'YYYY-MM' ou '' para acumulado.
   // ---------------------------------------------------------------------
   const FINANCE_FIELDS = ["revenue", "extraRevenue", "marketingRevenue", "totalRevenue", "energy", "commercialEnergy", "courtesyCharges", "courtesyEnergy",
-    "courtesyEnergyCost", "courtesyCostExcluded", "energyCost", "extraCosts", "taxes", "matrizCost", "matrizTaxCost", "areaParticipation", "management",
+    "courtesyEnergyCost", "courtesyCostExcluded", "energyCost", "extraCosts", "localFixedCosts", "taxes", "matrizCost", "matrizTaxCost", "areaParticipation", "management",
     "platform", "ubyRoyalty", "totalOperatingCost", "operationNet", "plannedTotalCost", "planningKWh", "ubyNet", "saRetention", "investorDistribution", "ubyRetained"];
 
   function financeContext() {
@@ -2103,6 +2103,13 @@
   };
   const MONTH_SPECIFIC = ["energyCopelAmount", "energyCopelKWh", "energyLeaseCreditedKWh"];
 
+  // Último instante com recarga válida e faturamento por dia (todos os carregadores): base da projeção do mês.
+  function projectionBase() {
+    const daily = {}; let last = 0;
+    analyticsSessions("all").forEach(x => { if (!x.valid) return; last = Math.max(last, x.t); daily[x.day] = (daily[x.day] || 0) + x.revenue; });
+    return { asOf: last ? new Date(last).toISOString() : "", daily };
+  }
+
   function fv2Stamp() {
     let charges = 0, updated = "";
     Object.values(S.allRechargeRecords || {}).forEach(r => {
@@ -2605,7 +2612,7 @@
         costPerKWh: g("commercialEnergy") > 0 ? g("totalOperatingCost") / g("commercialEnergy") : null };
     });
     return {
-      engine: "v2", period: { monthKey: mk, label: isMonthView ? monthLabel(mk) : "Acumulado", months: sourceMonths },
+      engine: "v2", period: { monthKey: mk, label: isMonthView ? monthLabel(mk) : "Acumulado", months: sourceMonths, ...projectionBase() },
       total: { ...total, totalCostPerKWh, plannedCostPerKWh: null, margin, partnerRoyalty, partnerCount: partnerRows.length },
       composition: [
         { label: "Energia", value: total.energyCost, detail: "faturas de energia vinculadas às recargas" },
@@ -3319,7 +3326,11 @@
       const [y, m] = mk.split("-").map(Number);
       const elapsed = (now - new Date(y, m - 1, 1)) / 86400000, dim = daysInMonth(y, m);
       const cur = sumOps(combinedCharges);
-      if (elapsed > 0.5) projection = { revenue: cur.revenue / elapsed * dim, sessions: cur.sessions / elapsed * dim, energy: cur.energy / elapsed * dim, elapsedDays: elapsed, days: dim };
+      if (elapsed > 0.5) {
+        const proj = o => ({ revenue: o.revenue / elapsed * dim, sessions: o.sessions / elapsed * dim, energy: o.energy / elapsed * dim });
+        // Projeção de cada carregador (AC e DC) no mesmo ritmo; a soma delas é a projeção do local.
+        projection = { ...proj(cur), members: members.map(x => proj(sumOps(x.charges.filter(inPeriod)))), elapsedDays: elapsed, days: dim };
+      }
     }
     // Dia a dia do mês: faturamento de cada carregador e ocupação conjunta.
     const daily = [];

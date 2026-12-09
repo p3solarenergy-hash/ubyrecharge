@@ -251,6 +251,51 @@
       <div class="toolbar"><div class="seg" id="finTabs">${TABS.map(([id, label]) => `<button data-tab="${id}" class="${tab === id ? "on" : ""}">${label}</button>`).join("")}</div></div>`;
   }
 
+  // ---------- Projeção do mês ----------
+  // Cruza o ritmo do mês inteiro com o dos últimos 7 dias completos. O faturamento restante usa a média das duas
+  // leituras; custos variáveis acompanham o faturamento; a matriz e os fixos do carregador entram uma vez no mês.
+  function projecao(f) {
+    const mk = f.period.monthKey, asOf = f.period.asOf ? new Date(f.period.asOf) : null;
+    if (!mk || !asOf || Number.isNaN(asOf.getTime())) return "";
+    const [y, m] = mk.split("-").map(Number);
+    if (asOf.getFullYear() !== y || asOf.getMonth() + 1 !== m) return "";
+    const dim = new Date(y, m, 0).getDate(), day = asOf.getDate();
+    if (day >= dim) return "";
+    const t = f.total, rem = dim - day;
+    const netRev = f.rows.reduce((s, r) => s + (r.revenue || 0), 0);
+    const dk = d => `${mk}-${String(d).padStart(2, "0")}`;
+    const rev = d => Number(f.period.daily?.[dk(d)] || 0);
+    // Dias completos: 1..day-1 (o último dia com recarga pode estar em andamento).
+    const done = day - 1;
+    let sumDone = 0; for (let d = 1; d <= done; d++) sumDone += rev(d);
+    const avgMonth = done > 0 ? sumDone / done : 0;
+    const n7 = Math.min(7, done); let sum7 = 0; for (let d = done - n7 + 1; d <= done; d++) sum7 += rev(d);
+    const avg7 = n7 > 0 ? sum7 / n7 : 0;
+    const ratio = avgMonth > 0 && n7 >= 3 ? avg7 / avgMonth : 1;           // >1 = últimos dias acima da média do mês
+    // Ritmo só dos dias completos: tira do parcial a fatia do dia em andamento (no dia 1, usa o próprio parcial).
+    const sumAll = sumDone + rev(day);
+    const netDone = done > 0 && sumDone > 0 ? netRev * sumDone / sumAll : netRev;
+    const elapsed = done > 0 && sumDone > 0 ? done : day;
+    const base = netDone / elapsed, left = dim - elapsed;
+    const pMonth = netDone + base * left, p7 = netDone + base * ratio * left;
+    const pBlend = (pMonth + p7) / 2;
+    const kB = netRev > 0 ? pBlend / netRev : 1;
+    const matriz = t.matrizCost || 0, resPart = t.operationNet + (t.partnerRoyalty || 0);
+    const fixos = matriz + (t.localFixedCosts || 0);
+    const resProj = (resPart + fixos) * kB - fixos;
+    const varPct = (ratio - 1) * 100;
+    const trend = n7 < 3 ? "poucos dias para comparar" : Math.abs(varPct) < 3 ? "estável vs. média do mês" : `${varPct > 0 ? "acelerando" : "desacelerando"} ${fmt.pct1(Math.abs(varPct))} vs. média do mês`;
+    return `<section class="section"><div class="section-head"><div><p class="kicker">Projeção da rede</p><h2>Fechamento estimado de ${esc(f.period.label)}</h2><p>Faturamento parcial até o dia ${day} de ${dim}, cruzando a média do mês com o ritmo dos últimos ${n7 || 0} dias.</p></div><div class="meta">${day} de ${dim} dias · ${fmt.pct1(day / dim * 100)} do mês</div></div>
+      <div class="grid g4">
+        ${kpi("Faturamento projetado", fmt.brl(pBlend), `parcial ${fmt.brl(netRev)} · faltam ${fmt.brl(pBlend - netRev)} em ${rem} dia(s)`, "", "lead big")}
+        ${kpi("Média do mês", `${fmt.brl(avgMonth)}/dia`, `dias 1 a ${done} · fecha em ${fmt.brl(pMonth)}`)}
+        ${kpi(`Últimos ${n7} dias`, `${fmt.brl(avg7)}/dia`, `${trend} · fecha em ${fmt.brl(p7)}`, "", ratio < 0.97 ? "warn" : "")}
+        ${kpi("Resultado projetado", signed(resProj), `parcial ${signed(resPart)} · custos fixos ${fmt.brl(fixos)}`, "", resProj >= 0 ? "" : "bad")}
+      </div>
+      <div class="note" style="margin-top:10px">Faixa de fechamento: <strong>${fmt.brl(Math.min(pMonth, p7))}</strong> a <strong>${fmt.brl(Math.max(pMonth, p7))}</strong>. O valor central é a média das duas leituras. Não considera sazonalidade (fins de semana, feriados); o fechamento real vem das faturas e da guia de impostos.</div>
+    </section>`;
+  }
+
   // ---------- Resultado ----------
   function resultado(f) {
     const t = f.total, d = f.distribution;
@@ -283,6 +328,8 @@
           ${kpi(`Cotistas (${fmt.pct1(p.investorPct)} após o fundo de reserva)`, fmt.brl(r.investorPool), `${fmt.brl(r.perQuota)} por cota`)}
         </div>
       </section>`; })()}
+
+      ${projecao(f)}
 
       <section class="section"><div class="section-head"><div><p class="kicker">Por carregador</p><h2>Resultado por ativo</h2><p>Parceiros aparecem com o royalty UBY como única receita da marca.</p></div></div>
         <div class="table-wrap"><table>
