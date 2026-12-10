@@ -863,21 +863,21 @@ O motor ainda confere o Local oficial de cada obra antes de gravar.`)) { el.valu
     let sb = null;
     try { sb = window.UBY_SUPABASE?.client?.(); } catch (_) {}
     if (!anchor || !sb) return false;
-    // A cor segue a rodada automática (robô da Spott, de hora em hora); a Raio entra no detalhe com a última importação dela.
-    const [{ data, error }, raioRes] = await Promise.all([
-      sb.from("app_audit_log").select("created_at,resumo").eq("acao", "importacao_automatica").neq("entidade_id", "raio").order("created_at", { ascending: false }).limit(1),
-      sb.from("app_audit_log").select("created_at").eq("acao", "importacao_automatica").eq("entidade_id", "raio").order("created_at", { ascending: false }).limit(1)
-    ]);
+    // Spott e Raio sobem sozinhas (robô): o selo mostra a mais atrasada das duas e fica vermelho se qualquer
+    // rodada teve problema. Sem rodada da Raio registrada, vale só a da Spott.
+    const last = ent => { let q = sb.from("app_audit_log").select("created_at,resumo").eq("acao", "importacao_automatica"); q = ent === "raio" ? q.eq("entidade_id", "raio") : q.neq("entidade_id", "raio"); return q.order("created_at", { ascending: false }).limit(1); };
+    const [sp, ra] = await Promise.all([last("spott"), last("raio")]);
     let pill = document.getElementById("robotStatus");
-    if (error || !data?.length) { if (pill) pill.remove(); return true; }
-    const row = data[0], r = row.resumo || {}, at = new Date(row.created_at);
-    const min = Math.max(0, Math.round((Date.now() - at) / 60000));
+    const runs = [["Spott", sp], ["Raio", ra]].filter(([, res]) => !res.error && res.data?.length)
+      .map(([name, res]) => { const at = new Date(res.data[0].created_at); return { name, r: res.data[0].resumo || {}, at, min: Math.max(0, Math.round((Date.now() - at) / 60000)) }; });
+    if (!runs.length) { if (pill) pill.remove(); return true; }
     const agoOf = m => m < 60 ? `há ${m} min` : m < 48 * 60 ? `há ${Math.floor(m / 60)} h` : `há ${Math.floor(m / 1440)} dias`;
+    const min = Math.max(...runs.map(x => x.min));
     const ago = agoOf(min);
-    const raioAt = raioRes?.data?.[0]?.created_at ? new Date(raioRes.data[0].created_at) : null;
-    const cls = r.ok === false ? "err" : min > 120 ? "warn" : "";
-    const icon = r.ok === false ? "✗" : min > 120 ? "⚠" : "✓";
-    const locais = (r.locais || []).map(l => `${l.local}: ${l.status === "igual" ? "sem novidade" : l.status}`).join("\n");
+    const bad = runs.some(x => x.r.ok === false);
+    const cls = bad ? "err" : min > 120 ? "warn" : "";
+    const icon = bad ? "✗" : min > 120 ? "⚠" : "✓";
+    const locais = runs.flatMap(x => (x.r.locais || []).map(l => `${x.name} · ${l.local}: ${l.status === "igual" ? "sem novidade" : l.status}`)).join("\n");
     if (!pill) {
       pill = document.createElement("a");
       pill.id = "robotStatus";
@@ -887,9 +887,8 @@ O motor ainda confere o Local oficial de cada obra antes de gravar.`)) { el.valu
     // Aparece também no celular (só o ícone e o tempo; o nome fica para a tela larga).
     pill.className = `pill robot-pill ${cls}`;
     pill.style.textDecoration = "none";
-    pill.title = `Recargas das plataformas · Spott (importação automática, ${r.origem === "robo" ? "robô" : "manual"}): ${at.toLocaleString("pt-BR")}` +
-      (r.ok === false ? ` — ${r.problemas} ponto(s) para conferir` : " — tudo conferido") +
-      (raioAt ? `\nRaio (relatório de fechamento): ${raioAt.toLocaleString("pt-BR")} (${agoOf(Math.max(0, Math.round((Date.now() - raioAt) / 60000)))})` : "") + (locais ? `\n\n${locais}` : "");
+    pill.title = "Última importação automática das plataformas:\n" + runs.map(x => `${x.name} (${x.r.origem === "robo" ? "robô" : "manual"}): ${x.at.toLocaleString("pt-BR")} · ${agoOf(x.min)}` +
+      (x.r.ok === false ? ` — ${x.r.problemas} ponto(s) para conferir` : " — tudo conferido")).join("\n") + (locais ? `\n\n${locais}` : "");
     pill.setAttribute("aria-label", `Recargas das plataformas atualizadas ${ago}`);
     pill.innerHTML = `<i class="dot"></i><span><span class="rp-name">Plataformas </span>${icon} <span class="rp-ha">há </span>${esc(ago.replace(/^há /, ""))}</span>`;
     return true;
