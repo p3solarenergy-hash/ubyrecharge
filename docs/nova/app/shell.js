@@ -36,7 +36,7 @@
     // Financeiro no modelo de ERP (Conta Azul): contas a pagar, conciliação e o resultado por competência.
     // Itens com href abrem a aba certa de Parâmetros (onde a gravação é liberada).
     { label: "FINANCEIRO", items: [
-      { id: "fin-pagar", icon: "⇣", label: "Contas a pagar", type: "view", href: "#/parametros/contas" },
+      { id: "fin-pagar", icon: "⇣", label: "Contas a pagar e receber", type: "view", href: "#/parametros/contas" },
       { id: "fin-conciliar", icon: "🏦", label: "Conciliação bancária", type: "view", href: "#/parametros/pagamentos" },
       { id: "financeiro", icon: "R$", label: "Resultado e fechamento", type: "view", period: true }
     ] },
@@ -69,7 +69,7 @@
       { icon: "◎", label: "Clientes e Clube", tabs: [["clientes", "Clientes"], ["clube", "Clube UBY"], ["envios", "Envios WhatsApp"]] }
     ] },
     { label: "FINANCEIRO", items: [
-      { icon: "⇣", label: "Contas a pagar", tabs: [["#/parametros/contas", "Contas a pagar"], ["#/parametros/boleto", "Lançar boleto"], ["#/parametros/pagamentos", "Conciliação bancária"]] },
+      { icon: "⇣", label: "Contas a pagar e receber", tabs: [["#/parametros/contas", "Contas a pagar"], ["#/parametros/boleto", "Lançar boleto"], ["#/parametros/pagamentos", "Conciliação bancária"]] },
       { icon: "R$", label: "Resultado e fechamento", tabs: [["financeiro", "Resultado"], ["#/parametros/fechamento", "Fechamento do mês"], ["relatorios", "Relatórios"], ["arquivo", "Documentos publicados"]] },
       { icon: "✎", label: "Parâmetros e custos", tabs: [["#/parametros/carregador", "Por carregador"], ["#/parametros/matriz", "Custos centrais"], ["#/parametros/documentos", "Documentos"], ["#/parametros/cotas", "Cotas e impostos"], ["auditoria", "Auditoria do motor"]] }
     ] },

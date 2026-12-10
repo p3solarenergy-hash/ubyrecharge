@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./docs/obra-ev/recargas_app.js)",
+      "Read(./docs/nova/app/data/frota-ev.json)",
+      "Read(./docs/**/*.png)",
+      "Read(./docs/**/*.jpg)",
+      "Read(./video/**)",
+      "Read(./data/**)"
+    ]
+  },
+  "env": { "DISABLE_NON_ESSENTIAL_MODEL_CALLS": "1" }
+}

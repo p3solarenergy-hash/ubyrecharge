@@ -971,7 +971,7 @@
   // monthKey: 'YYYY-MM' ou '' para acumulado.
   // ---------------------------------------------------------------------
   const FINANCE_FIELDS = ["revenue", "extraRevenue", "marketingRevenue", "totalRevenue", "energy", "commercialEnergy", "courtesyCharges", "courtesyEnergy",
-    "courtesyEnergyCost", "courtesyCostExcluded", "energyCost", "extraCosts", "taxes", "matrizCost", "matrizTaxCost", "areaParticipation", "management",
+    "courtesyEnergyCost", "courtesyCostExcluded", "energyCost", "extraCosts", "localFixedCosts", "taxes", "matrizCost", "matrizTaxCost", "areaParticipation", "management",
     "platform", "ubyRoyalty", "totalOperatingCost", "operationNet", "plannedTotalCost", "planningKWh", "ubyNet", "saRetention", "investorDistribution", "ubyRetained"];
 
   function financeContext() {
@@ -2382,7 +2382,12 @@
       // Recargas da Raio (operadora em paralelo com a Spott): taxa e gestão próprias no financeiro.
       raioRevenue: charges.filter(isRaioCharge).reduce((s, c) => s + c.revenue, 0),
       // Retenção da Raio por operação (taxa com fixo/mínimo, P3 na origem): precisa do dia e do gateway de cada uma.
-      raioCharges: charges.filter(isRaioCharge).map(c => ({ revenue: c.revenue, day: localDayKey(c.startDate), card: /stripe/i.test(`${c.paymentMethod || ""} ${c.rawStatus || ""}`) })),
+      // payBase: dia (UTC) em que a recarga terminou — a Stripe conta o prazo de repasse a partir dele.
+      raioCharges: charges.filter(isRaioCharge).map(c => {
+        const end = c.endDate instanceof Date && !isNaN(c.endDate) && c.endDate > c.startDate ? c.endDate : c.startDate;
+        const payBase = end instanceof Date && !isNaN(end) ? end.toISOString().slice(0, 10) : "";
+        return { revenue: c.revenue, day: localDayKey(c.startDate), payBase, card: /stripe/i.test(`${c.paymentMethod || ""} ${c.rawStatus || ""}`) };
+      }),
       courtesy: { treatment: courtesy.treatment, energy: courtesy.energy, energyCost: courtesy.energyCost, commercialEnergy: courtesy.commercialEnergy, charges: courtesy.charges, revenue: courtesy.revenue },
       planning, matrixItems: fv2MatrixItems(row, mk, fixes), energyInvoice, areaAdjust, energyReimb: fv2EnergyReimbFor(row, mk),
       // Imposto da UBY sobre o recebido, já no carregador (usuário, 26/10/2026: "aparecer já no relatório e nas
@@ -2597,6 +2602,8 @@
       partnerManagement: sumF(partnerRows, "management"),
       // O que a UBY deve receber por fornecedor (Spott inclui o royalty dos carregadores de terceiros, pago no split).
       toUby: { spott: n0(owned.spottToUby) + n0(royalties), raio: n0(owned.raioToUby), other: n0(owned.extrasToUby) },
+      // Cada recarga da Raio com o dia previsto da entrada na conta (conferência pelo extrato, que é por data de entrada).
+      raioPayouts: ownedDre.flatMap(x => x.f.raioPayouts || []),
       networkTaxes, networkTaxBase: pick("taxBase"), taxRatePct: isMonthView ? taxRateFor(mk) : n0(policy.taxRatePct), taxesTotal: n0(owned.taxes) + networkTaxes,
       operationalResult, networkResult, margin: networkRevenue ? networkResult / networkRevenue * 100 : 0,
       distributable: pick("distributable"), lossCarried: isMonthView ? n0(nm.carryIn) : n0(net.totals.carryOut),
@@ -3098,7 +3105,7 @@
     const newest = active.reduce((t, r) => Math.max(t, lastOf(r)), 0);
     const hoursNet = newest ? (now - newest) / 3600000 : null;
     if (hoursNet !== null && hoursNet > 24) {
-      add(hoursNet > 48 ? "critico" : "atencao", "importacao", `Nenhuma recarga nova há ${Math.round(hoursNet)} h`, "As planilhas do dia provavelmente não foram importadas (Spott/Move). Importar em Entrada de dados → Importar planilhas.", "#/importar");
+      add(hoursNet > 48 ? "critico" : "atencao", "importacao", `Nenhuma recarga nova há ${Math.round(hoursNet)} h`, "As planilhas do dia das plataformas (Spott, Raio, Move) provavelmente não foram importadas. Importar em Entrada de dados → Importar planilhas.", "#/importar");
     } else {
       active.forEach(row => {
         const last = lastOf(row);

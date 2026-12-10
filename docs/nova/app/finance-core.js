@@ -46,20 +46,58 @@
   //    sem P3: o que a Raio reteve fica como custo da plataforma, não como gestão. Desde dez/2026 é a gestão da P3.
   const RAIO_RULES = Object.freeze({ pct: 3, fixed: 0.49, min: 1.49, ruleAllFrom: "2026-12-01", cardP3From: "2026-11-21" });
   const r2c = v => Math.round(v * 100) / 100;
-  // charges: [{ revenue, day "AAAA-MM-DD", card (Stripe) }]; p3Pct = managementPct do carregador.
+  // A Raio trunca no centavo cada parte retida (conferido nos 39 Pix de nov–dez/2026: 3% de 48,97 = 1,46).
+  const t2c = v => Math.floor(Math.round(v * 1e6) / 1e4) / 100;
+
+  // ---------- quando o dinheiro da Raio cai na conta (conferido nos extratos de nov–dez/2026) ----------
+  // Feriados nacionais: a Stripe só libera em dia útil (20/11/2026, Consciência Negra, empurrou o repasse).
+  const HOLIDAYS = {};
+  function holidaysOf(y) {
+    if (HOLIDAYS[y]) return HOLIDAYS[y];
+    const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+    const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+    const easter = Date.UTC(y, Math.floor((h + l - 7 * m + 114) / 31) - 1, ((h + l - 7 * m + 114) % 31) + 1);
+    const md = t => new Date(t).toISOString().slice(5, 10);
+    const set = new Set(["01-01", "04-21", "05-01", "09-07", "10-12", "11-02", "11-15", "11-20", "12-25"]);
+    [-48, -47, -2, 60].forEach(n => set.add(md(easter + n * 864e5))); // carnaval, Sexta-feira Santa, Corpus Christi
+    return (HOLIDAYS[y] = set);
+  }
+  const addDay = (iso, n = 1) => new Date(Date.parse(`${iso}T12:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
+  const weekend = iso => [0, 6].includes(new Date(`${iso}T12:00:00Z`).getUTCDay());
+  const bizDay = iso => !weekend(iso) && !holidaysOf(Number(iso.slice(0, 4))).has(iso.slice(5));
+  // Stripe: 2 dias úteis contados do dia (UTC) em que a recarga terminou; se esse dia não é útil, conta do próximo útil.
+  // Pix pago pela própria Raio (Inter, Mercado Pago): no dia seguinte, e o de sábado/domingo na segunda.
+  function raioPayDay(c) {
+    const day = String(c.day || "");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return day;
+    if (c.card) {
+      let d = /^\d{4}-\d{2}-\d{2}$/.test(String(c.payBase || "")) ? c.payBase : day;
+      while (!bizDay(d)) d = addDay(d);
+      for (let n = 0; n < 2; n++) { d = addDay(d); while (!bizDay(d)) d = addDay(d); }
+      return d;
+    }
+    let d = addDay(day);
+    while (weekend(d)) d = addDay(d);
+    return d;
+  }
+
+  // charges: [{ revenue, day "AAAA-MM-DD", card (Stripe), payBase (dia UTC do fim, p/ a Stripe) }]; p3Pct = managementPct do carregador.
+  // payouts: o que cada recarga deixa na conta da UBY (bruto − taxa − P3 retida) e o dia previsto da entrada.
   function raioChargeFees(charges, p3Pct = 5, rules = RAIO_RULES) {
     let platform = 0, p3AtSource = 0;
+    const payouts = [];
     (charges || []).forEach(c => {
       const v = Math.max(num(c.revenue), 0);
       if (!v) return;
       const day = String(c.day || "");
       const ruled = c.card || day >= rules.ruleAllFrom;
-      const fee = Math.min(v, ruled ? Math.max(r2c(v * rules.pct / 100 + rules.fixed), rules.min) : r2c(v * rules.pct / 100));
-      const p3 = (day >= rules.ruleAllFrom || (c.card && day >= rules.cardP3From)) ? Math.min(v - fee, r2c(v * num(p3Pct) / 100)) : 0;
+      const fee = Math.min(v, ruled ? Math.max(t2c(v * rules.pct / 100) + rules.fixed, rules.min) : t2c(v * rules.pct / 100));
+      const p3 = (day >= rules.ruleAllFrom || (c.card && day >= rules.cardP3From)) ? Math.min(v - fee, t2c(v * num(p3Pct) / 100)) : 0;
       platform += fee;
       if (day >= rules.ruleAllFrom) p3AtSource += p3; else platform += p3;
+      payouts.push({ day, pay: raioPayDay(c), amount: r2c(v - fee - p3) });
     });
-    return { platform: r2c(platform), p3AtSource: r2c(p3AtSource) };
+    return { platform: r2c(platform), p3AtSource: r2c(p3AtSource), payouts };
   }
 
   const num = v => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
@@ -186,22 +224,23 @@
         const usable = list.filter(i => i.ratePerDelivered > 0).sort((a, b) => a.ref.localeCompare(b.ref) || a.start.localeCompare(b.start));
         const ref = usable.filter(i => i.ref < mk).pop() || usable[0];
         if (!ref) return;
-        // Custo médio do MÊS da fatura de referência (usuário, 16/10/2026): fatura(s) da competência ÷ kWh
-        // vendidos no mês inteiro — não ÷ kWh do período de leitura, que é menor e inflava a estimativa
-        // (JK out/2026: R$ 1,06/kWh pela leitura × R$ 0,70/kWh pelo mês de setembro).
+        // Regra (usuário, 09/12/2026): o mês sem fatura segue o custo por kWh da fatura do mês anterior e
+        // é projetado pelos kWh entregues do mês atual; quando a fatura é lançada, vale a apuração. Por isso
+        // o custo por kWh da referência é fatura ÷ kWh entregues NO PERÍODO da fatura (a mesma base da
+        // apuração em motor-api, fv2 energyInvoice). Dividir pelo mês calendário inflava a estimativa
+        // (RK dez/2026: R$ 3.048,40 ÷ 3.472 kWh de nov = R$ 0,88, em vez de ÷ 4.322 kWh do período = R$ 0,71).
         const rm = months[ref.ref];
-        const monthKWh = Object.keys(dailyKWh).filter(d => d.startsWith(ref.ref)).reduce((s, d) => s + pos(dailyKWh[d]), 0);
-        const byMonthBase = rm && monthKWh > 0;
-        const copelRate = byMonthBase ? rm.copel / monthKWh : ref.copel / ref.deliveredKWh;
-        const leaseRate = byMonthBase ? rm.lease / monthKWh : ref.lease / ref.deliveredKWh;
-        const meterRate = byMonthBase ? rm.kwh / monthKWh : ref.kwh / ref.deliveredKWh;
+        const refBase = rm && rm.deliveredKWh > 0 ? rm.deliveredKWh : ref.deliveredKWh;
+        const copelRate = rm ? rm.copel / refBase : ref.copel / ref.deliveredKWh;
+        const leaseRate = rm ? rm.lease / refBase : ref.lease / ref.deliveredKWh;
+        const meterRate = rm ? rm.kwh / refBase : ref.kwh / ref.deliveredKWh;
         const m = month(mk);
         m.estimatedDeliveredKWh = kwh;
         m.estimatedCopel = Math.round(kwh * copelRate * 100) / 100;
         m.estimatedLease = Math.round(kwh * leaseRate * 100) / 100;
         m.estimatedCost = m.estimatedCopel + m.estimatedLease;
         m.estimatedCopelRate = copelRate; m.estimatedLeaseRate = leaseRate;
-        m.estimatedBaseKWh = byMonthBase ? monthKWh : ref.deliveredKWh;
+        m.estimatedBaseKWh = refBase;
         m.estimatedKWh = kwh * meterRate;
         m.estimatedRef = ref.ref || ref.id;
         m.estimatedFrom = byMonth[mk][0][0]; m.estimatedTo = byMonth[mk].at(-1)[0];
@@ -300,6 +339,8 @@
     // Parte da matriz lançada para um carregador só (custo exclusivo dele, não rateio).
     const matrizDedicatedCost = matrixItems.filter(i => i.dedicated).reduce((s, i) => s + num(i.amount), 0);
     const localExtraCosts = costEval.actual;
+    // Parte mensal fixa (ex.: internet): a projeção do mês não pode multiplicá-la pelo faturamento.
+    const localFixedCosts = costEval.details.filter(d => !["per_kwh", "revenue_pct", "per_charge"].includes(d.basis)).reduce((s, d) => s + num(d.actual), 0);
     const extraCosts = localExtraCosts + matrizCost;
 
     const totalRevenue = revenue + extraRevenue + marketingRevenue;
@@ -385,9 +426,9 @@
     return {
       monthKey: input.monthKey || "", operationModel: model,
       revenue, chargingRevenue: revenue, energy, commercialEnergy, acRevenue, dcRevenue,
-      extraRevenue, marketingRevenue, totalRevenue, spottAdjust, raioRevenue, raioPlatform, raioManagement, receivedBase, areaAtSource, raioToUby, spottToUby, extrasToUby, taxRateReceived: receivedTax ? num(receivedTax.pct) : 0,
+      extraRevenue, marketingRevenue, totalRevenue, spottAdjust, raioRevenue, raioPlatform, raioManagement, receivedBase, areaAtSource, raioToUby, raioPayouts: ownedModel && raioFees ? raioFees.payouts : [], spottToUby, extrasToUby, taxRateReceived: receivedTax ? num(receivedTax.pct) : 0,
       management, platform, ubyRoyalty, feesOnNet, taxes, energyCost, energyCostGross, energyReimbursement, energyReimb, energyComposition: comp, courtesyInvoiceExcluded,
-      localExtraCosts, matrizCost, matrizTaxCost, matrizDedicatedCost, matrizCash, extraCosts, areaSharePct, areaParticipation, areaParticipationCalc,
+      localExtraCosts, localFixedCosts, matrizCost, matrizTaxCost, matrizDedicatedCost, matrizCash, extraCosts, areaSharePct, areaParticipation, areaParticipationCalc,
       preAreaNet, operationNet, acNet, dcNet, unknownNet,
       ubyNet, p3SocietyProfit, p3AcEquity: model === "hybrid" ? acNet * num(cfg.p3AcEquityPct) / 100 : 0, p3DcEquity: model === "hybrid" ? dcNet * num(cfg.p3DcEquityPct) / 100 : 0,
       partnerShare, p3Gross: management + p3SocietyProfit, p3OperationalResult, ownResult,
@@ -407,7 +448,7 @@
 
   // Campos que somam entre meses/carregadores.
   const ADDITIVE = ["revenue", "chargingRevenue", "energy", "commercialEnergy", "acRevenue", "dcRevenue", "extraRevenue", "marketingRevenue", "totalRevenue", "spottAdjust", "raioRevenue", "raioPlatform", "raioManagement", "receivedBase", "areaAtSource", "raioToUby", "spottToUby", "extrasToUby",
-    "management", "platform", "ubyRoyalty", "taxes", "energyCost", "energyCostGross", "energyReimbursement", "courtesyInvoiceExcluded", "localExtraCosts", "matrizCost", "matrizTaxCost", "matrizDedicatedCost", "matrizCash", "extraCosts",
+    "management", "platform", "ubyRoyalty", "taxes", "energyCost", "energyCostGross", "energyReimbursement", "courtesyInvoiceExcluded", "localExtraCosts", "localFixedCosts", "matrizCost", "matrizTaxCost", "matrizDedicatedCost", "matrizCash", "extraCosts",
     "areaParticipation", "preAreaNet", "operationNet", "ubyNet", "p3SocietyProfit", "partnerShare", "p3Gross", "p3OperationalResult", "ownResult", "paybackBase",
     "saRetention", "ubyDistributable", "investorDistribution", "partnerInvestorDistribution", "finalDistribution", "ubyRetained", "totalOperatingCost",
     "courtesyCharges", "courtesyEnergy", "courtesyEnergyCost", "courtesyCostExcluded"];
@@ -422,6 +463,7 @@
     const total = Object.fromEntries(ADDITIVE.map(k => [k, list.reduce((s, r) => s + num(r[k]), 0)]));
     const months = opts.months || new Set(list.map(r => r.monthKey)).size || 1;
     total.months = months;
+    total.raioPayouts = list.flatMap(r => r.raioPayouts || []);
     total.investmentValue = num(opts.investmentValue ?? list.reduce((m, r) => Math.max(m, num(r.investmentValue)), 0));
     total.paybackInvestmentValue = num(opts.paybackInvestmentValue ?? list.reduce((m, r) => Math.max(m, num(r.paybackInvestmentValue)), 0));
     const base = fixes.aggregation ? total.paybackBase / months : total.paybackBase;
@@ -510,5 +552,5 @@
       totals: { preTax: sum("preTax"), taxes: sum("taxes"), taxesTotal: sum("taxesTotal"), taxesApplied: sum("taxesApplied"), taxBase: sum("taxBase"), result: sum("result"), distributable: sum("distributable"), investorPool: sum("investorPool"), founderPool: sum("founderPool"), developerFee: sum("developerFee"), legalReserve: sum("legalReserve"), expansionReserve: sum("expansionReserve"), carryOut: carry } };
   }
 
-  global.UBY_FINANCE_CORE = Object.freeze({ FIXES, FIXES_ON, FIXES_OFF, computeMonth, aggregate, network, allocate, evaluateRules, energyComposition, energyInvoiceMonths, raioChargeFees, RAIO_RULES, ADDITIVE });
+  global.UBY_FINANCE_CORE = Object.freeze({ FIXES, FIXES_ON, FIXES_OFF, computeMonth, aggregate, network, allocate, evaluateRules, energyComposition, energyInvoiceMonths, raioChargeFees, raioPayDay, RAIO_RULES, ADDITIVE });
 })(typeof window !== "undefined" ? window : globalThis);
