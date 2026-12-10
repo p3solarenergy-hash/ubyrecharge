@@ -9,7 +9,7 @@
 
   const GROUPS = [
     { title: "Rede de recargas", items: [
-      { t: "Planilhas de recargas", d: "Spott (lista-de-transacoes .csv), Move (relatorio-recargas .xlsx, ou “Buscar recargas da Move” direto pela API, sem baixar arquivo) e Go Grid. Escolha a obra e o mês e carregue o arquivo. A importação elimina duplicadas e guarda histórico para desfazer.", freq: "diário ou semanal", route: "#/importar", where: "Importar planilhas" },
+      { t: "Planilhas de recargas", d: "Spott (lista-de-transacoes .csv), Raio (relatório de fechamento .xlsx), Move (relatorio-recargas .xlsx, ou “Buscar recargas da Move” direto pela API, sem baixar arquivo) e Go Grid. Escolha a obra e o mês e carregue o arquivo. A importação elimina duplicadas e guarda histórico para desfazer.", freq: "diário ou semanal", route: "#/importar", where: "Importar planilhas" },
       { t: "Cadastro geral de clientes", d: "Planilha de clientes exportada da plataforma de recarga (.csv/.xlsx). Só clientes novos são enviados; os existentes ficam preservados.", freq: "mensal", route: "#/importar", where: "Importar planilhas · cadastro de clientes" },
       { t: "Carregadores na operação UBY", d: "Marca quais carregadores entram na operação UBY (resultado, rateio da matriz e cotistas).", freq: "quando um ponto entra ou sai", route: P("operacao"), where: "Parâmetros e custos · Operação e carregadores" },
       { t: "Horário e disponibilidade das estações", d: "Base do cálculo de ocupação: dias e horas de funcionamento, início da operação e conectores.", freq: "quando mudar o funcionamento", route: P("operacao"), where: "Parâmetros e custos · Operação e carregadores · Horários e cortesia" },
@@ -23,7 +23,7 @@
       { t: "Pagamentos programados e baixa", d: "Calendário do mês, pagamentos recorrentes por carregador e Marcar pago / Reabrir.", freq: "a cada pagamento", route: P("pagamentos"), where: "Parâmetros e custos · Pagamentos" },
       { t: "Boletos, notas e documentos", d: "Anexar boleto, nota fiscal, fatura ou contrato à competência (arquivo privado).", freq: "a cada documento", route: P("documentos"), where: "Parâmetros e custos · Documentos" },
       { t: "Cotas, rodadas e cotistas", d: "Valor da cota por rodada, cotistas, fundo de reserva (10% do lucro líquido) e percentual dos cotistas.", freq: "a cada mudança", route: P("cotas"), where: "Parâmetros e custos · Cotas, impostos e rodadas" },
-      { t: "Impostos sobre o recebido", d: "Alíquota sobre o que a UBY recebe (faturamento dos ativos próprios menos Spott, P3 e a parte da área, mais royalties) e valor exato de cada mês quando a guia sair. Sai do resultado antes do fundo de reserva e dos cotistas.", freq: "mensal", route: P("cotas"), where: "Parâmetros e custos · Cotas, impostos e rodadas" }
+      { t: "Impostos sobre o recebido", d: "Alíquota sobre o que a UBY recebe (faturamento dos ativos próprios menos a taxa das plataformas, P3 e a parte da área, mais royalties) e valor exato de cada mês quando a guia sair. Sai do resultado antes do fundo de reserva e dos cotistas.", freq: "mensal", route: P("cotas"), where: "Parâmetros e custos · Cotas, impostos e rodadas" }
     ] },
     { title: "Gestão de obras", items: [
       { t: "Obras, fases e tarefas", d: "Nova obra, avanço das fases, protocolos, responsáveis e prazos.", freq: "contínuo", route: "#/obras", where: "Obras · detalhe da obra" },

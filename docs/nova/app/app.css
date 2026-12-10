@@ -477,6 +477,10 @@ a.dt-name:hover strong{text-decoration:underline}
   .top-actions{gap:6px}
   .top-actions .select{max-width:132px;height:36px;font-size:12px}
   .top-actions .btn{height:36px;min-width:36px;padding:0 9px}
+  /* Selo das recargas: no celular só o ícone e o tempo ("✓ há 12 min") */
+  .robot-pill{height:36px;padding:0 9px;white-space:nowrap}
+  .robot-pill .rp-name,.robot-pill .rp-ha{display:none}
+  .robot-pill .dot{display:none}
   /* Barra de abas no rodapé */
   .tabbar{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:0;right:0;bottom:0;z-index:50;height:calc(var(--tabbar-h) + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);border-top:1px solid var(--uby-line);background:rgba(255,254,250,.97);backdrop-filter:blur(12px)}
   .tabbar a,.tabbar button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:0;background:none;color:var(--uby-muted);font:inherit;font-size:10px;font-weight:780;text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent}

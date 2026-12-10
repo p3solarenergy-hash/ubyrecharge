@@ -523,7 +523,7 @@
         <td>${badge(g)}${g.msg ? `<br><small style="white-space:normal">${esc(g.msg)}</small>` : ""}</td>
         <td>${g.status === "pronto" ? `<button class="btn" data-auto-skip="${i}" title="Não importar esta linha">✕</button>` : ""}</td></tr>`).join("");
     return `<section class="section" style="margin-bottom:18px">
-      <div class="section-head"><div><p class="kicker">Automático · Spott e Move</p><h2>Importação automática (Spott, Move e Raio)</h2>
+      <div class="section-head"><div><p class="kicker">Automático · plataformas</p><h2>Importação automática (Spott, Move e Raio)</h2>
         <p>Arraste de uma vez as listas de transações da Spott (um arquivo por local ou um com todos) o relatório de recargas da Move (um arquivo com todas as estações) e o relatório de fechamento da Raio, ou busque o mês da Move direto pela API. A plataforma separa por Local/Estação e mês, identifica a obra de cada um, mostra o resumo e importa tudo em "Consolidar" (sem duplicar recargas).</p></div></div>
       <label id="autoDrop" style="display:grid;place-items:center;gap:6px;padding:26px 16px;border:2px dashed var(--uby-green);border-radius:12px;background:var(--uby-surface-soft);cursor:pointer;text-align:center;${a.running ? "opacity:.5;pointer-events:none" : ""}">
         <span style="font-size:24px">⇪</span><strong>Arraste aqui os arquivos da Spott, da Move e da Raio</strong><small>.xlsx, .xls ou .csv · pode soltar vários de uma vez</small>
@@ -575,7 +575,7 @@
     const undoVisible = est.undo, monthVisible = est.hasData;
     target.innerHTML = `
       <div class="hero"><div><p class="eyebrow">Entrada de dados</p><h1>Importar planilhas</h1>
-        <p class="lead">Planilhas de recargas (Spott, Move, Go Grid) e cadastro de clientes, direto na plataforma nova. Mesmo motor de importação da plataforma atual: elimina duplicadas, guarda histórico e permite desfazer.</p></div>
+        <p class="lead">Planilhas de recargas das plataformas (Spott, Raio, Move, Go Grid) e cadastro de clientes, direto na plataforma nova. Mesmo motor de importação da plataforma atual: elimina duplicadas, guarda histórico e permite desfazer.</p></div>
         <div class="callout" style="border-left-color:var(--uby-red);background:var(--uby-red-soft)"><strong>Grava na base real</strong><small>A mesma base da plataforma atual. ${ui.returnTo ? `Depois de importar, você volta para <a href="${esc(ui.returnTo)}">${esc(ui.returnLabel || "a página do carregador")}</a> com os números atualizados.` : `Depois de importar, clique em "Atualizar painéis" para ver os números novos no Comando, Unidades e Financeiro.`}</small></div></div>
       ${ui.returnTo ? `<p style="margin:-6px 0 14px"><a href="${esc(ui.returnTo)}" style="font-weight:800;font-size:12px">← Voltar para ${esc(ui.returnLabel || "a estação")}</a></p>` : ""}
       ${ui.workNotFound ? `<div class="note" style="margin-bottom:14px">A obra desta estação não aparece na lista de importação. Escolha a obra correta abaixo.</div>` : ""}
@@ -716,7 +716,7 @@
     // opts.month: só as recargas desse mês (a busca da Move pela API pega um dia a mais de cada lado).
     const addSpott = async (fileList, opts = {}) => {
       const arr = [...fileList].filter(isSheetFile);
-      if (!arr.length) { a.errors = [`Arquivo não reconhecido (${[...fileList].map(f => f.name).join(", ")}). Envie a planilha .xlsx, .xls ou .csv exportada da Spott ou da Move.`]; draw(target, w, works); return; }
+      if (!arr.length) { a.errors = [`Arquivo não reconhecido (${[...fileList].map(f => f.name).join(", ")}). Envie a planilha .xlsx, .xls ou .csv exportada da Spott, da Raio ou da Move.`]; draw(target, w, works); return; }
       a.errors = [];
       adrop.innerHTML = `<div class="spinner"></div><strong>Lendo ${arr.length} ${arr.length === 1 ? "arquivo" : "arquivos"}…</strong>`;
       // O destino de cada Local sai do histórico de recargas, e a abertura da plataforma traz só
@@ -855,7 +855,7 @@ O motor ainda confere o Local oficial de cada obra antes de gravar.`)) { el.valu
 
   UBY.register("importar", { render });
 
-  // ---- Selo "Spott ✓ há X min" na barra do topo (todas as telas) ----------------
+  // ---- Selo "Plataformas ✓ há X min" na barra do topo (todas as telas, celular incluso) ----
   // Lê a última rodada registrada por logRun. Amarelo se passou de 2 h sem rodada
   // (o agendamento do GitHub pode atrasar/pular); vermelho se a última teve problema.
   async function paintRobotPill() {
@@ -863,27 +863,34 @@ O motor ainda confere o Local oficial de cada obra antes de gravar.`)) { el.valu
     let sb = null;
     try { sb = window.UBY_SUPABASE?.client?.(); } catch (_) {}
     if (!anchor || !sb) return false;
-    const { data, error } = await sb.from("app_audit_log").select("created_at,resumo")
-      .eq("acao", "importacao_automatica").neq("entidade_id", "raio").order("created_at", { ascending: false }).limit(1);
+    // Spott e Raio sobem sozinhas (robô): o selo mostra a mais atrasada das duas e fica vermelho se qualquer
+    // rodada teve problema. Sem rodada da Raio registrada, vale só a da Spott.
+    const last = ent => { let q = sb.from("app_audit_log").select("created_at,resumo").eq("acao", "importacao_automatica"); q = ent === "raio" ? q.eq("entidade_id", "raio") : q.neq("entidade_id", "raio"); return q.order("created_at", { ascending: false }).limit(1); };
+    const [sp, ra] = await Promise.all([last("spott"), last("raio")]);
     let pill = document.getElementById("robotStatus");
-    if (error || !data?.length) { if (pill) pill.remove(); return true; }
-    const row = data[0], r = row.resumo || {}, at = new Date(row.created_at);
-    const min = Math.max(0, Math.round((Date.now() - at) / 60000));
-    const ago = min < 60 ? `há ${min} min` : min < 48 * 60 ? `há ${Math.floor(min / 60)} h` : `há ${Math.floor(min / 1440)} dias`;
-    const cls = r.ok === false ? "err" : min > 120 ? "warn" : "";
-    const icon = r.ok === false ? "✗" : min > 120 ? "⚠" : "✓";
-    const locais = (r.locais || []).map(l => `${l.local}: ${l.status === "igual" ? "sem novidade" : l.status}`).join("\n");
+    const runs = [["Spott", sp], ["Raio", ra]].filter(([, res]) => !res.error && res.data?.length)
+      .map(([name, res]) => { const at = new Date(res.data[0].created_at); return { name, r: res.data[0].resumo || {}, at, min: Math.max(0, Math.round((Date.now() - at) / 60000)) }; });
+    if (!runs.length) { if (pill) pill.remove(); return true; }
+    const agoOf = m => m < 60 ? `há ${m} min` : m < 48 * 60 ? `há ${Math.floor(m / 60)} h` : `há ${Math.floor(m / 1440)} dias`;
+    const min = Math.max(...runs.map(x => x.min));
+    const ago = agoOf(min);
+    const bad = runs.some(x => x.r.ok === false);
+    const cls = bad ? "err" : min > 120 ? "warn" : "";
+    const icon = bad ? "✗" : min > 120 ? "⚠" : "✓";
+    const locais = runs.flatMap(x => (x.r.locais || []).map(l => `${x.name} · ${l.local}: ${l.status === "igual" ? "sem novidade" : l.status}`)).join("\n");
     if (!pill) {
       pill = document.createElement("a");
       pill.id = "robotStatus";
       pill.href = "#/importar";
       anchor.insertAdjacentElement("afterend", pill);
     }
-    pill.className = `pill hide-sm ${cls}`;
+    // Aparece também no celular (só o ícone e o tempo; o nome fica para a tela larga).
+    pill.className = `pill robot-pill ${cls}`;
     pill.style.textDecoration = "none";
-    pill.title = `Última importação automática da Spott (${r.origem === "robo" ? "robô" : "manual"}): ${at.toLocaleString("pt-BR")}` +
-      (r.ok === false ? ` — ${r.problemas} ponto(s) para conferir` : " — tudo conferido") + (locais ? `\n\n${locais}` : "");
-    pill.innerHTML = `<i class="dot"></i><span>Spott ${icon} ${esc(ago)}</span>`;
+    pill.title = "Última importação automática das plataformas:\n" + runs.map(x => `${x.name} (${x.r.origem === "robo" ? "robô" : "manual"}): ${x.at.toLocaleString("pt-BR")} · ${agoOf(x.min)}` +
+      (x.r.ok === false ? ` — ${x.r.problemas} ponto(s) para conferir` : " — tudo conferido")).join("\n") + (locais ? `\n\n${locais}` : "");
+    pill.setAttribute("aria-label", `Recargas das plataformas atualizadas ${ago}`);
+    pill.innerHTML = `<i class="dot"></i><span><span class="rp-name">Plataformas </span>${icon} <span class="rp-ha">há </span>${esc(ago.replace(/^há /, ""))}</span>`;
     return true;
   }
   (function watchRobot() {

@@ -909,7 +909,7 @@
       const rp = res.report, pending = rp.added.length + rp.updated.length + rp.removed.length;
       const st = id => rp.added.includes(id) ? ["warn", "ainda não lançada"] : rp.updated.includes(id) ? ["warn", "desatualizada"] : rp.locked.includes(id) ? ["neutral", "guia real (valor travado)"] : rp.paid.includes(id) ? ["ok", "paga"] : ["ok", "em dia"];
       return `<section class="section"><div class="section-head"><div><p class="kicker">Impostos</p><h2>Guias projetadas sobre o recebido</h2>
-          <p>Uma linha por guia, calculada sobre o que entrou na conta (Spott, Move e cartão): PIS/COFINS no mês (3,65%) e IRPJ/CSLL no trimestre (7,68%). Atualiza sozinha quando você anexa o extrato ou corrige a origem de uma entrada. Quando a guia real sair, edite o valor da linha: ele fica travado.</p></div>
+          <p>Uma linha por guia, calculada sobre o que entrou na conta (Spott, Raio, Move e cartão): PIS/COFINS no mês (3,65%) e IRPJ/CSLL no trimestre (7,68%). Atualiza sozinha quando você anexa o extrato ou corrige a origem de uma entrada. Quando a guia real sair, edite o valor da linha: ele fica travado.</p></div>
           <div style="flex:none"><button class="btn primary" id="pmTaxSync" type="button" style="white-space:nowrap" ${can} ${pending ? "" : "disabled"}>Atualizar linhas de imposto${pending ? ` (${pending})` : ""}</button></div></div>
         <div class="table-wrap"><table><thead><tr><th>Guia</th><th class="num">Recebido (base)</th><th class="num">Valor projetado</th><th>Vencimento</th><th>Situação</th></tr></thead><tbody>
           ${plan.lines.map(L => { const [cls, label] = st(L.id); return `<tr><td style="white-space:normal"><strong>${esc(L.name)}</strong></td><td class="num">${fmt.brl(L.base)}</td><td class="num"><strong>${fmt.brl(L.amount)}</strong></td><td>${fmtDay(L.dueDate)}</td>
@@ -1182,7 +1182,7 @@
           <div class="table-wrap"><table><thead><tr><th>Fornecedor</th><th>Competência das recargas</th><th class="num">Plataforma (parte da UBY)</th><th class="num">Extrato</th><th>Situação</th></tr></thead><tbody>
             ${chk.map(c => `<tr><td><strong>${esc(c.src)}</strong></td><td>${esc(UBY.state.api?.monthName?.(c.comp) || c.comp)}<small>${esc(c.when)}</small></td><td class="num">${fmt.brl(c.exp)}</td><td class="num">${c.got == null ? "—" : fmt.brl(c.got)}</td><td>${chkBadge(c)}</td></tr>`).join("")}
           </tbody></table></div>
-          <p class="source-line">Plataforma = recargas importadas de cada carregador − taxa da Spott/Raio − gestão da P3 − parte do local paga na origem (Aurora, Posto Central), pelos percentuais cadastrados em Carregadores; nos carregadores de terceiros entra o royalty da UBY. A NF sai pelo que entrou no extrato; a diferença mostra quando um split ou repasse não veio como cadastrado. Raio: taxa de 3% + R$ 0,49 (mínimo R$ 1,49) e 5% da P3 retidos por recarga; a conferência é pela data de entrada — Pix da Raio no dia seguinte, Stripe 2 dias úteis depois —, então a recarga do fim do mês conta no mês em que caiu e o que ainda não caiu aparece como "a cair".</p>` : ""}
+          <p class="source-line">Plataforma = recargas importadas de cada carregador − taxa da plataforma (Spott/Raio) − gestão da P3 − parte do local paga na origem (Aurora, Posto Central), pelos percentuais cadastrados em Carregadores; nos carregadores de terceiros entra o royalty da UBY. A NF sai pelo que entrou no extrato; a diferença mostra quando um split ou repasse não veio como cadastrado. Raio: taxa de 3% + R$ 0,49 (mínimo R$ 1,49) e 5% da P3 retidos por recarga; a conferência é pela data de entrada — Pix da Raio no dia seguinte, Stripe 2 dias úteis depois —, então a recarga do fim do mês conta no mês em que caiu e o que ainda não caiu aparece como "a cair".</p>` : ""}
           ${inMonth.length ? `<details style="margin-top:10px" ${inMonth.some(t => srcOf(t) === "Outras entradas") ? "open" : ""}><summary style="cursor:pointer;font-weight:800;font-size:12px">Entradas de ${esc(UBY.state.api?.monthName?.(mk) || mk)} (${inMonth.length}) · corrigir a origem</summary>
             <div class="table-wrap" style="margin-top:8px"><table><thead><tr><th>Data</th><th>Descrição no extrato</th><th class="num">Valor</th><th>Origem</th></tr></thead><tbody>
               ${inMonth.map(t => `<tr><td>${fmtDay(t.date)}</td><td>${esc(t.description)}<small>${esc(t.type || "")}</small></td><td class="num"><strong>${fmt.brl(t.amount)}</strong></td>
@@ -1888,7 +1888,7 @@
         <p class="meta" style="margin:10px 0 0">Rodada 1: 10 cotas (8 de investidores + 2 da REBP), todas recebendo o mesmo valor por cota. Da cota 11 em diante, cada cota fica com ${esc(fmt.pct1(100 - feePct))} do que recebe e ${esc(fmt.pct1(feePct))} vão para a REBP como taxa da desenvolvedora, mostrada à parte. Indique o tipo de cada cotista na coluna "Tipo da cota".</p>
       </section>
       ${startWarn}
-      <section class="section"><div class="section-head"><div><p class="kicker">Impostos da UBY</p><h2>Impostos sobre o recebido</h2><p>Incidem sobre o que a UBY recebe no mês (faturamento dos ativos próprios menos Spott, P3 e a parte da área, mais royalties), não sobre o faturamento bruto, e saem do resultado antes do fundo de reserva e dos cotistas. Use o percentual e, quando a guia sair, lance o valor exato do mês — ele substitui o percentual naquela competência.</p></div></div>
+      <section class="section"><div class="section-head"><div><p class="kicker">Impostos da UBY</p><h2>Impostos sobre o recebido</h2><p>Incidem sobre o que a UBY recebe no mês (faturamento dos ativos próprios menos a taxa das plataformas, P3 e a parte da área, mais royalties), não sobre o faturamento bruto, e saem do resultado antes do fundo de reserva e dos cotistas. Use o percentual e, quando a guia sair, lance o valor exato do mês — ele substitui o percentual naquela competência.</p></div></div>
         <div class="grid g4" style="gap:8px">${inp("taxRatePct", "Alíquota sobre o recebido pela UBY (%)", "number", 'min="0" max="100" step="0.01"')}</div>
         <p class="meta" style="margin:10px 0 6px">A alíquota sai do resultado de cada carregador próprio da UBY (e dos relatórios). Quando ela mudar, cadastre a nova "a partir de" um mês: os meses anteriores continuam com a antiga.</p>
         <div class="table-wrap"><table><thead><tr><th>A partir de</th><th class="num">Nova alíquota (%)</th><th></th></tr></thead><tbody>
@@ -2237,7 +2237,7 @@
   // operação e contas mensais viraram blocos da página do carregador: os links antigos
   // (#/parametros/energia/<carregador>/inv:<id>…) abrem o bloco certo dela.
   const GROUPS = [
-    ["Contas a pagar", [["contas", "Contas a pagar"], ["boleto", "Lançar boleto"], ["pagamentos", "Conciliação e extrato"]]],
+    ["Contas a pagar e receber", [["contas", "Contas a pagar"], ["boleto", "Lançar boleto"], ["pagamentos", "Conciliação e extrato"]]],
     ["Parâmetros e custos", [["carregador", "Por carregador"], ["matriz", "Custos centrais"], ["documentos", "Documentos"], ["cotas", "Cotas, impostos e rodadas"]]],
     ["Resultado e fechamento", [["fechamento", "Fechamento do mês"]]]
   ];

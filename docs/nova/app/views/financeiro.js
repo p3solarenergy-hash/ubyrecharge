@@ -390,7 +390,7 @@
           ${group("Resultado final da rede")}
           ${line("Resultado operacional UBY (antes dos impostos)", d.operationalResult + (d.taxes || 0))}
           ${line("+ Royalties UBY", d.royalties)}
-          ${line(`− Impostos sobre o recebido pela UBY (guia da matriz)${d.taxRatePct ? ` · ${Number(d.taxRatePct).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%` : ""}`, d.taxesTotal || 0, d.taxesTotal ? `sobre ${fmt.brl(d.networkTaxBase || 0)} recebidos pela UBY (faturamento dos ativos próprios menos Spott, P3 e área paga na origem, mais royalties)${d.taxes ? ` · ${fmt.brl(d.taxes)} já aparecem no resultado de cada carregador` : ""} · valor exato quando a guia for lançada em Parâmetros → Cotas, impostos e rodadas` : "ainda sem alíquota ou guia lançada para o período")}
+          ${line(`− Impostos sobre o recebido pela UBY (guia da matriz)${d.taxRatePct ? ` · ${Number(d.taxRatePct).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%` : ""}`, d.taxesTotal || 0, d.taxesTotal ? `sobre ${fmt.brl(d.networkTaxBase || 0)} recebidos pela UBY (faturamento dos ativos próprios menos a taxa das plataformas, P3 e área paga na origem, mais royalties)${d.taxes ? ` · ${fmt.brl(d.taxes)} já aparecem no resultado de cada carregador` : ""} · valor exato quando a guia for lançada em Parâmetros → Cotas, impostos e rodadas` : "ainda sem alíquota ou guia lançada para o período")}
           </tbody><tfoot><tr><td>= Resultado consolidado antes da distribuição</td><td class="num">${signed(d.networkResult)}</td></tr></tfoot><tbody>
           ${group("Destinação do resultado")}
           ${d.lossCarried ? line("Prejuízo de meses anteriores compensado", d.lossCarried, "o lucro só é distribuído depois de cobrir prejuízos acumulados") : ""}
