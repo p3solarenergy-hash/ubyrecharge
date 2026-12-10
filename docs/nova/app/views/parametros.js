@@ -1078,16 +1078,20 @@
     const nfMk = nfMonths.includes(ui.nfMonth) ? ui.nfMonth : (nfMonths[0] || mk);
     const nfMonth = window.UBY_BANK?.inflowsByProvider ? window.UBY_BANK.inflowsByProvider(bs.tx, bs.p.links || {}, nfMk) : [];
     // Conferência com a plataforma (motor financeiro): a Spott paga a competência anterior (por volta do dia 10);
-    // a Raio paga por operação no dia seguinte, então vale a própria competência (02 deste mês a 01 do seguinte).
+    // a Raio paga por operação: o que entrou no mês × as recargas previstas para cair nele (ver receivedRows).
     const nfPrev = (() => { const [y, m] = nfMk.split("-").map(Number); return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`; })();
     let rcvRows = []; try { rcvRows = receivedRows(data.bank); } catch (_) {}
     const rSp = rcvRows.find(r => r.mk === nfPrev), rRa = rcvRows.find(r => r.mk === nfMk);
     const chk = [
       rSp ? { src: "Spott", comp: nfPrev, exp: rSp.uby, got: rSp.ubyGot, diff: rSp.ubyDiff, done: rSp.covered, when: `entrada da Spott em ${UBY.state.api?.monthName?.(nfMk) || nfMk}` } : null,
-      rRa && (rRa.raio > 0.05 || rRa.raioGot != null) ? { src: "Raio", comp: nfMk, exp: rRa.raio, got: rRa.raioGot, diff: rRa.raioDiff, done: rRa.raioCovered, when: `entradas de ${fmtDay(rRa.raioFrom)} a ${fmtDay(rRa.raioTo)}` } : null
+      rRa && (rRa.raio > 0.05 || rRa.raioGot != null || rRa.raioPending > 0.05) ? { src: "Raio", comp: nfMk, exp: rRa.raio, got: rRa.raioGot, diff: rRa.raioDiff, done: rRa.raioCovered, pending: rRa.raioPending,
+        when: rRa.raioByPayDay
+          ? `entradas de ${fmtDay(rRa.raioFrom)} a ${fmtDay(rRa.raioUpTo)}${rRa.raioSalesFrom ? ` · recargas de ${fmtDay(rRa.raioSalesFrom)} a ${fmtDay(rRa.raioSalesTo)}` : ""}`
+          : `entradas de ${fmtDay(rRa.raioFrom)} a ${fmtDay(rRa.raioTo)}` } : null
     ].filter(Boolean);
-    const chkBadge = c => c.got == null ? `<span class="badge ${c.done ? "bad" : "warn"}">${c.done ? "não achado no extrato" : "extrato pendente"}</span>`
-      : Math.abs(c.diff) <= 0.05 ? `<span class="badge ok">bate</span>` : `<span class="badge ${c.done ? "bad" : "warn"}">diferença ${fmt.brl(c.diff)}${c.done ? "" : " (período ainda aberto)"}</span>`;
+    const pendTxt = c => c.pending > 0.05 ? ` · a cair ${fmt.brl(c.pending)}` : "";
+    const chkBadge = c => c.got == null ? `<span class="badge ${c.done ? "bad" : "warn"}">${c.done ? "não achado no extrato" : "extrato pendente"}</span>${pendTxt(c)}`
+      : Math.abs(c.diff) <= 0.05 ? `<span class="badge ok">bate</span>${pendTxt(c)}` : `<span class="badge ${c.done ? "bad" : "warn"}">diferença ${fmt.brl(c.diff)}${c.done ? "" : " (período ainda aberto)"}</span>${pendTxt(c)}`;
     const payerOf = src => (window.UBY_BANK?.PROVIDERS || []).find(p => p.name === src)?.payer || (src === "Cartão (vendas)" ? "Consumidor final (cartão)" : src);
     return `
       <div class="toolbar"><label>Vencimentos de <input class="select" id="pmCentralMonth" type="month" value="${esc(mk)}"></label>
@@ -1178,7 +1182,7 @@
           <div class="table-wrap"><table><thead><tr><th>Fornecedor</th><th>Competência das recargas</th><th class="num">Plataforma (parte da UBY)</th><th class="num">Extrato</th><th>Situação</th></tr></thead><tbody>
             ${chk.map(c => `<tr><td><strong>${esc(c.src)}</strong></td><td>${esc(UBY.state.api?.monthName?.(c.comp) || c.comp)}<small>${esc(c.when)}</small></td><td class="num">${fmt.brl(c.exp)}</td><td class="num">${c.got == null ? "—" : fmt.brl(c.got)}</td><td>${chkBadge(c)}</td></tr>`).join("")}
           </tbody></table></div>
-          <p class="source-line">Plataforma = recargas importadas de cada carregador − taxa da Spott/Raio − gestão da P3 − parte do local paga na origem (Aurora, Posto Central), pelos percentuais cadastrados em Carregadores; nos carregadores de terceiros entra o royalty da UBY. A NF sai pelo que entrou no extrato; a diferença mostra quando um split ou repasse não veio como cadastrado. Raio: o Pix cai no dia seguinte (02 do mês a 01 do seguinte); o cartão pela Stripe pode cair alguns dias depois e aparecer como diferença no fim do mês.</p>` : ""}
+          <p class="source-line">Plataforma = recargas importadas de cada carregador − taxa da Spott/Raio − gestão da P3 − parte do local paga na origem (Aurora, Posto Central), pelos percentuais cadastrados em Carregadores; nos carregadores de terceiros entra o royalty da UBY. A NF sai pelo que entrou no extrato; a diferença mostra quando um split ou repasse não veio como cadastrado. Raio: taxa de 3% + R$ 0,49 (mínimo R$ 1,49) e 5% da P3 retidos por recarga; a conferência é pela data de entrada — Pix da Raio no dia seguinte, Stripe 2 dias úteis depois —, então a recarga do fim do mês conta no mês em que caiu e o que ainda não caiu aparece como "a cair".</p>` : ""}
           ${inMonth.length ? `<details style="margin-top:10px" ${inMonth.some(t => srcOf(t) === "Outras entradas") ? "open" : ""}><summary style="cursor:pointer;font-weight:800;font-size:12px">Entradas de ${esc(UBY.state.api?.monthName?.(mk) || mk)} (${inMonth.length}) · corrigir a origem</summary>
             <div class="table-wrap" style="margin-top:8px"><table><thead><tr><th>Data</th><th>Descrição no extrato</th><th class="num">Valor</th><th>Origem</th></tr></thead><tbody>
               ${inMonth.map(t => `<tr><td>${fmtDay(t.date)}</td><td>${esc(t.description)}<small>${esc(t.type || "")}</small></td><td class="num"><strong>${fmt.brl(t.amount)}</strong></td>
@@ -1929,18 +1933,29 @@
     const infl = B && tx.length ? B.inflows(tx, bank.links || {}) : {};
     const lastTx = tx.map(t => t.date).sort().at(-1) || "";
     const rec = bank?.received || {};
-    return (UBY.state.months || []).map(mk => {
-      let d = null;
-      try { d = UBY.data("finance", mk).dre; } catch (_) {}
+    const dres = (UBY.state.months || []).map(mk => { let d = null; try { d = UBY.data("finance", mk).dre; } catch (_) {} return [mk, d]; });
+    // Entradas previstas da Raio de todas as competências, recarga a recarga: a do fim do mês cai no mês seguinte.
+    const payouts = dres.flatMap(([, d]) => (d && d.raioPayouts) || []);
+    const byPayDay = dres.some(([, d]) => Array.isArray(d?.raioPayouts));
+    const r2 = v => Math.round(v * 100) / 100;
+    return dres.map(([mk, d]) => {
       if (!d) return null;
       const nx = nextMonthKey(mk);
       // Repasse da Spott previsto pelo motor (recargas da Spott − plataforma − gestão P3 − área paga na origem
       // + royalty dos carregadores de terceiros). Sem as recargas da Raio nem outras receitas, que não vêm da Spott.
       const uby = Math.round((d.toUby ? d.toUby.spott : d.networkRevenue - d.platform - d.management - (d.areaAtSource || 0) + d.royalties) * 100) / 100;
-      // Raio: paga por operação no dia seguinte (Pix D+1). A competência M é o que entrou de 02/M a 01/M+1.
-      // Cartão pela Stripe pode cair alguns dias depois: aparece como diferença e entra no mês seguinte.
-      const raio = Math.round((d.toUby?.raio || 0) * 100) / 100;
-      const rFrom = `${mk}-02`, rTo = `${nx}-01`;
+      // Raio: paga por operação (Pix no dia seguinte; Stripe 2 dias úteis depois). O extrato é por data de entrada,
+      // então o mês M compara o que entrou de 01/M a 31/M com as recargas (de qualquer competência) previstas para
+      // cair nesses dias, só até o último dia com extrato; o que ainda vai cair aparece à parte ("a cair").
+      // Usuário (10/12/2026): a venda de 28–30/11 que entrou em 02/12 acusava diferença em dez.
+      const monthEnd = new Date(Date.parse(`${nx}-01T12:00:00Z`) - 864e5).toISOString().slice(0, 10);
+      const rFrom = byPayDay ? `${mk}-01` : `${mk}-02`, rTo = byPayDay ? monthEnd : `${nx}-01`;
+      const upTo = lastTx && lastTx < rTo ? lastTx : rTo;
+      const due = payouts.filter(p => p.pay >= rFrom && p.pay <= rTo);
+      const dueNow = due.filter(p => p.pay <= upTo);
+      const raio = byPayDay ? r2(dueNow.reduce((a, p) => a + p.amount, 0)) : r2(d.toUby?.raio || 0);
+      const raioPending = byPayDay ? r2(due.filter(p => p.pay > upTo).reduce((a, p) => a + p.amount, 0)) : 0;
+      const saleDays = dueNow.map(p => p.day).sort();
       const raioList = B && tx.length ? B.inflowList(tx, bank.links || {}).filter(t => t.source === "Raio" && t.date >= rFrom && t.date <= rTo) : [];
       const raioGot = raioList.length ? Math.round(raioList.reduce((a, t) => a + t.amount, 0) * 100) / 100 : null;
       const raioCovered = lastTx >= rTo;
@@ -1949,7 +1964,8 @@
       const covered = lastTx >= `${nx}-15`;
       const ubyGot = rec[mk]?.uby != null ? Number(rec[mk].uby) : got != null ? got : null;
       const p3Got = rec[mk]?.p3 != null ? Number(rec[mk].p3) : null;
-      return { mk, nx, raio, raioGot, raioCount: raioList.length, raioFrom: rFrom, raioTo: rTo, raioCovered, raioDiff: raioGot == null ? null : Math.round((raioGot - raio) * 100) / 100,
+      return { mk, nx, raio, raioGot, raioCount: raioList.length, raioFrom: rFrom, raioTo: rTo, raioCovered, raioByPayDay: byPayDay, raioUpTo: upTo,
+        raioPending, raioSalesFrom: saleDays[0] || "", raioSalesTo: saleDays.at(-1) || "", raioDiff: raioGot == null ? null : Math.round((raioGot - raio) * 100) / 100,
         uby, p3, ubyGot, ubyManual: rec[mk]?.uby != null, covered, p3Got, p3At: rec[mk]?.p3At || "", note: rec[mk]?.note || "",
         ubyDiff: ubyGot == null ? null : Math.round((ubyGot - uby) * 100) / 100, p3Diff: p3Got == null ? null : Math.round((p3Got - p3) * 100) / 100 };
     }).filter(Boolean);
