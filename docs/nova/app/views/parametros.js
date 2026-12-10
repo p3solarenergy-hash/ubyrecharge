@@ -1611,16 +1611,16 @@
     return `<section class="section" style="margin-top:14px"><div class="section-head"><div><p class="kicker">Reembolso de energia recebido</p><h2>${esc(r.payer)} no medidor deste carregador</h2>
         <p>kWh reembolsados × tarifa da Copel do mês. Abate o custo de energia e <strong>não</strong> entra no faturamento: não gera gestão da P3 nem repasse à área. Sem tarifa informada, vale o kWh Copel da fatura do mês.</p></div></div>
       <div class="grid g2" style="gap:10px">
-        <label class="field"><span>Quem reembolsa</span><input class="input" id="pmRbPayer" value="${esc(r.payer)}" ${can}></label>
-        <label class="field"><span>Competência</span><input class="input" id="pmRbMonth" type="month" value="${esc(mk)}" ${can}></label>
-        <label class="field"><span>kWh do mês</span><input class="input" id="pmRbKwh" type="number" min="0" step="any" value="${esc(String(cur.kwh || ""))}" placeholder="240" ${can}></label>
-        <label class="field"><span>Tarifa Copel (R$/kWh) · vazio = da fatura do mês</span><input class="input" id="pmRbRate" type="number" min="0" step="0.000001" value="${cur.rate && cur.rateSource === "informada" ? esc(String(cur.rate)) : ""}" placeholder="${cur.rate ? esc(String(cur.rate)) : "fatura do mês"}" ${can}></label>
-        <label class="field"><span>Vencimento da cobrança</span><input class="input" id="pmRbDue" type="date" value="${esc(cur.dueDate || "")}" ${can}></label>
-        <label class="field"><span>Observação</span><input class="input" id="pmRbNote" value="${esc(cur.note || "")}" ${can}></label>
+        <label class="imp-field"><span class="fl">Quem reembolsa</span><input class="select" id="pmRbPayer" value="${esc(r.payer)}" ${can}></label>
+        <label class="imp-field"><span class="fl">Competência</span><input class="select" id="pmRbMonth" type="month" value="${esc(mk)}" ${can}></label>
+        <label class="imp-field"><span class="fl">kWh do mês</span><input class="select" id="pmRbKwh" type="number" min="0" step="any" value="${esc(String(cur.kwh || ""))}" placeholder="240" ${can}></label>
+        <label class="imp-field"><span class="fl">Tarifa Copel (R$/kWh)</span><input class="select" id="pmRbRate" type="number" min="0" step="0.000001" value="${cur.rate && cur.rateSource === "informada" ? esc(String(cur.rate)) : ""}" placeholder="${cur.rate ? esc(String(cur.rate)) : "vazio = da fatura do mês"}" title="Vazio: usa o kWh Copel da fatura do mês" ${can}></label>
+        <label class="imp-field"><span class="fl">Vencimento da cobrança</span><input class="select" id="pmRbDue" type="date" value="${esc(cur.dueDate || "")}" ${can}></label>
+        <label class="imp-field"><span class="fl">Observação</span><input class="select" id="pmRbNote" value="${esc(cur.note || "")}" ${can}></label>
       </div>
       <button class="btn primary" id="pmRbSave" type="button" style="margin-top:10px" ${can}>Gravar reembolso do mês</button>
       ${r.months.length ? `<div class="table-wrap" style="margin-top:12px"><table><thead><tr><th>Competência</th><th class="num">kWh</th><th class="num">Tarifa</th><th class="num">Reembolso</th><th>Situação</th><th></th></tr></thead><tbody>
-        ${r.months.slice().reverse().map(m => `<tr><td>${esc(m.label)}</td><td class="num">${fmt.kwh(m.kwh)}</td><td class="num">${m.rate ? brl6(m.rate) : "—"}</td><td class="num"><strong>${m.amount ? fmt.brl(m.amount) : "sem tarifa"}</strong></td>
+        ${r.months.slice().reverse().map(m => `<tr><td>${esc(m.label)}</td><td class="num">${fmt.kwh(m.kwh)}</td><td class="num">${m.rate ? brl6(m.rate) : "—"}</td><td class="num">${m.amount ? `<strong>${fmt.brl(m.amount)}</strong>` : `<small title="Sem tarifa informada e sem fatura Copel do mês lançada">aguarda tarifa</small>`}</td>
           <td>${m.paidAt ? `<span class="badge ok">pago em ${fmt.date(m.paidAt + "T12:00:00")}</span>` : m.dueDate ? `a receber · vence ${fmt.date(m.dueDate + "T12:00:00")}` : "a receber"}</td>
           <td style="white-space:nowrap"><button class="btn ghost" type="button" data-rb-pdf="${esc(m.key)}">PDF de cobrança</button> <button class="btn ghost" type="button" data-rb-paid="${esc(m.key)}" data-rb-on="${m.paidAt ? "" : "1"}" ${can}>${m.paidAt ? "Reabrir" : "Marcar recebido"}</button></td></tr>`).join("")}
         </tbody><tfoot><tr><td>Total</td><td class="num">${fmt.kwh(r.totals.kwh)}</td><td></td><td class="num">${fmt.brl(r.totals.amount)}</td><td colspan="2">recebido ${fmt.brl(r.totals.paid)}</td></tr></tfoot></table></div>` : ""}</section>`;

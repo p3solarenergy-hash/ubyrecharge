@@ -76,6 +76,8 @@ main{min-width:0}
 .imp-fields{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr);gap:10px;margin-bottom:12px}
 .imp-field{display:grid;gap:6px;min-width:0}
 .imp-field .select{width:100%;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.imp-field .fl{font-size:10.5px;color:var(--uby-muted);font-weight:760}
+input.select:not([type=checkbox]):not([type=radio]){cursor:text}
 @media(max-width:900px){.imp-fields{grid-template-columns:minmax(0,1fr)}}
 html,body{overflow-x:hidden}
 @supports (overflow:clip){html,body{overflow-x:clip}}
