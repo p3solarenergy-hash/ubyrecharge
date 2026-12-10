@@ -3105,7 +3105,7 @@
     const newest = active.reduce((t, r) => Math.max(t, lastOf(r)), 0);
     const hoursNet = newest ? (now - newest) / 3600000 : null;
     if (hoursNet !== null && hoursNet > 24) {
-      add(hoursNet > 48 ? "critico" : "atencao", "importacao", `Nenhuma recarga nova há ${Math.round(hoursNet)} h`, "As planilhas do dia provavelmente não foram importadas (Spott/Move). Importar em Entrada de dados → Importar planilhas.", "#/importar");
+      add(hoursNet > 48 ? "critico" : "atencao", "importacao", `Nenhuma recarga nova há ${Math.round(hoursNet)} h`, "As planilhas do dia das plataformas (Spott, Raio, Move) provavelmente não foram importadas. Importar em Entrada de dados → Importar planilhas.", "#/importar");
     } else {
       active.forEach(row => {
         const last = lastOf(row);

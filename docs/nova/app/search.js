@@ -27,7 +27,7 @@
     ["Documentos (NF, boletos, faturas)", "#/parametros/documentos", "nota fiscal nf documento anexar arquivo pdf comprovante", "Financeiro"],
     ["Resultado e DRE", "#/financeiro", "resultado dre lucro margem prejuizo financeiro", "Financeiro"],
     ["Relatórios (PDF)", "#/relatorios", "relatorio relatorios pdf cotista area prestacao de contas unificado imprimir", "Relatórios"],
-    ["Importar planilhas da Spott", "#/importar", "importar planilha spott recargas xlsx robo atualizar dados", "Dados"],
+    ["Importar planilhas das plataformas", "#/importar", "importar planilha spott raio move plataforma recargas xlsx robo atualizar dados", "Dados"],
     ["Avisos e contas a vencer", "#/avisos", "aviso avisos alerta sino vencer", "Visão geral"],
     ["Clientes · ranking do período", "#/clientes/ranking", "cliente clientes ranking motorista maiores", "Clientes"],
     ["Clientes · alertas e risco", "#/clientes/alertas", "cliente sumiu parou risco alerta churn", "Clientes"],
