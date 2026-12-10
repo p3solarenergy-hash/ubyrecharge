@@ -2237,7 +2237,7 @@
   // operação e contas mensais viraram blocos da página do carregador: os links antigos
   // (#/parametros/energia/<carregador>/inv:<id>…) abrem o bloco certo dela.
   const GROUPS = [
-    ["Contas a pagar", [["contas", "Contas a pagar"], ["boleto", "Lançar boleto"], ["pagamentos", "Conciliação e extrato"]]],
+    ["Contas a pagar e receber", [["contas", "Contas a pagar"], ["boleto", "Lançar boleto"], ["pagamentos", "Conciliação e extrato"]]],
     ["Parâmetros e custos", [["carregador", "Por carregador"], ["matriz", "Custos centrais"], ["documentos", "Documentos"], ["cotas", "Cotas, impostos e rodadas"]]],
     ["Resultado e fechamento", [["fechamento", "Fechamento do mês"]]]
   ];

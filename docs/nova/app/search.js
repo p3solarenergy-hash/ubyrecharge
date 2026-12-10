@@ -13,7 +13,7 @@
 
   // Atalhos e sinônimos: o que a pessoa digita × onde aquilo fica.
   const ACTIONS = [
-    ["Contas a pagar", "#/parametros/contas", "boleto pagar pagamento vencida vencido vencimento conta fornecedor agendar agendado baixa", "Financeiro"],
+    ["Contas a pagar", "#/parametros/contas", "boleto pagar pagamento vencida vencido vencimento conta fornecedor agendar agendado baixa receber recebimento recebido", "Financeiro"],
     ["Conciliação bancária (extrato)", "#/parametros/pagamentos", "extrato banco conciliar conciliacao pagseguro ofx csv entradas saidas spott repasse recebido", "Financeiro"],
     ["Lançar fatura de energia (Copel)", "#/parametros/carregador/-/sec%3Aenergia", "copel fatura energia arrendamento pdf leitura kwh conta de luz", "Ação"],
     ["Novo custo de um carregador", "#/parametros/carregador/-/nc", "novo custo internet aluguel seguro manutencao camera despesa lancar custo", "Ação"],
