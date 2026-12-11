@@ -206,6 +206,7 @@
     ["name:miguel venturini", "name:miguel louis oliveira venturini"], // e-mail com erro: hitmail.com
     ["name:kelvi leandro", "name:kelvi leandro da silva"],           // um só com e-mail, outro só com telefone
     ["name:marcos martins", "name:marcos martins ferreira junior"],  // um só com telefone, outro só com e-mail; mesmo posto, dias seguidos
+    ["name:maycon douglas", "name:maycon douglas da silva"],         // Raio (só telefone) × Spott/carteira (e-mail); Robert Koch (usuário, 11/12/2026)
   ];
   let registryNames = new Map(); // celular (phoneId) → nome do cadastro de clientes
   let dropClientIndex = () => {};
