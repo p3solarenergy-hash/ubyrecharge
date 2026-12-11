@@ -526,6 +526,34 @@
     window.addEventListener("hashchange", route);
     route();
     connect();
+    watchVersion();
+  }
+
+  // Aba aberta antes de uma publicação continua com os arquivos antigos (o GitHub Pages guarda o
+  // index.html por até 10 min): confere a versão publicada e avisa para atualizar (11/12/2026).
+  function watchVersion() {
+    const sig = html => String(html).match(/app\/[\w\/.-]+\.js\?v=\d+/g) || [];
+    const mine = new Set(sig([...document.scripts].map(s => s.getAttribute("src") || "").join(" ")));
+    if (!mine.size) return;
+    let shown = false;
+    const check = async () => {
+      if (shown || document.hidden) return;
+      try {
+        const res = await fetch(`index.html?nv=${Date.now()}`, { cache: "no-store" });
+        if (!res.ok) return;
+        const live = sig(await res.text());
+        if (!live.length || live.every(f => mine.has(f))) return;
+        shown = true;
+        const bar = document.createElement("div");
+        bar.style.cssText = "position:sticky;top:0;z-index:60;display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap;padding:10px 16px;background:#e8fbf1;color:#0b5a36;border-bottom:1px solid #9be3bf;font-weight:600";
+        bar.innerHTML = `<span>Há uma versão nova da plataforma publicada. Os números desta aba podem estar desatualizados.</span><button type="button" class="btn" style="font-weight:700">Atualizar agora</button>`;
+        bar.querySelector("button").onclick = () => location.reload();
+        document.body.prepend(bar);
+      } catch (_) {}
+    };
+    setTimeout(check, 5000);
+    setInterval(check, 5 * 60 * 1000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) check(); });
   }
 
   // O painel é da UBY: modelos nomeados com a UBY na frente e a P3 como
