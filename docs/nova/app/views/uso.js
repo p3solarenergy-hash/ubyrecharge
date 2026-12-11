@@ -131,16 +131,11 @@
             <tbody>${u.coupons.map(c => `<tr><td><strong>${esc(c.coupon)}</strong></td><td class="num">${c.count}</td><td class="num">${fmt.pct1(c.count / couponTotal * 100)}</td><td class="num">${fmt.brl(c.revenue)}</td><td class="num">${fmt.brl(c.count ? c.revenue / c.count : 0)}</td><td class="num">${c.discount ? fmt.brl(c.discount) : "—"}</td></tr>`).join("")}</tbody></table></div></section>
       </div>
 
-      <div class="${u.idleCount ? "split" : ""}" id="secOcio" style="margin-bottom:18px">
+      <div id="secOcio" style="margin-bottom:18px">
         ${u.idleCount ? `<section class="section"><div class="section-head"><div><p class="kicker">Ociosidade cobrada</p><h2>Carros parados após a recarga (${u.idleCount})</h2><p>Só sessões em que a ociosidade foi cobrada, da maior para a menor.</p></div></div>
           <div class="table-wrap" style="max-height:360px"><table><thead><tr><th>Início</th><th>Cliente</th><th>Estação</th><th class="num">Energia</th><th class="num">Valor</th><th class="num">Parado</th><th class="num">Ociosidade (R$)</th></tr></thead>
             <tbody>${u.idle.map(i => `<tr><td>${fmt.dt(i.start)}</td><td>${esc(i.client)}</td><td>${esc(i.station)}</td><td class="num">${fmt.kwh(i.energy)}</td><td class="num">${fmt.brl(i.revenue)}</td><td class="num"><span class="badge ${i.idleMin >= 30 ? "bad" : "warn"}">${fmt.hours(i.idleMin / 60)}</span></td><td class="num">${fmt.brl(i.idleValue)}</td></tr>`).join("") || `<tr><td colspan="7" class="empty">Nenhum alerta relevante.</td></tr>`}</tbody></table></div>
         </section>` : ""}
-        <section class="section"><div class="section-head"><div><p class="kicker">Qualidade percebida</p><h2>Avaliações</h2></div></div>
-          <div class="grid g3" style="margin-bottom:10px">${kpi("Média", `${fmt.n1(u.reviews.avg)} ★`, `${u.reviews.rated} avaliação(ões)`, "", "lead")}${kpi("Comentários", fmt.int(u.reviews.comments), "preenchidos")}${kpi("Cobertura", fmt.pct1(u.reviews.coverage), "recargas avaliadas")}</div>
-          <div class="list">${u.reviews.dist.map(r => `<div class="list-row"><span>${"★".repeat(r.stars)}</span><strong>${r.count}</strong></div>`).join("")}</div>
-          ${u.reviews.latest.length ? `<h3 style="margin:12px 0 6px">Últimos comentários</h3><div class="list">${u.reviews.latest.slice(0, 6).map(r => `<div class="list-row" style="display:block"><small style="color:var(--uby-muted)">${fmt.dt(r.start)} · ${esc(r.client)}${r.value ? ` · ${r.value}★` : ""}</small><div style="white-space:normal">${esc(r.comment)}</div></div>`).join("")}</div>` : ""}
-        </section>
       </div>
 
       <section class="section" id="secTecnico"><div class="section-head"><div><p class="kicker">Diagnóstico técnico</p><h2>Potência entregue e produtividade</h2><p>Potência média = kWh ÷ horas conectadas. Horas equivalentes = kWh ÷ potência instalada.</p></div></div>
