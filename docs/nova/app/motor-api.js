@@ -267,7 +267,78 @@
 
   const iso = date => (date instanceof Date && !Number.isNaN(date.getTime())) ? date.toISOString() : null;
   const sumBy = (list, fn) => list.reduce((sum, item) => sum + Number(fn(item) || 0), 0);
-  const clientsOf = charges => new Set(charges.map(charge => charge.userEmail || charge.userName).filter(Boolean)).size;
+  // ---------------------------------------------------------------------
+  // MÉTRICAS ÚNICAS DE OPERAÇÃO (usuário, 10/12/2026: "cada lugar da plataforma mostra uma
+  // métrica distinta"). Toda tela que mostra faturamento, energia, recargas, clientes, falhas
+  // ou ticket usa opMetrics, a mesma regra do Resultado do dia (dailyOperationalRows):
+  //  - faturamento e energia = soma de TODAS as linhas das planilhas (inclusive falha que cobrou);
+  //  - recargas = só as válidas (isExecutedCharge); tentativas = todas as linhas; falhas = isFailedCharge;
+  //  - clientes = clientes distintos (clientKeyFromCharge) entre as recargas válidas;
+  //  - ticket = faturamento ÷ recargas; kWh por recarga = energia ÷ recargas; falhas % = falhas ÷ tentativas.
+  // Conferência: node tests/conferir-metricas.js (todas as telas com o mesmo número).
+  // ---------------------------------------------------------------------
+  const clientsOf = charges => new Set(charges.filter(isExecutedCharge).map(charge => clientKeyFromCharge(charge)).filter(Boolean)).size;
+  function opMetrics(charges = []) {
+    const list = charges || [];
+    const valid = list.filter(isExecutedCharge);
+    const failures = list.filter(isFailedCharge).length;
+    const revenue = sumBy(list, c => c.revenue), energy = sumBy(list, c => c.energyKWh);
+    const durations = valid.map(c => durToHours(c.duration)).filter(h => h > 0);
+    const n = valid.length;
+    return {
+      revenue, energy, sessions: n, valid: n, attempts: list.length, failures, shortOrZero: list.length - n - failures,
+      clients: new Set(valid.map(c => clientKeyFromCharge(c)).filter(Boolean)).size,
+      avgTicket: n ? revenue / n : 0, avgKwh: n ? energy / n : 0, revenuePerKwh: energy > 0 ? revenue / energy : 0,
+      failureRate: list.length ? failures / list.length * 100 : 0, validPct: list.length ? n / list.length * 100 : 0,
+      avgDuration: durations.length ? durations.reduce((s, h) => s + h, 0) / durations.length : 0, durationSessions: durations.length,
+      idleValue: sumBy(list, c => c.idleValue)
+    };
+  }
+
+  // ---------------------------------------------------------------------
+  // PERÍODO ANTERIOR ÚNICO (usuário, 10/12/2026). Toda comparação "vs anterior" usa esta regra:
+  //  - o período em andamento termina em "agora" (importedNow: relógio, limitado ao fim do último
+  //    dia com recarga importada na rede); o anterior para no mesmo dia e no mesmo horário;
+  //  - mês: o anterior começa no dia 1 do mês anterior; mês inteiro compara com o mês anterior inteiro;
+  //  - semana / dia: 7 / 1 dia(s) antes; outro intervalo: o mesmo número de dias, logo antes.
+  // start: início (inclusivo); end: fim pedido (exclusivo). Janelas meio abertas [início, fim).
+  // ---------------------------------------------------------------------
+  const MS_DAY = 86_400_000;
+  const addDaysKeep = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, d.getHours(), d.getMinutes(), d.getSeconds(), d.getMilliseconds());
+  const dayStartOf = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const ddmm = d => `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`;
+  function comparisonWindow(start, end, unit = "mes", now = importedNow()) {
+    const curEnd = new Date(Math.max(start.getTime(), Math.min(end.getTime(), now.getTime())));
+    const live = curEnd < end;
+    const midDay = curEnd.getTime() !== dayStartOf(curEnd).getTime();
+    const cutTime = live && midDay ? `${String(curEnd.getHours()).padStart(2, "0")}:${String(curEnd.getMinutes()).padStart(2, "0")}` : "";
+    const lastIncluded = new Date(curEnd.getTime() - 1);
+    let prevStart, prevEnd, label;
+    if (unit === "mes") {
+      const monthEnd = new Date(start.getFullYear(), start.getMonth() + 1, 1);
+      prevStart = new Date(start.getFullYear(), start.getMonth() - 1, Math.min(start.getDate(), daysInMonth(start.getFullYear(), start.getMonth())));
+      const prevLimit = new Date(start.getFullYear(), start.getMonth(), 1);
+      if (curEnd >= monthEnd) prevEnd = prevLimit;
+      else {
+        const elapsedDays = Math.round((dayStartOf(curEnd) - dayStartOf(start)) / MS_DAY);
+        const tod = curEnd - dayStartOf(curEnd);
+        const candidate = new Date(addDaysKeep(prevStart, elapsedDays).getTime() + tod);
+        prevEnd = candidate > prevLimit ? prevLimit : candidate;
+      }
+      const prevMk = `${prevStart.getFullYear()}-${String(prevStart.getMonth() + 1).padStart(2, "0")}`;
+      const prevLast = new Date(prevEnd.getTime() - 1);
+      label = prevEnd.getTime() === prevLimit.getTime() && prevStart.getDate() === 1 ? `vs ${monthLabel(prevMk)}` : `vs ${monthLabel(prevMk)} (${prevStart.getDate()}-${prevLast.getDate()})`;
+    } else {
+      const back = unit === "semana" ? 7 : unit === "dia" ? 1 : Math.max(1, Math.round((dayStartOf(lastIncluded) - dayStartOf(start)) / MS_DAY) + 1);
+      prevStart = addDaysKeep(start, -back);
+      prevEnd = addDaysKeep(curEnd, -back);
+      const prevLast = new Date(prevEnd.getTime() - 1);
+      label = dayStartOf(prevStart).getTime() === dayStartOf(prevLast).getTime() ? `vs ${ddmm(prevStart)}` : `vs ${ddmm(prevStart)} a ${ddmm(prevLast)}`;
+    }
+    if (cutTime) label += ` até ${cutTime}`;
+    return { start, end: curEnd, prevStart, prevEnd, live, cutTime, label };
+  }
+  const chargeIn = (c, a, b) => c?.startDate instanceof Date && !Number.isNaN(c.startDate.getTime()) && c.startDate >= a && c.startDate < b;
 
   function waitForReady() {
     if (readyPromise) return readyPromise;
@@ -411,7 +482,7 @@
         const firstDay = dates.length ? dateOnly(new Date(Math.min(...dates))) : null;
         const lastDay = dates.length ? dateOnly(new Date(Math.max(...dates))) : null;
         const days = firstDay && lastDay ? Math.round((lastDay - firstDay) / 86_400_000) + 1 : 0;
-        return { station: row.stationName || row.workName || "Carregador", perDay: days ? row.count / days : 0 };
+        return { station: row.stationName || row.workName || "Carregador", perDay: days ? row.charges.filter(isExecutedCharge).length / days : 0 };
       });
       return { list, avg: list.length ? list.reduce((s, r) => s + r.perDay, 0) / list.length : 0 };
     };
@@ -435,70 +506,64 @@
     const totalMaxKWh = maxKWhFor(included);
     const totalOcc = totalMaxKWh > 0 ? energy / totalMaxKWh * 100 : 0;
 
-    const monthlyPanelComparison = (historyCharges = []) => {
-      const scopeMonth = isMonthView && currentGeneralMonth ? currentGeneralMonth : latestMonth;
-      const scoped = historyCharges.filter(charge => chargeMonthKey(charge) === scopeMonth && isExecutedCharge(charge));
-      const lastScopedDate = scoped.reduce((last, charge) => !last || charge.startDate > last ? charge.startDate : last, null);
-      if (!scopeMonth || !lastScopedDate) return { hasBase: false, label: "sem base mensal", current: summaryMetrics([]), previous: summaryMetrics([]) };
-      const [year, month] = scopeMonth.split("-").map(Number);
-      const currentStart = new Date(year, month - 1, 1, 0, 0, 0, 0);
-      const previousStart = shiftToPreviousMonth(currentStart);
-      const previousEnd = shiftToPreviousMonth(lastScopedDate);
-      const previousCharges = historyCharges.filter(charge => isExecutedCharge(charge) && charge?.startDate >= previousStart && charge.startDate <= previousEnd);
-      const previousMonthKey = `${previousEnd.getFullYear()}-${String(previousEnd.getMonth() + 1).padStart(2, "0")}`;
-      return {
-        hasBase: previousCharges.length > 0,
-        label: `${monthLabel(scopeMonth)} vs ${monthLabel(previousMonthKey)} (1-${previousEnd.getDate()})`,
-        current: summaryMetrics(scoped),
-        previous: summaryMetrics(previousCharges)
-      };
-    };
     const daysCovered = charges => {
       const dates = charges.map(charge => charge?.startDate).filter(date => date && !Number.isNaN(date.getTime()));
       if (!dates.length) return 0;
       return Math.max(1, Math.round((dateOnly(new Date(Math.max(...dates))) - dateOnly(new Date(Math.min(...dates)))) / 86_400_000) + 1);
     };
-    const plainComparison = cmp => {
-      const pick = m => ({ revenue: m.revenue, energy: m.energy, count: m.count, clients: m.clients, avgTicket: m.avgTicket, avgKwh: m.avgKwh, avgDuration: m.avgDuration, failedCount: m.failedCount,
-        perDay: m.count / daysCovered(m.clean?.executed || []) || 0 });
-      return { hasBase: cmp.hasBase, label: cmp.label, current: pick(cmp.current), previous: pick(cmp.previous) };
+    // Comparativo mensal dos painéis DC/AC: métricas únicas e período anterior único (comparisonWindow).
+    const monthlyPanelComparison = (historyCharges = []) => {
+      const scopeMonth = isMonthView && currentGeneralMonth ? currentGeneralMonth : latestMonth;
+      const empty = { revenue: 0, energy: 0, count: 0, clients: 0, avgTicket: 0, avgKwh: 0, avgDuration: 0, failedCount: 0, perDay: 0 };
+      if (!scopeMonth) return { hasBase: false, label: "sem base mensal", current: empty, previous: empty };
+      const [year, month] = scopeMonth.split("-").map(Number);
+      const win = comparisonWindow(new Date(year, month - 1, 1), new Date(year, month, 1), "mes");
+      const cur = historyCharges.filter(c => chargeIn(c, win.start, win.end));
+      const prev = historyCharges.filter(c => chargeIn(c, win.prevStart, win.prevEnd));
+      if (!cur.length) return { hasBase: false, label: "sem base mensal", current: empty, previous: empty };
+      const pick = list => {
+        const m = opMetrics(list);
+        return { revenue: m.revenue, energy: m.energy, count: m.sessions, clients: m.clients, avgTicket: m.avgTicket, avgKwh: m.avgKwh, avgDuration: m.avgDuration,
+          failedCount: m.failures, perDay: m.sessions / (daysCovered(list.filter(isExecutedCharge)) || 1) };
+      };
+      return { hasBase: prev.length > 0, label: `${monthLabel(scopeMonth)} ${win.label}`, current: pick(cur), previous: pick(prev) };
     };
 
     const block = (rows, charges, sourceChargesForComparison) => {
-      const clean = cleanOperationStats(charges);
-      const durations = clean.executed.map(charge => durToHours(charge.duration)).filter(h => h > 0);
-      const blockEnergy = sumBy(charges, c => c.energyKWh);
+      const m = opMetrics(charges);
       const maxKWh = maxKWhFor(rows);
       const perDay = dailyAverage(rows);
       const best = rows.slice().sort((a, b) => b.revenue - a.revenue)[0];
       return {
         chargers: rows.length,
-        occupancy: maxKWh > 0 ? blockEnergy / maxKWh * 100 : 0,
-        revenue: sumBy(rows, row => row.revenue),
-        energy: blockEnergy,
-        sessions: charges.length,
-        clients: clientsOf(charges),
-        validSessions: clean.executed.length,
-        avgTicket: clean.avgTicket,
-        avgKwh: clean.avgKwh,
-        avgDurationHours: durations.length ? durations.reduce((s, h) => s + h, 0) / durations.length : 0,
-        avgDurationLabel: formatRechargeDuration(durations.length ? durations.reduce((s, h) => s + h, 0) / durations.length : 0),
-        durationSessions: durations.length,
+        occupancy: maxKWh > 0 ? m.energy / maxKWh * 100 : 0,
+        revenue: m.revenue,
+        energy: m.energy,
+        sessions: m.sessions,
+        attempts: m.attempts,
+        clients: m.clients,
+        validSessions: m.sessions,
+        avgTicket: m.avgTicket,
+        avgKwh: m.avgKwh,
+        avgDurationHours: m.avgDuration,
+        avgDurationLabel: formatRechargeDuration(m.avgDuration),
+        durationSessions: m.durationSessions,
         perDay: perDay.avg,
         perDayByStation: perDay.list,
-        availability: charges.length ? clean.executed.length / charges.length * 100 : 0,
-        failures: clean.failed.length,
-        failureRate: charges.length ? clean.failed.length / charges.length * 100 : 0,
-        shortOrZero: clean.shortOrZero.length,
+        availability: m.validPct,
+        failures: m.failures,
+        failureRate: m.failureRate,
+        shortOrZero: m.shortOrZero,
         best: best ? { station: best.stationName, revenue: best.revenue } : null,
-        comparison: plainComparison(monthlyPanelComparison(sourceChargesForComparison))
+        comparison: monthlyPanelComparison(sourceChargesForComparison)
       };
     };
 
     const dc = block(primaryDcRows, primaryDcCharges, sourceIncluded.filter(row => row.kind === "dc" && isOwnedUbyRow(row)).flatMap(row => row.charges));
     const ac = block(primaryAcRows, primaryAcCharges, sourceIncluded.filter(row => row.kind === "ac" && isOwnedUbyRow(row)).flatMap(row => row.charges));
-    ac.networkShare = totalCharges ? primaryAcCharges.length / totalCharges * 100 : 0;
-    dc.networkShare = totalCharges ? primaryDcCharges.length / totalCharges * 100 : 0;
+    const networkOps = opMetrics(allUbyCharges);
+    ac.networkShare = networkOps.sessions ? ac.sessions / networkOps.sessions * 100 : 0;
+    dc.networkShare = networkOps.sessions ? dc.sessions / networkOps.sessions * 100 : 0;
     dc.revenueShare = revenue ? dc.revenue / revenue * 100 : 0;
     ac.revenueShare = revenue ? ac.revenue / revenue * 100 : 0;
 
@@ -513,14 +578,15 @@
     const dcComparison = sourceIncluded.filter(row => row.kind === "dc" && isOwnedUbyRow(row)).map(sourceRow => {
       const row = summarizeUbyChargerRow(sourceRow, sourceRow.charges.filter(charge => dcMonthKeys.includes(chargeMonthKey(charge))));
       const occupancy = stationOccupancyForMonths(row, dcMonthKeys, "mtd");
-      const clean = cleanOperationStats(row.charges);
+      const m = opMetrics(row.charges);
+      const valid = row.charges.filter(isExecutedCharge);
       return {
         key: dcComparisonRowKey(row), station: row.stationName || row.workName, workId: row.workId, workName: row.workName,
-        revenue: row.revenue, occupancy: occupancy.pct, availability: clean.total ? clean.executed.length / clean.total * 100 : 0,
-        completed: clean.executed.length, attempts: clean.total, energy: row.energy, sessions: row.count, clients: row.clients,
-        avgTicket: row.avgTicket, avgKwh: row.count ? row.energy / row.count : 0, failures: clean.failed.length,
+        revenue: m.revenue, occupancy: occupancy.pct, availability: m.validPct,
+        completed: m.sessions, attempts: m.attempts, energy: m.energy, sessions: m.sessions, clients: m.clients,
+        avgTicket: m.avgTicket, avgKwh: m.avgKwh, failures: m.failures,
         // Recargas válidas por dia: do primeiro ao último dia com recarga no período (mesma regra de "Média por dia").
-        perDay: clean.executed.length / (daysCovered(clean.executed) || 1),
+        perDay: m.sessions / (daysCovered(valid) || 1),
         daily: dailySeries(row.charges)
       };
     }).sort((a, b) => b.revenue - a.revenue || String(a.station).localeCompare(String(b.station), "pt-BR"));
@@ -528,8 +594,8 @@
     // Todas as linhas (incluidas ou nao) com origem da regra, para auditoria.
     const chargerTable = visibleRows.map(row => ({
       workId: row.workId, workName: row.workName, station: row.station, kind: row.kind, included: row.included,
-      ruleSource: row.ruleSource, model: row.included ? modelOf(row) : "", sessions: row.count, energy: row.energy,
-      revenue: row.revenue, clients: row.clients
+      ruleSource: row.ruleSource, model: row.included ? modelOf(row) : "", sessions: row.charges.filter(isExecutedCharge).length, attempts: row.count, energy: row.energy,
+      revenue: row.revenue, clients: clientsOf(row.charges)
     }));
 
     // Ranking de unidades com ocupacao (unitOccupancyMarkup do original).
@@ -539,9 +605,9 @@
       .map(unit => {
         const occ = stationOccupancyForMonths(unit, accessMonthKeys, "mtd");
         const band = occupationBand(occ.pct);
-        const valid = cleanOperationStats(unit.charges || []).executed;
+        const valid = (unit.charges || []).filter(isExecutedCharge);
         return { perDay: valid.length / (daysCovered(valid) || 1), validSessions: valid.length, workId: unit.workId, workName: unit.workName, station: unit.stationName || unit.workName, kind: unit.kind, model: modelOf(unit),
-          revenue: unit.revenue, sessions: unit.count, energy: unit.energy, clients: unit.clients, occupancy: occ.pct, occupancyHours: occ.hours,
+          revenue: unit.revenue, sessions: valid.length, attempts: unit.count, energy: unit.energy, clients: clientsOf(unit.charges || []), occupancy: occ.pct, occupancyHours: occ.hours,
           band: band.label, bandClass: band.className, lastDate: iso(unit.lastDate) };
       });
 
@@ -549,11 +615,11 @@
       const monthCharges = sourceUbyCharges.filter(charge => chargeMonthKey(charge) === mk);
       const own = sourceIncluded.filter(isOwnedUbyRow).flatMap(r => r.charges).filter(charge => chargeMonthKey(charge) === mk);
       return { key: mk, label: monthLabel(mk), revenue: sumBy(monthCharges, c => c.revenue), energy: sumBy(monthCharges, c => c.energyKWh),
-        sessions: monthCharges.length, ownRevenue: sumBy(own, c => c.revenue) };
+        sessions: monthCharges.filter(isExecutedCharge).length, ownRevenue: sumBy(own, c => c.revenue) };
     });
 
     const days = dailySeries(allUbyCharges, sourceUbyCharges);
-    const networkValid = cleanOperationStats(allUbyCharges).executed;
+    const networkValid = allUbyCharges.filter(isExecutedCharge);
     const dates = allUbyCharges.map(charge => charge.startDate).filter(Boolean);
     const firstPeriod = windows.length ? new Date(Math.min(...windows.map(w => w.start).filter(Boolean))) : (dates.length ? new Date(Math.min(...dates)) : null);
     const lastPeriod = windows.length ? new Date(Math.max(...windows.map(w => w.end).filter(Boolean))) : (dates.length ? new Date(Math.max(...dates)) : null);
@@ -567,17 +633,17 @@
         start: iso(firstPeriod), end: iso(lastPeriod), months: sourceMonths, latestMonth
       },
       network: {
-        revenue, energy, sessions: totalCharges, clients: clientsOf(allUbyCharges), chargers: included.length,
+        revenue, energy, sessions: networkOps.sessions, attempts: totalCharges, failures: networkOps.failures, clients: networkOps.clients, chargers: included.length,
         validSessions: networkValid.length, perDay: networkValid.length / (daysCovered(networkValid) || 1), daysCovered: daysCovered(networkValid),
         units: new Set(included.map(row => row.workId)).size, occupancy: totalOcc, occupancyBand: occBand.label, occupancyRange: occBand.range,
         ownRevenue: dc.revenue + ac.revenue, projectedRevenue: sumBy(forecasts, f => f.projectedRevenue),
         projectedEnergy: sumBy(forecasts, f => f.projectedEnergy), projectionUnits: forecasts.length, projectionMonth,
-        acdc: generalAcDcStats(allUbyCharges)
+        acdc: { ...generalAcDcStats(allUbyCharges), acCharges: networkValid.filter(c => chargerKind(c) === "ac").length, dcCharges: networkValid.filter(c => chargerKind(c) === "dc").length }
       },
       daily: dailyResult(days),
       dc, ac,
-      partners: { chargers: partnerRows.length, sessions: partnerCharges.length, revenue: partnerRevenue, royalty: partnerRoyalty,
-        rows: partnerRows.map(row => ({ station: row.stationName, workName: row.workName, revenue: row.revenue, sessions: row.count,
+      partners: { chargers: partnerRows.length, sessions: partnerCharges.filter(isExecutedCharge).length, revenue: partnerRevenue, royalty: partnerRoyalty,
+        rows: partnerRows.map(row => ({ station: row.stationName, workName: row.workName, revenue: row.revenue, sessions: row.charges.filter(isExecutedCharge).length,
           royaltyPct: Number(financeSettingsForUbyRow(row, financeScopeMonth).ubyRoyaltyPct || 0) })) },
       dcComparison, chargerTable, units, monthly, days, health: health(allUbyCharges)
     };
@@ -599,36 +665,23 @@
     const dates = rows.flatMap(row => row.charges || []).map(c => c.startDate).filter(d => d instanceof Date && !Number.isNaN(d.getTime()));
     const bounds = dates.length ? { first: iso(new Date(Math.min(...dates))), last: iso(new Date(Math.max(...dates))) } : null;
     const start = parse(range.start, false);
-    let end = parse(range.end, true);
-    if (!start || !end || end < start) return { bounds, groups: [], range: null };
-    // Período em andamento: corta no último dia com dado, para comparar só os dias já decorridos.
-    const lastDate = dates.length ? new Date(Math.max(...dates)) : null;
-    const lastDay = lastDate ? new Date(lastDate.getFullYear(), lastDate.getMonth(), lastDate.getDate(), 23, 59, 59, 999) : null;
-    if (lastDay && end > lastDay && lastDay >= start) end = lastDay;
-    // Período anterior = mesma unidade de calendário recuada (mês, semana, dia), com o mesmo número de dias decorridos.
-    const days = Math.round((end.getTime() - start.getTime() + 1) / 86400000);
-    let prevStart, prevEnd;
-    if (range.unit === "mes") {
-      prevStart = new Date(start.getFullYear(), start.getMonth() - 1, 1);
-      const prevMonthLast = new Date(start.getFullYear(), start.getMonth(), 0).getDate();
-      prevEnd = new Date(prevStart.getFullYear(), prevStart.getMonth(), Math.min(start.getDate() + days - 1, prevMonthLast), 23, 59, 59, 999);
-    } else {
-      const back = range.unit === "semana" ? 7 : range.unit === "dia" ? 1 : days;
-      prevStart = new Date(start.getFullYear(), start.getMonth(), start.getDate() - back);
-      prevEnd = new Date(prevStart.getFullYear(), prevStart.getMonth(), prevStart.getDate() + days - 1, 23, 59, 59, 999);
-    }
-    const monthKey = `${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, "0")}`;
-    const inRange = (c, a, b) => c.startDate instanceof Date && c.startDate >= a && c.startDate <= b;
+    const endDay = parse(range.end, false);
+    if (!start || !endDay || endDay < start) return { bounds, groups: [], range: null };
+    // Período anterior único (comparisonWindow): em andamento, os dois lados param no mesmo dia e horário.
+    const unit = ["mes", "semana", "dia"].includes(range.unit) ? range.unit : "intervalo";
+    const win = comparisonWindow(start, new Date(endDay.getFullYear(), endDay.getMonth(), endDay.getDate() + 1), unit);
+    const end = win.end, prevStart = win.prevStart, prevEnd = win.prevEnd;
+    const lastIn = new Date(Math.max(start.getTime(), end.getTime() - 1));
+    const monthKey = `${lastIn.getFullYear()}-${String(lastIn.getMonth() + 1).padStart(2, "0")}`;
 
     const units = rows.map(row => {
-      const cur = summarizeUbyChargerRow(row, (row.charges || []).filter(c => inRange(c, start, end)));
-      const prev = summarizeUbyChargerRow(row, (row.charges || []).filter(c => inRange(c, prevStart, prevEnd)));
-      const clean = cleanOperationStats(cur.charges);
+      const cur = opMetrics((row.charges || []).filter(c => chargeIn(c, start, end)));
+      const prev = opMetrics((row.charges || []).filter(c => chargeIn(c, prevStart, prevEnd)));
       const model = row.included ? normalizeOperationModel(financeSettingsForUbyRow(row, monthKey).operationModel) : "";
-      return { power: Number(workPowerById(row.workId, { start, end }) || 0), workId: row.workId, workName: row.workName, station: row.station, kind: row.kind, included: row.included, model,
-        revenue: cur.revenue, energy: cur.energy, sessions: cur.count, valid: clean.executed.length, failures: clean.failed.length, clients: cur.clients,
-        prevRevenue: prev.revenue, prevEnergy: prev.energy, prevSessions: prev.count };
-    }).filter(u => u.sessions || u.prevSessions);
+      return { power: Number(workPowerById(row.workId, { start, end: lastIn }) || 0), workId: row.workId, workName: row.workName, station: row.station, kind: row.kind, included: row.included, model,
+        revenue: cur.revenue, energy: cur.energy, sessions: cur.sessions, valid: cur.sessions, attempts: cur.attempts, failures: cur.failures, clients: cur.clients,
+        prevRevenue: prev.revenue, prevEnergy: prev.energy, prevSessions: prev.sessions, prevAttempts: prev.attempts };
+    }).filter(u => u.attempts || u.prevAttempts);
 
     const GROUPS = [
       { id: "uby", label: "Operação UBY", note: "ativos próprios UBY", test: u => u.included && !["third_party_management", "management_only", "p3_society"].includes(u.model) },
@@ -639,10 +692,12 @@
     const groups = GROUPS.map(g => {
       const list = units.filter(g.test).sort((a, b) => b.revenue - a.revenue);
       const sum = key => list.reduce((s, u) => s + Number(u[key] || 0), 0);
-      return { id: g.id, label: g.label, note: g.note, units: list, revenue: sum("revenue"), energy: sum("energy"), sessions: sum("sessions"),
+      return { id: g.id, label: g.label, note: g.note, units: list, revenue: sum("revenue"), energy: sum("energy"), sessions: sum("sessions"), attempts: sum("attempts"),
         failures: sum("failures"), prevRevenue: sum("prevRevenue"), prevEnergy: sum("prevEnergy"), prevSessions: sum("prevSessions") };
     }).filter(g => g.units.length);
-    return { bounds, groups, range: { start: iso(start), end: iso(end), prevStart: iso(prevStart), prevEnd: iso(prevEnd), cut: end < parse(range.end, true) } };
+    // end/prevEnd são exclusivos; last/prevLast = último instante incluído (para mostrar na tela).
+    return { bounds, groups, range: { start: iso(start), end: iso(end), last: iso(lastIn), prevStart: iso(prevStart), prevEnd: iso(prevEnd),
+      prevLast: iso(new Date(prevEnd.getTime() - 1)), cut: win.live, cutTime: win.cutTime, label: win.label } };
   }
 
   // ---------------------------------------------------------------------
@@ -662,6 +717,9 @@
     const [y, m, d] = key.split("-").map(Number);
     const dayStart = new Date(y, m - 1, d), dayEnd = new Date(y, m - 1, d + 1);
     const prevStart = new Date(y, m - 1, d - 1);
+    // Dia em andamento: compara com o dia anterior até o mesmo horário (mesma regra das outras telas).
+    const win = comparisonWindow(dayStart, dayEnd, "dia");
+    const prevEnd = win.prevEnd;
     const now = new Date();
     const isToday = now >= dayStart && now < dayEnd;
     const capEnd = isToday ? now : dayEnd;
@@ -702,25 +760,24 @@
     const units = rows.map(row => {
       const all = (row.charges || []).map(hydrateCharge);
       const today = all.filter(c => inDay(c, dayStart, dayEnd));
-      const before = all.filter(c => inDay(c, prevStart, dayStart));
+      const before = all.filter(c => inDay(c, prevStart, prevEnd));
       // Entra todo carregador que operou no mês (parado hoje também conta na capacidade da rede).
       if (!today.length && !before.length && !all.some(c => valid(c.startDate) && c.startDate >= new Date(y, m - 1, 1) && c.startDate < dayEnd)) return null;
       const station = row.stationName || row.station;
-      const cur = summarizeUbyChargerRow(row, today), prev = summarizeUbyChargerRow(row, before);
-      const clean = cleanOperationStats(today);
+      const cur = opMetrics(today), prev = opMetrics(before);
       const config = stationAvailabilityFor(row.workId, station, row.workName);
       const power = Number(workPowerById(row.workId, { start: dayStart, end: capEnd }) || 0);
       const hoursAvail = stationAvailableHours(config, dayStart, capEnd);
       const prevHours = stationAvailableHours(config, prevStart, dayStart);
       // Capacidade com a potência de cada dia (o dia anterior pode ser de antes de uma troca de potência).
       const capNow = capacityKWhFor(row.workId, config, dayStart, capEnd, power);
-      const capPrev = capacityKWhFor(row.workId, config, prevStart, dayStart, power);
+      const capPrev = capacityKWhFor(row.workId, config, prevStart, prevEnd, power);
       const model = row.included ? normalizeOperationModel(financeSettingsForUbyRow(row, monthKey).operationModel) : "";
       const u = { workId: row.workId, workName: row.workName, station, kind: row.kind, included: row.included, model, power,
-        revenue: cur.revenue, energy: cur.energy, sessions: cur.count, valid: clean.executed.length, failures: clean.failed.length,
+        revenue: cur.revenue, energy: cur.energy, sessions: cur.sessions, valid: cur.valid, attempts: cur.attempts, failures: cur.failures,
         clients: cur.clients, hoursAvail, maxKWh: capNow,
         occupancy: capNow > 0 ? cur.energy / capNow * 100 : 0,
-        prevRevenue: prev.revenue, prevEnergy: prev.energy, prevSessions: prev.count, prevValid: cleanOperationStats(before).executed.length, prevMaxKWh: capPrev,
+        prevRevenue: prev.revenue, prevEnergy: prev.energy, prevSessions: prev.sessions, prevValid: prev.valid, prevAttempts: prev.attempts, prevMaxKWh: capPrev,
         prevOccupancy: capPrev > 0 ? prev.energy / capPrev * 100 : 0,
         lastStart: iso(today.map(c => c.startDate).filter(valid).sort((a, b) => b - a)[0] || null),
         points: Math.max(1, Number(config.acChargers || 0) + Number(config.dcChargers || 0), Number(config.acPlugs || 0) + Number(config.dcPlugs || 0)),
@@ -737,7 +794,7 @@
     };
     const networkFor = test => {
       const history = rows.filter(row => test(rowGroup(row))).flatMap(row => (row.charges || []).map(hydrateCharge));
-      const scoped = history.filter(c => inDay(c, prevStart, dayEnd));
+      const scoped = history.filter(c => inDay(c, dayStart, dayEnd) || inDay(c, prevStart, prevEnd));
       const days = dailySeries(scoped, history);
       const pick = k => { const r = days.find(x => x.key === k); return r ? { revenue: r.revenue, energy: r.energy, sessions: r.sessions, clients: r.clients, newClients: r.newClients, failures: r.failures } : null; };
       const prevKeyDay = `${prevStart.getFullYear()}-${String(prevStart.getMonth() + 1).padStart(2, "0")}-${String(prevStart.getDate()).padStart(2, "0")}`;
@@ -746,7 +803,7 @@
     const network = { uby: networkFor(g => g === "uby"), partner: networkFor(g => g === "partner"), geral: networkFor(() => true) };
 
     const idx = dayKeys.indexOf(key);
-    return { dayKeys, network, day: { key, date: iso(dayStart), isToday, nowHour: isToday ? now.getHours() + now.getMinutes() / 60 : 24,
+    return { dayKeys, network, day: { key, date: iso(dayStart), isToday, compareLabel: win.label, nowHour: isToday ? now.getHours() + now.getMinutes() / 60 : 24,
       prevKey: idx > 0 ? dayKeys[idx - 1] : null, nextKey: idx >= 0 && idx < dayKeys.length - 1 ? dayKeys[idx + 1] : null }, units };
   }
 
@@ -803,14 +860,14 @@
     const uby = getUbyChargerRows(unitData);
     return rows.map(row => {
       const occ = stationOccupancyForMonths(row, monthKeys, "mtd");
-      const clean = cleanOperationStats(row.charges || []);
+      const m = opMetrics(row.charges || []);
       const match = uby.find(u => String(u.workId) === String(row.workId) && normalizeStationForCompare(u.station) === normalizeStationForCompare(row.stationName));
       const kinds = [...new Set((row.charges || []).map(chargerKind))];
       return {
-        workId: row.workId, workName: row.workName, station: row.stationName, revenue: row.revenue, energy: row.energy,
-        sessions: row.count, clients: row.clients, avgTicket: row.avgTicket, occupancy: occ.pct, power: occ.power,
+        workId: row.workId, workName: row.workName, station: row.stationName, revenue: m.revenue, energy: m.energy,
+        sessions: m.sessions, attempts: m.attempts, clients: m.clients, avgTicket: m.avgTicket, occupancy: occ.pct, power: occ.power,
         hours: occ.hours, maxKWh: occ.maxKWh, occEnergy: occ.energy, band: occupationBand(occ.pct).label, bandClass: occupationBand(occ.pct).className,
-        valid: clean.executed.length, failures: clean.failed.length, availability: clean.total ? clean.executed.length / clean.total * 100 : 0,
+        valid: m.valid, failures: m.failures, availability: m.validPct,
         kind: match?.kind || (kinds.includes("dc") ? "dc" : kinds[0] || "unknown"), included: match ? !!match.included : false,
         model: match ? normalizeOperationModel(financeSettingsForUbyRow(match, monthKey || "").operationModel) : "",
         lastDate: iso(row.lastDate), files: (row.files || []).length
@@ -825,11 +882,12 @@
     if (!row) return null;
     const history = getGeneralStationRows(unitData).find(r => String(r.workId) === String(workId) && normalizeStationForCompare(r.stationName) === normalizeStationForCompare(stationName));
     const charges = row.charges || [];
-    const metrics = summaryMetrics(charges);
+    const metrics = opMetrics(charges);
     const monthKeys = monthKey ? [monthKey] : [...new Set((history?.charges || []).map(chargeMonthKey).filter(k => k !== "unknown"))].sort();
     const occ = stationOccupancyForMonths(row, monthKeys, "mtd");
     const config = stationAvailabilityFor(row.workId, row.stationName, row.workName);
-    const connectors = dcConnectorGroups(charges).map(g => ({ label: g.label, sessions: g.charges?.length || g.count || 0,
+    const connectors = dcConnectorGroups(charges).map(g => ({ label: g.label,
+      sessions: g.charges ? g.charges.filter(isExecutedCharge).length : g.count || 0, attempts: g.charges?.length || g.count || 0,
       energy: g.energy ?? sumBy(g.charges || [], c => c.energyKWh), revenue: g.revenue ?? sumBy(g.charges || [], c => c.revenue),
       failures: (g.charges || []).filter(isFailedCharge).length,
       names: [...(g.names || [])], platforms: [...(g.platforms?.values() || [])] }));
@@ -837,11 +895,11 @@
     return {
       workId: row.workId, workName: row.workName, station: row.stationName, power: occ.power, schedule: stationScheduleLabel(config),
       occupancy: occ.pct, hours: occ.hours, band: occupationBand(occ.pct).label,
-      metrics: { revenue: metrics.revenue, energy: metrics.energy, sessions: metrics.count, clients: metrics.clients, avgTicket: metrics.avgTicket,
+      metrics: { revenue: metrics.revenue, energy: metrics.energy, sessions: metrics.sessions, attempts: metrics.attempts, clients: metrics.clients, avgTicket: metrics.avgTicket,
         revenuePerKwh: metrics.revenuePerKwh, avgKwh: metrics.avgKwh, avgDuration: formatRechargeDuration(metrics.avgDuration),
-        idleValue: metrics.idleValue, failed: metrics.failedCount, valid: metrics.clean.executed.length, shortOrZero: metrics.clean.shortOrZero.length },
+        idleValue: metrics.idleValue, failed: metrics.failures, valid: metrics.valid, shortOrZero: metrics.shortOrZero },
       connectors, days: dailySeries(charges, history?.charges || charges), health: health(charges),
-      monthly: histMonths.map(mk => { const c = (history?.charges || []).filter(ch => chargeMonthKey(ch) === mk); return { key: mk, label: monthLabel(mk), revenue: sumBy(c, x => x.revenue), energy: sumBy(c, x => x.energyKWh), sessions: c.length }; }),
+      monthly: histMonths.map(mk => { const c = (history?.charges || []).filter(ch => chargeMonthKey(ch) === mk); return { key: mk, label: monthLabel(mk), revenue: sumBy(c, x => x.revenue), energy: sumBy(c, x => x.energyKWh), sessions: c.filter(isExecutedCharge).length, attempts: c.length }; }),
       sessions: charges.slice().sort((a, b) => (b.startDate || 0) - (a.startDate || 0)).map(sessionRow),
       breakdown: chargeBreakdown(charges)
     };
@@ -1394,7 +1452,8 @@
         // cortesia (receita 0) não é recarga paga: fica de fora das contas de preço e de cliente
         out.push({ key: clientKeyFromCharge(c) || "", name: c.userName || c.userEmail || "", email: c.userEmail || "", phone: c.userPhone || "", site, ref: `${row.workId}|${row.station}`,
           workId: String(row.workId), own: !!row.included, partner: isPartnerRow(row), t: d.getTime(), day: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, hour: d.getHours(), dow: d.getDay(),
-          kwh: Number(c.energyKWh || 0), revenue, valid: isExecutedCharge(c) && revenue > 0, voucher: String(c.voucher || "") });
+          // exec = recarga válida pela regra única (Comparar); valid = válida e paga (preço e clientes pagantes).
+          kwh: Number(c.energyKWh || 0), revenue, exec: isExecutedCharge(c), valid: isExecutedCharge(c) && revenue > 0, voucher: String(c.voucher || "") });
       });
     });
     return out;
@@ -1420,7 +1479,8 @@
       return s => s.own && !s.partner;
     };
     const side = p => ({ from: p.from, to: p.to, match: matcher(p.scope) });
-    return JSON.parse(JSON.stringify(window.UBY_ANALYTICS_CORE.comparePeriods(analyticsSessions("all"), side(a), side(b), opts)));
+    // now = o mesmo "agora" das outras telas (relógio limitado à última importação).
+    return JSON.parse(JSON.stringify(window.UBY_ANALYTICS_CORE.comparePeriods(analyticsSessions("all"), side(a), side(b), { now: importedNow().getTime(), ...opts })));
   }
 
   function customerWatch() {
@@ -1850,27 +1910,32 @@
         const inWindow = filterChargesByWindow(charges, window);
         const ctx = { workId: row.workId, workName: row.workName, stationName: row.stationName };
         const occ = occByInterval(inWindow, power, window, ctx);
-        const clean = cleanOperationStats(inWindow);
-        const durations = clean.executed.map(c => durToHours(c.duration)).filter(h => h > 0);
-        const energy = sumBy(inWindow, c => c.energyKWh), rev = sumBy(inWindow, c => c.revenue);
+        // Números do mês = todas as linhas do mês, com a regra única (opMetrics); a janela
+        // (periodWindow) fica só para a ocupação e para as médias por dia.
+        const cur = opMetrics(charges);
+        const energy = cur.energy, rev = cur.revenue;
         const days = Math.max(window.hours / 24, 1);
         const dMonth = daysInMonth(mk.split("-")[0], mk.split("-")[1]);
         const calendarDays = Math.max(calendarDayCount(window.start, window.end), 1);
         const cmp = monthlyEquivalentComparison(inWindow, row.charges, window, occ, occ.power);
-        const prev = cmp.metrics;
-        const prevDays = Math.max(calendarDayCount(cmp.previousStart, cmp.previousEnd), 1);
+        // Período anterior: regra única (comparisonWindow) — mesmo dia e horário do mês anterior.
+        const [yy, mm] = mk.split("-").map(Number);
+        const win = comparisonWindow(new Date(yy, mm - 1, 1), new Date(yy, mm, 1), "mes");
+        const prevCharges = (row.charges || []).filter(c => chargeIn(c, win.prevStart, win.prevEnd));
+        const prev = opMetrics(prevCharges);
+        const prevDays = Math.max(calendarDayCount(win.prevStart, new Date(win.prevEnd.getTime() - 1)), 1);
         kpis = {
           window: { start: iso(window.start), end: iso(window.end), hours: window.hours, live: window.mode === "mtd" && isCurrentMonthKey(mk) },
           occupancy: occ.pct, occEnergy: occ.energy, occPower: occ.power, occHours: occ.hours, prevOccupancy: cmp.occupation,
-          comparison: { hasPrevious: cmp.hasPrevious, label: cmp.label },
-          revenue: rev, energy, sessions: inWindow.length, clients: new Set(inWindow.map(c => c.userEmail || c.userName)).size,
-          avgTicket: inWindow.length ? rev / inWindow.length : 0, revPerKwh: energy > 0 ? rev / energy : 0, avgKwh: clean.avgKwh, validSessions: clean.executed.length,
-          avgDuration: durations.length ? durations.reduce((s, h) => s + h, 0) / durations.length : 0, projection: rev * dMonth / Math.max(days, 1),
-          projectionEnergy: energy * dMonth / Math.max(days, 1), idleValue: sumBy(inWindow, c => c.idleValue), failed: inWindow.filter(isFailedCharge).length,
-          avgRevenueDay: rev / calendarDays, avgSessionsDay: inWindow.length / calendarDays, calendarDays,
-          prev: { revenue: prev.revenue, energy: prev.energy, count: prev.count, clients: prev.clients, avgTicket: prev.avgTicket, revenuePerKwh: prev.revenuePerKwh,
-            avgKwh: prev.avgKwh, avgDuration: prev.avgDuration, idleValue: prev.idleValue, failedCount: prev.failedCount,
-            projection: prev.revenue * dMonth / prevDays, avgRevenueDay: prev.revenue / prevDays, avgSessionsDay: prev.count / prevDays }
+          comparison: { hasPrevious: prevCharges.length > 0, label: win.label },
+          revenue: rev, energy, sessions: cur.sessions, attempts: cur.attempts, clients: cur.clients,
+          avgTicket: cur.avgTicket, revPerKwh: cur.revenuePerKwh, avgKwh: cur.avgKwh, validSessions: cur.valid,
+          avgDuration: cur.avgDuration, projection: rev * dMonth / Math.max(days, 1),
+          projectionEnergy: energy * dMonth / Math.max(days, 1), idleValue: cur.idleValue, failed: cur.failures,
+          avgRevenueDay: rev / calendarDays, avgSessionsDay: cur.sessions / calendarDays, calendarDays,
+          prev: { revenue: prev.revenue, energy: prev.energy, count: prev.sessions, attempts: prev.attempts, clients: prev.clients, avgTicket: prev.avgTicket, revenuePerKwh: prev.revenuePerKwh,
+            avgKwh: prev.avgKwh, avgDuration: prev.avgDuration, idleValue: prev.idleValue, failedCount: prev.failures,
+            projection: prev.revenue * dMonth / prevDays, avgRevenueDay: prev.revenue / prevDays, avgSessionsDay: prev.sessions / prevDays }
         };
       }
     } finally {
@@ -1879,7 +1944,8 @@
 
     const series = usageSeries(charges);
     const payments = {};
-    charges.forEach(c => { const k = c.paymentType || "Não informado"; (payments[k] ||= { label: k, count: 0, revenue: 0 }); payments[k].count++; payments[k].revenue += Number(c.revenue || 0); });
+    // count = recargas válidas (regra única); R$ = todas as linhas.
+    charges.forEach(c => { const k = c.paymentType || "Não informado"; (payments[k] ||= { label: k, count: 0, revenue: 0 }); if (isExecutedCharge(c)) payments[k].count++; payments[k].revenue += Number(c.revenue || 0); });
     // Ociosidade só quando houve cobrança (usuário, 19/11/2026).
     const idle = charges.map(c => ({ c, min: idleToMin(c.idleTime) })).filter(x => x.min >= 1 && Number(x.c.idleValue || 0) > 0).sort((a, b) => b.min - a.min)
       .map(({ c, min }) => ({ start: iso(c.startDate), client: clientDisplayName(c), station: abbreviatedStationLabel(c.station), energy: Number(c.energyKWh || 0),
@@ -1893,7 +1959,7 @@
     return {
       scope: { kind, workId: scope.workId || "", station: scope.station || "", monthKey: mk, label: mk ? monthLabel(mk) : "Acumulado", months: monthList,
         power, bounds: bounds ? { start: iso(bounds.start), end: iso(bounds.end) } : null, stations: rows.length },
-      totals: { sessions: charges.length, revenue: sumBy(charges, c => c.revenue), energy: sumBy(charges, c => c.energyKWh), idleValue: sumBy(charges, c => c.idleValue),
+      totals: { sessions: charges.filter(isExecutedCharge).length, attempts: charges.length, revenue: sumBy(charges, c => c.revenue), energy: sumBy(charges, c => c.energyKWh), idleValue: sumBy(charges, c => c.idleValue),
         acdc: generalAcDcStats(charges),
         // Ocupação do período: mesma regra do calendário (energia ÷ potência × horas disponíveis).
         // Mesma regra do Comando: cada carregador com a própria potência e o próprio horário, somados.
@@ -3254,16 +3320,16 @@
     const inPeriod = c => periodMonths.includes(chargeMonthKey(c));
 
     const ops = (charges, rows) => {
-      const m = summaryMetrics(charges);
+      const m = opMetrics(charges);
       let occEnergy = 0, maxKWh = 0, power = 0;
       rows.filter(Boolean).forEach(r => {
         const withCharges = periodMonths.filter(k => (r.charges || []).some(c => chargeMonthKey(c) === k));
         const o = stationOccupancyForMonths(r, withCharges, "mtd");
         occEnergy += n0(o.energy); maxKWh += n0(o.maxKWh); power += n0(o.power);
       });
-      const vd = m.clean.executed.map(c => c.startDate).filter(d => d instanceof Date && !Number.isNaN(d.getTime()));
+      const vd = charges.filter(isExecutedCharge).map(c => c.startDate).filter(d => d instanceof Date && !Number.isNaN(d.getTime()));
       const spanDays = vd.length ? Math.round((dateOnly(new Date(Math.max(...vd))) - dateOnly(new Date(Math.min(...vd)))) / 86400000) + 1 : 0;
-      return { perDay: spanDays ? m.clean.executed.length / spanDays : 0, revenue: m.revenue, energy: m.energy, sessions: m.clean.executed.length, clients: m.clients, avgTicket: m.avgTicket, revenuePerKwh: m.revenuePerKwh,
+      return { perDay: spanDays ? m.sessions / spanDays : 0, revenue: m.revenue, energy: m.energy, sessions: m.sessions, attempts: m.attempts, failures: m.failures, clients: m.clients, avgTicket: m.avgTicket, revenuePerKwh: m.revenuePerKwh,
         avgKwh: m.avgKwh, avgDuration: formatRechargeDuration(m.avgDuration), idleValue: n0(m.idleValue), power, occupancy: maxKWh > 0 ? occEnergy / maxKWh * 100 : 0 };
     };
     const FIN = ["totalRevenue", "energyCost", "management", "platform", "areaParticipation", "matrizCost", "matrizDedicatedCost", "localExtraCosts", "taxes", "ubyRoyalty", "totalOperatingCost", "operationNet", "energy"];
@@ -3279,7 +3345,7 @@
     const per = members.map(m => {
       const ch = m.charges.filter(inPeriod);
       return { workId: m.workId, station: m.station, workName: m.workName, kind: m.kind, ops: ops(ch, [m.row]), fin: finOf(m),
-        keys: new Set(ch.map(clientKeyFromCharge).filter(Boolean)), charges: m.charges };
+        keys: new Set(ch.filter(isExecutedCharge).map(clientKeyFromCharge).filter(Boolean)), charges: m.charges };
     });
     const combinedCharges = members.flatMap(m => m.charges.filter(inPeriod));
     const fin = Object.fromEntries(FIN.map(k => [k, per.reduce((a, p) => a + n0(p.fin[k]), 0)]));
@@ -3293,10 +3359,10 @@
         const x = p.fin.monthly.find(y => y.key === k) || { revenue: 0, result: 0, cost: 0, energy: 0 };
         return { kind: p.kind, revenue: x.revenue, result: x.result, cost: x.cost, energy: x.energy, sessions: cleanOperationStats(p.charges.filter(c => chargeMonthKey(c) === k)).executed.length };
       });
-      const sm = summaryMetrics(members.flatMap(m => m.charges.filter(c => chargeMonthKey(c) === k)));
+      const sm = opMetrics(members.flatMap(m => m.charges.filter(c => chargeMonthKey(c) === k)));
       const sum = f => byMember.reduce((a, x) => a + x[f], 0);
       return { key: k, label: monthLabel(k), members: byMember, revenue: sum("revenue"), result: sum("result"), cost: sum("cost"), energy: sum("energy"),
-        sessions: sm.clean.executed.length, clients: sm.clients };
+        sessions: sm.sessions, clients: sm.clients };
     });
     // ---- Detalhes do painel (02/10/2026): comparação, projeção, dia a dia, horários,
     // dias da semana, clientes do local, falhas e destino do faturamento.
@@ -3319,12 +3385,12 @@
     // Mesmo período do mês anterior (até o mesmo dia/hora quando o mês está em andamento).
     let compare = null;
     if (mk) {
+      // Regra única de período anterior (comparisonWindow): mesmo dia e horário do mês anterior.
       const [y, m] = mk.split("-").map(Number);
-      const lastDay = live ? new Date(now.getTime() - 1).getDate() : daysInMonth(y, m);
-      const pStart = new Date(y, m - 2, 1);
-      const pEnd = live ? new Date(y, m - 2, Math.min(now.getDate(), daysInMonth(pStart.getFullYear(), pStart.getMonth() + 1)), now.getHours(), now.getMinutes()) : new Date(y, m - 1, 1);
+      const win = comparisonWindow(new Date(y, m - 1, 1), new Date(y, m, 1), "mes", now);
+      const pStart = win.prevStart, pEnd = win.prevEnd;
       const prevList = members.flatMap(x => x.charges.filter(c => okD(c.startDate) && c.startDate >= pStart && c.startDate < pEnd));
-      if (prevList.length) compare = { label: live ? `1º a ${lastDay} de ${monthLabel(ymdOf(pStart).slice(0, 7))}` : monthLabel(ymdOf(pStart).slice(0, 7)), ...sumOps(prevList),
+      if (prevList.length) compare = { label: win.label.replace(/^vs /, ""), ...sumOps(prevList),
         perMember: members.map(x => sumOps(x.charges.filter(c => okD(c.startDate) && c.startDate >= pStart && c.startDate < pEnd))) };
     }
     // Projeção do mês em andamento pelo ritmo dos dias já passados.

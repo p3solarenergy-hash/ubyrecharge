@@ -23,10 +23,10 @@
           ${kpi("Projeção do mês", fmt.brl(k.projection), `${fmt.kwh0(k.projectionEnergy)} no ritmo atual`, d(k.projection, k.prev.projection))}
           ${kw ? kpi("Faturamento por kW", perKwFmt(kw.perKw), `por mês · rede ${perKwFmt(kw.network)}${kw.rank ? ` · ${kw.rank}º de ${kw.of}` : ""}`, "", (kw.perKw || 0) >= (kw.network || 0) ? "" : "warn")
             : kpi("Clientes", fmt.int(k.clients), "no período")}
-          ${kpi("Falhas", fmt.int(k.failed), k.sessions ? `${fmt.pct1(k.failed / k.sessions * 100)} das tentativas` : "", d(k.failed, k.prev.failedCount, true), k.failed ? "bad" : "")}
+          ${kpi("Falhas", fmt.int(k.failed), k.attempts ? `${fmt.pct1(k.failed / k.attempts * 100)} das ${fmt.int(k.attempts)} tentativas` : "", d(k.failed, k.prev.failedCount, true), k.failed ? "bad" : "")}
         </div>
         <div class="grid g6">
-          ${kpi("Ticket médio", fmt.brl(k.avgTicket), `${fmt.n1(k.avgKwh)} kWh/sessão válida`, d(k.avgTicket, k.prev.avgTicket))}
+          ${kpi("Ticket médio", fmt.brl(k.avgTicket), `${fmt.n1(k.avgKwh)} kWh por recarga`, d(k.avgTicket, k.prev.avgTicket))}
           ${kpi("R$/kWh médio", fmt.brl(k.revPerKwh), "receita ÷ energia", d(k.revPerKwh, k.prev.revenuePerKwh))}
           ${k.idleValue > 0 ? kpi("Ociosidade cobrada", fmt.brl(k.idleValue), "valor parado após recarga", d(k.idleValue, k.prev.idleValue, true))
             : kpi("Sessão válida média", `${fmt.n1(k.avgKwh)} kWh`, `${fmt.int(k.validSessions)} executada(s)`, d(k.avgKwh, k.prev.avgKwh))}

@@ -60,7 +60,7 @@
   // Indicador | A | B | diferença | variação
   const ROWS = [
     ["revenue", "Faturamento", v => fmt.brl(v)],
-    ["kwh", "Energia", v => fmt.kwh0(v)],
+    ["kwh", "Energia", v => fmt.kwh(v)],
     ["sessions", "Recargas válidas", v => fmt.int(v)],
     ["clients", "Clientes", v => fmt.int(v)],
     ["newClients", "Clientes novos", v => fmt.int(v), "primeira recarga na UBY dentro do período"],
@@ -107,7 +107,7 @@
 
       <div class="grid g4" style="margin:16px 0">
         ${kpi("Faturamento", fmt.brl(D.revenue.b), `A: ${fmt.brl(D.revenue.a)} · ${signed(D.revenue.diff, fmt.brl)}`, dl("revenue"), "lead big")}
-        ${kpi("Energia", fmt.kwh0(D.kwh.b), `A: ${fmt.kwh0(D.kwh.a)} · ${signed(D.kwh.diff, fmt.kwh0)}`, dl("kwh"), "warn")}
+        ${kpi("Energia", fmt.kwh(D.kwh.b), `A: ${fmt.kwh(D.kwh.a)} · ${signed(D.kwh.diff, fmt.kwh)}`, dl("kwh"), "warn")}
         ${kpi("Recargas", fmt.int(D.sessions.b), `A: ${fmt.int(D.sessions.a)} · ${signed(D.sessions.diff, fmt.int)}`, dl("sessions"))}
         ${kpi("Clientes", fmt.int(D.clients.b), `A: ${fmt.int(D.clients.a)} · ${fmt.int(D.newClients.b)} novo(s) em B`, dl("clients"))}
       </div>

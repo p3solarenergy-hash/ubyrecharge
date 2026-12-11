@@ -22,7 +22,7 @@
       if (ui.filter === "out" && s.included) return false;
       return !q || `${s.station} ${s.workName}`.toLowerCase().includes(q);
     });
-    const tot = rows.reduce((a, s) => ({ revenue: a.revenue + s.revenue, energy: a.energy + s.energy, sessions: a.sessions + s.sessions, failures: a.failures + s.failures }), { revenue: 0, energy: 0, sessions: 0, failures: 0 });
+    const tot = rows.reduce((a, s) => ({ revenue: a.revenue + s.revenue, energy: a.energy + s.energy, sessions: a.sessions + s.sessions, attempts: a.attempts + (s.attempts || 0), failures: a.failures + s.failures }), { revenue: 0, energy: 0, sessions: 0, attempts: 0, failures: 0 });
     const periodLabel = month ? UBY.state.api.monthName(month) : "Acumulado";
     // Faturamento por kW instalado (R$/kW/mês) de cada ponto próprio; parceiros e fora da operação ficam "—".
     let kw = null;
@@ -46,7 +46,7 @@
           const cap = rows.reduce((s, r) => s + capOf(r), 0); const used = rows.reduce((s, r) => s + (Number(r.occupancy) || 0) / 100 * capOf(r), 0);
           return kpi("Ocupação média", cap > 0 ? fmt.pct(used / cap * 100) : "—", "ponderada pela potência e horário de cada estação", "", "lead big"); })()}
         ${kpi("Faturamento", fmt.brl(tot.revenue), `${rows.length} estação(ões) no filtro`, "", "lead big")}
-        ${kpi("Recargas", fmt.int(tot.sessions), "todas as tentativas registradas")}
+        ${kpi("Recargas", fmt.int(tot.sessions), `válidas · ${fmt.int(tot.attempts)} tentativas registradas`)}
         ${kpi("Energia", fmt.kwh0(tot.energy), "", "", "warn")}
         ${kpi("Falhas", fmt.int(tot.failures), "com status de falha", "", tot.failures ? "bad" : "")}
         ${kpi("Faturamento por kW", perKwFmt(kw?.network?.perKw), kw ? `por mês · rede UBY · ${fmt.int(kw.network.power)} kW${kw.live ? " · mês pelo ritmo" : ""}` : "", "", "lead")}
@@ -54,11 +54,11 @@
 
       <section class="section" style="padding:0;overflow:hidden">
         <div class="table-wrap" style="border:0;border-radius:0"><table>
-          <thead><tr><th>Estação</th><th>Origem</th><th class="num">Faturamento</th><th class="num">Recargas</th><th class="num">Válidas</th><th class="num">Energia</th><th class="num">Clientes</th><th class="num">Ticket</th><th>Ocupação</th><th class="num" title="Faturamento ÷ kW instalados, por mês de operação (potência de cada mês; mês em andamento pelo ritmo)">R$/kW/mês</th><th class="num">Disponib.</th><th class="num">Falhas</th><th>Última recarga</th></tr></thead>
+          <thead><tr><th>Estação</th><th>Origem</th><th class="num">Faturamento</th><th class="num">Recargas</th><th class="num" title="Todas as linhas importadas, inclusive falhas e recargas curtas ou zeradas">Tentativas</th><th class="num">Energia</th><th class="num">Clientes</th><th class="num">Ticket</th><th>Ocupação</th><th class="num" title="Faturamento ÷ kW instalados, por mês de operação (potência de cada mês; mês em andamento pelo ritmo)">R$/kW/mês</th><th class="num">Disponib.</th><th class="num">Falhas</th><th>Última recarga</th></tr></thead>
           <tbody>${rows.map(s => { const o = originOf(s); return `<tr class="clickable" data-unit="${esc(s.workId)}" data-station="${esc(s.station)}">
             <td><strong>${esc(s.station)}</strong><small>${esc(s.workName)}${s.power ? ` · ${fmt.int(s.power)} kW` : ""}</small></td>
             <td><span class="badge ${o.cls}">${o.label}</span></td>
-            <td class="num">${fmt.brl(s.revenue)}</td><td class="num">${fmt.int(s.sessions)}</td><td class="num">${fmt.int(s.valid)}</td><td class="num">${fmt.kwh0(s.energy)}</td>
+            <td class="num">${fmt.brl(s.revenue)}</td><td class="num">${fmt.int(s.sessions)}</td><td class="num">${fmt.int(s.attempts)}</td><td class="num">${fmt.kwh0(s.energy)}</td>
             <td class="num">${fmt.int(s.clients)}</td><td class="num">${fmt.brl(s.avgTicket)}</td>
             <td><div style="display:flex;align-items:center;gap:8px;min-width:130px"><div class="bar ${s.bandClass}" style="flex:1"><span style="width:${Math.min(s.occupancy, 100)}%"></span></div><strong>${fmt.pct1(s.occupancy)}</strong></div></td>
             <td class="num">${(() => { const k = kwOf(s); return k && k.perKw != null ? `<div style="display:flex;align-items:center;gap:6px;justify-content:flex-end"><div class="bar" style="width:48px"><span style="width:${Math.min(k.perKw / kwMax * 100, 100)}%"></span></div><strong>${fmt.brl0(k.perKw)}</strong></div>` : "—"; })()}</td>
@@ -220,20 +220,20 @@
       <div class="grid g6" style="margin-bottom:18px">
         ${kpi("Ocupação", fmt.pct(d.occupancy), `${esc(d.band)} · ${fmt.n1(d.hours)} h disponíveis`, "", "lead big")}
         ${kpi("Faturamento", fmt.brl(m.revenue), `R$/kWh ${fmt.brl(m.revenuePerKwh)}`, "", "lead big")}
-        ${kpi("Recargas", fmt.int(m.sessions), `${fmt.int(m.valid)} válidas · tempo médio ${esc(m.avgDuration)}`)}
-        ${kpi("Energia", fmt.kwh(m.energy), `${fmt.n1(m.avgKwh)} kWh/recarga válida`, "", "warn")}
+        ${kpi("Recargas", fmt.int(m.sessions), `${fmt.int(m.attempts)} tentativas · tempo médio ${esc(m.avgDuration)}`)}
+        ${kpi("Energia", fmt.kwh(m.energy), `${fmt.n1(m.avgKwh)} kWh por recarga`, "", "warn")}
         ${kpi("Clientes", fmt.int(m.clients), `ticket ${fmt.brl(m.avgTicket)}${m.idleValue > 0 ? ` · ociosidade ${fmt.brl(m.idleValue)}` : ""}`)}
         ${kpi("Falhas", fmt.int(m.failed), `${fmt.int(m.shortOrZero)} curtas/zeradas`, "", m.failed ? "bad" : "")}
       </div>
       `}</div>
-      ${hasUse ? `<p class="source-line" style="margin:-6px 0 16px">${fmt.int(m.valid)} recargas válidas de ${fmt.int(m.sessions)} · ${fmt.int(m.clients)} clientes · ${fmt.int(m.shortOrZero)} curtas/zeradas · tempo médio ${esc(m.avgDuration)}</p>` : ""}
+      ${hasUse ? `<p class="source-line" style="margin:-6px 0 16px">${fmt.int(m.valid)} recargas válidas de ${fmt.int(m.attempts)} tentativas · ${fmt.int(m.clients)} clientes · ${fmt.int(m.shortOrZero)} curtas/zeradas · tempo médio ${esc(m.avgDuration)}</p>` : ""}
 
       <div class="split" id="secRitmo" style="margin-bottom:18px">
         <section class="section"><div class="section-head"><div><p class="kicker">Ritmo</p><h2>Série diária</h2></div></div><div class="chart-box"><canvas id="chUnitDaily"></canvas></div></section>
         <section class="section"><div class="section-head"><div><p class="kicker">Histórico</p><h2>Mês a mês</h2></div></div>
           <div class="table-wrap" style="max-height:260px"><table><thead><tr><th>Mês</th><th class="num">Faturamento</th>${kw ? '<th class="num">R$/kW</th>' : ""}<th class="num">Recargas</th><th class="num">Energia</th></tr></thead>
           <tbody>${d.monthly.slice().reverse().map(x => `<tr><td>${esc(x.label)}</td><td class="num">${fmt.brl(x.revenue)}</td>${kw ? `<td class="num">${perKwFmt(kw.monthly?.[x.key])}</td>` : ""}<td class="num">${fmt.int(x.sessions)}</td><td class="num">${fmt.kwh(x.energy)}</td></tr>`).join("")}</tbody></table></div>
-          ${d.connectors.length ? `<h3 style="margin:14px 0 8px">Conectores DC</h3><div class="list">${d.connectors.map(c => `<div class="list-row"><span>${esc(c.label)} <small>· ${c.sessions} sessões · ${fmt.kwh0(c.energy)}${c.failures ? ` · ${c.failures} falhas` : ""}${(c.platforms || []).length > 1 ? ` · ${c.platforms.map(p => `${esc(p.platform)} ${p.sessions}`).join(" · ")}` : ""}</small>${(c.names || []).length > 1 ? `<small style="display:block;color:var(--uby-muted)" title="${esc(c.names.join(" | "))}">mesma pistola com ${c.names.length} nomes nas planilhas</small>` : ""}</span><strong>${fmt.brl(c.revenue)}</strong></div>`).join("")}</div>` : ""}
+          ${d.connectors.length ? `<h3 style="margin:14px 0 8px">Conectores DC</h3><div class="list">${d.connectors.map(c => `<div class="list-row"><span>${esc(c.label)} <small>· ${c.sessions} recarga(s) · ${fmt.kwh0(c.energy)}${c.failures ? ` · ${c.failures} falhas` : ""}${(c.platforms || []).length > 1 ? ` · ${c.platforms.map(p => `${esc(p.platform)} ${p.sessions}`).join(" · ")}` : ""}</small>${(c.names || []).length > 1 ? `<small style="display:block;color:var(--uby-muted)" title="${esc(c.names.join(" | "))}">mesma pistola com ${c.names.length} nomes nas planilhas</small>` : ""}</span><strong>${fmt.brl(c.revenue)}</strong></div>`).join("")}</div>` : ""}
         </section>
       </div>
 

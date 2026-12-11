@@ -330,12 +330,16 @@
   // serve para separar cliente novo (primeira recarga da vida na UBY) de cliente que voltou.
   // sameDays: corta os dois períodos no mesmo número de dias (mês em andamento × mês fechado).
   const addDays = (day, n) => new Date(Date.parse(`${day}T00:00:00Z`) + n * DAY).toISOString().slice(0, 10);
+  // Regra única das telas (usuário, 10/12/2026): faturamento e energia = soma de TODAS as linhas;
+  // recargas e clientes = só as recargas válidas (s.exec = isExecutedCharge, cortesia inclusa);
+  // ticket = faturamento ÷ recargas. Sem s.exec (dados antigos), vale s.valid.
   function comparePeriods(sessions, a, b, o) {
     const sameDays = !!(o && o.sameDays);
-    const valid = sessions.filter(s => s.valid && s.day);
+    const isExec = s => (s.exec === undefined ? !!s.valid : !!s.exec);
+    const valid = sessions.filter(s => s.day);
     const lastDay = valid.reduce((m, s) => (s.day > m ? s.day : m), "");
     const firstEver = new Map();
-    valid.forEach(s => { if (s.key && !(firstEver.get(s.key) <= s.day)) firstEver.set(s.key, s.day); });
+    valid.forEach(s => { if (isExec(s) && s.key && !(firstEver.get(s.key) <= s.day)) firstEver.set(s.key, s.day); });
     // Dias que já passaram de cada período (um período no futuro ou em andamento para na última recarga importada).
     const span = p => { const end = p.to < lastDay ? p.to : lastDay; return Math.max(0, dayIndex(end) - dayIndex(p.from) + 1); };
     const full = p => Math.max(0, dayIndex(p.to) - dayIndex(p.from) + 1);
@@ -348,31 +352,42 @@
     const nowD = new Date(o && o.now ? o.now : Date.now()), pad2 = n => String(n).padStart(2, "0");
     const today = `${nowD.getFullYear()}-${pad2(nowD.getMonth() + 1)}-${pad2(nowD.getDate())}`;
     const minuteOf = t => { const d = new Date(t); return d.getHours() * 60 + d.getMinutes(); };
-    let cutMinute = null;
+    // Corte = "agora" (o.now = relógio limitado à última importação, o mesmo das outras telas);
+    // sem o.now, o horário da última recarga importada de hoje.
+    // Com o.now o corte é ao milissegundo (início < agora), igual a comparisonWindow no motor.
+    let cutMinute = null, cutMs = null;
+    const msOfDay = t => { const d = new Date(t); return t - new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
     if (sameDays && lastDay === today && (wa.toUsed === lastDay || wb.toUsed === lastDay)) {
       const lastT = valid.reduce((m, s) => (s.day === lastDay && num(s.t) > m ? num(s.t) : m), 0);
-      if (lastT) cutMinute = minuteOf(lastT);
+      if (o && o.now) { cutMinute = minuteOf(nowD.getTime()); cutMs = msOfDay(nowD.getTime()); }
+      else if (lastT) cutMinute = minuteOf(lastT);
     }
-    const inTime = (s, w) => cutMinute === null || s.day !== w.toUsed || !s.t || minuteOf(s.t) <= cutMinute;
+    const inTime = (s, w) => cutMinute === null || s.day !== w.toUsed || !s.t
+      || (cutMs !== null ? msOfDay(num(s.t)) < cutMs : minuteOf(s.t) <= cutMinute);
     const pick = w => valid.filter(s => s.day >= w.from && s.day <= w.toUsed && w.days > 0 && w.match(s) && inTime(s, w));
 
     function summarize(w, list) {
       const clients = new Map(), sites = new Map(), daily = Array(w.days).fill(0), activeDays = new Set();
-      let revenue = 0, kwh = 0;
+      let revenue = 0, kwh = 0, n = 0;
+      const allClients = new Map();
       list.forEach(s => {
-        revenue += num(s.revenue); kwh += num(s.kwh); activeDays.add(s.day);
+        const ok = isExec(s);
+        revenue += num(s.revenue); kwh += num(s.kwh); if (ok) { n += 1; activeDays.add(s.day); }
         const i = dayIndex(s.day) - dayIndex(w.from);
         if (i >= 0 && i < daily.length) daily[i] += num(s.revenue);
         if (s.key) {
-          let c = clients.get(s.key);
-          if (!c) { c = { key: s.key, name: s.name, phone: s.phone, n: 0, kwh: 0, revenue: 0, sites: {} }; clients.set(s.key, c); }
-          c.n += 1; c.kwh += num(s.kwh); c.revenue += num(s.revenue); c.sites[s.site] = (c.sites[s.site] || 0) + 1;
+          let c = allClients.get(s.key);
+          if (!c) { c = { key: s.key, name: s.name, phone: s.phone, n: 0, kwh: 0, revenue: 0, sites: {} }; allClients.set(s.key, c); }
+          c.kwh += num(s.kwh); c.revenue += num(s.revenue);
+          if (ok) { c.n += 1; c.sites[s.site] = (c.sites[s.site] || 0) + 1; }
         }
         let st = sites.get(s.ref || s.site);
         if (!st) { st = { ref: s.ref || s.site, site: s.site, sessions: 0, kwh: 0, revenue: 0, clients: new Set() }; sites.set(st.ref, st); }
-        st.sessions += 1; st.kwh += num(s.kwh); st.revenue += num(s.revenue); if (s.key) st.clients.add(s.key);
+        st.kwh += num(s.kwh); st.revenue += num(s.revenue); if (ok) { st.sessions += 1; if (s.key) st.clients.add(s.key); }
       });
-      const n = list.length, days = Math.max(1, w.days);
+      // Cliente = quem teve ao menos uma recarga válida no período (R$ dele inclui todas as linhas).
+      allClients.forEach((c, k) => { if (c.n > 0) clients.set(k, c); });
+      const days = Math.max(1, w.days);
       const newClients = [...clients.keys()].filter(k => firstEver.get(k) >= w.from).length;
       let acc = 0;
       return {

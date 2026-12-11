@@ -8,7 +8,9 @@
 
   function originPanel(kind, title, subtitle, tag, b) {
     const c = b.comparison;
-    const d = (cur, prev, opts = {}) => delta(cur, prev, { hasBase: c.hasBase, ...opts });
+    // Seta com o mesmo período anterior das outras telas ("vs Out/2026 (1-13) até 20:40").
+    const vs = String(c.label || "").includes("vs ") ? c.label.slice(c.label.indexOf("vs ")) : undefined;
+    const d = (cur, prev, opts = {}) => delta(cur, prev, { hasBase: c.hasBase, ...(vs ? { label: vs } : {}), ...opts });
     const isDc = kind === "dc";
     return `
       <article class="panel ${kind} ${isDc ? "fill" : ""}">
@@ -26,7 +28,7 @@
           ${mini("kWh médio / recarga", `${fmt.n1(b.avgKwh)} kWh`, "somente sessões válidas", d(c.current.avgKwh, c.previous.avgKwh))}
           ${mini("Tempo médio", esc(b.avgDurationLabel), `${fmt.int(b.durationSessions)} sessão(ões) com duração`, d(c.current.avgDuration, c.previous.avgDuration))}
           ${mini("Média por dia", fmt.n1(b.perDay), isDc ? esc(b.perDayByStation.slice(0, 3).map(r => `${r.station}: ${fmt.n1(r.perDay)}/dia`).join(" · ")) : "recargas por dia", d(c.current.perDay, c.previous.perDay))}
-          ${mini("Disponibilidade real", fmt.pct(b.availability), `${fmt.int(b.validSessions)} de ${fmt.int(b.sessions)} tentativas viraram recarga`)}
+          ${mini("Disponibilidade real", fmt.pct(b.availability), `${fmt.int(b.sessions)} de ${fmt.int(b.attempts)} tentativas viraram recarga`)}
           ${mini(`Falhas ${kindLabel(kind)}`, fmt.int(b.failures), `${fmt.pct(b.failureRate)} das tentativas`, d(c.current.failedCount, c.previous.failedCount, { inverse: true }))}
           ${mini("Melhor unidade", `<span title="${esc(b.best?.station || "")}">${esc(b.best ? UBY.shortStation(b.best.station) : "—")}</span>`, b.best ? fmt.brl(b.best.revenue) : "sem dados no período")}
           ${mini("Participação na rede", fmt.pct(b.revenueShare), `do faturamento · ${fmt.pct(b.networkShare)} das recargas do consolidado`)}
@@ -72,9 +74,10 @@
     const rg = companyRange(probe.bounds);
     const res = UBY.data("companyResults", { start: rg.start, end: rg.end, unit: co.mode });
     const key = co.sort === "energy" ? "energy" : "revenue";
-    const dd = (cur, prev) => delta(cur, prev, { hasBase: true, label: "vs período anterior" });
-    const curLabel = res.range?.cut ? ` · até ${new Date(res.range.end).toLocaleDateString("pt-BR")}` : "";
-    const prevLabel = res.range ? `${new Date(res.range.prevStart).toLocaleDateString("pt-BR")} a ${new Date(res.range.prevEnd).toLocaleDateString("pt-BR")}` : "—";
+    // Período anterior com o mesmo corte (mesmo dia e horário), o mesmo de todas as telas.
+    const dd = (cur, prev) => delta(cur, prev, { hasBase: true, label: res.range?.label || "vs período anterior" });
+    const curLabel = res.range?.cut ? ` · até ${new Date(res.range.last).toLocaleDateString("pt-BR")}${res.range.cutTime ? ` ${res.range.cutTime}` : ""}` : "";
+    const prevLabel = res.range ? `${new Date(res.range.prevStart).toLocaleDateString("pt-BR")} a ${new Date(res.range.prevLast).toLocaleDateString("pt-BR")}${res.range.cutTime ? ` até ${res.range.cutTime}` : ""}` : "—";
     const withOp = res.groups.flatMap(g => g.units.map(u => ({ ...u, op: g.id })));
     const opBadge = id => `<span class="badge ${OP_BADGE[id][0]}">${OP_BADGE[id][1]}</span>`;
     const unitLink = u => `<a class="co-name" href="#/unidades/${encodeURIComponent(u.workId)}/${encodeURIComponent(u.station)}"><span class="badge ${u.kind === "ac" ? "ac" : "dc"}">${u.kind === "ac" ? "AC" : "DC"}</span> ${esc(u.station)} ${u.op ? opBadge(u.op) : ""} <small>${u.power ? `${fmt.int(u.power)} kW · ` : ""}${fmt.int(u.sessions)} recargas${u.failures ? ` · ${u.failures} falha(s)` : ""}</small></a>`;
@@ -196,7 +199,9 @@
     // Comparação sempre com o dia anterior do calendário (mesma base dos cartões e da rede).
     const prevDate = fromYmd(day.key); prevDate.setDate(prevDate.getDate() - 1);
     const prevTxt = prevDate.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
-    const dd = (cur, prev, opts = {}) => delta(cur, prev || 0, { hasBase: true, label: `vs ${prevTxt}`, ...opts });
+    // Hoje: o dia anterior conta só até o mesmo horário (day.compareLabel diz "vs dd/mm até HH:MM").
+    const cmpLabel = day.compareLabel || `vs ${prevTxt}`;
+    const dd = (cur, prev, opts = {}) => delta(cur, prev || 0, { hasBase: true, label: cmpLabel, ...opts });
     const net = res.network[dt.scope] || res.network.uby;
     const nd = net.day, np = net.previous || {};
     const sumH = (i, k) => list.reduce((s, u) => s + (Number(u.hourly[i][k]) || 0), 0);
@@ -236,7 +241,7 @@
         <span class="dt-legend"><i class="dt-lg-rev"></i>Faturamento <i class="dt-lg-occ"></i>Em uso na hora</span>
       </div>
       <div class="daily-strip dt-strip">
-        <div class="daily-date"><small>${esc(when.toLocaleDateString("pt-BR", { weekday: "long" }))}${day.isToday ? " · até agora" : ""}</small><strong>${esc(when.toLocaleDateString("pt-BR", { day: "2-digit", month: "long" }))}</strong><span>comparado a ${esc(prevTxt)}</span></div>
+        <div class="daily-date"><small>${esc(when.toLocaleDateString("pt-BR", { weekday: "long" }))}${day.isToday ? " · até agora" : ""}</small><strong>${esc(when.toLocaleDateString("pt-BR", { day: "2-digit", month: "long" }))}</strong><span>comparado a ${esc(cmpLabel.replace(/^vs /, ""))}</span></div>
         ${kpi("Ocupação do dia", fmt.pct1(totOcc), `${fmt.int(list.filter(u => u.sessions).length)} de ${fmt.int(list.length)} carregador(es) com recarga`, dd(totOcc, totPrevOcc), "lead dt-kpi-occ")}
         ${kpi("Faturamento do dia", fmt.brl(nd.revenue), "", dd(nd.revenue, np.revenue), "lead")}
         ${kpi("Recargas válidas", fmt.int(nd.sessions), "", dd(nd.sessions, np.sessions))}
