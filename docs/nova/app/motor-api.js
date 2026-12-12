@@ -755,6 +755,27 @@
         use: Math.min(x.busyMin, cap) / cap * 100, occupancy: power > 0 ? Math.min(x.energy / power * 100, 100) : 0 }));
     };
 
+    // Origem de cada recarga (plataforma que vendeu): Spott, Raio, Move...
+    // Move não grava a plataforma: vem pelo arquivo "relatorio-recargas" ou pelo tipo de pagamento.
+    const originOf = c => {
+      let p = "";
+      try { p = typeof rechargeSourcePlatform === "function" ? rechargeSourcePlatform(c) : ""; } catch (_) { p = ""; }
+      p = p || safeText(c.sourcePlatform || c.platform).trim();
+      if (p) return p;
+      if (/relatorio-recargas/i.test(safeText(c._file)) || /^(wallet|pagbank)/i.test(safeText(c.paymentType).trim())) return "Move";
+      return "Outra";
+    };
+    const originsOf = charges => {
+      const m = new Map();
+      charges.forEach(c => {
+        const k = originOf(c);
+        const g = m.get(k) || { origin: k, revenue: 0, sessions: 0 };
+        g.revenue += Number(c.revenue || 0); if (isExecutedCharge(c)) g.sessions += 1;
+        m.set(k, g);
+      });
+      return [...m.values()].filter(g => g.revenue > 0 || g.sessions > 0).sort((a, b) => b.revenue - a.revenue);
+    };
+
     const GROUP = u => !u.included ? "outside" : u.model === "third_party_management" ? "partner"
       : ["management_only", "p3_society"].includes(u.model) ? "p3" : "uby";
 
@@ -780,6 +801,7 @@
         occupancy: capNow > 0 ? cur.energy / capNow * 100 : 0,
         prevRevenue: prev.revenue, prevEnergy: prev.energy, prevSessions: prev.sessions, prevValid: prev.valid, prevAttempts: prev.attempts, prevMaxKWh: capPrev,
         prevOccupancy: capPrev > 0 ? prev.energy / capPrev * 100 : 0,
+        origins: originsOf(today),
         lastStart: iso(today.map(c => c.startDate).filter(valid).sort((a, b) => b - a)[0] || null),
         points: Math.max(1, Number(config.acChargers || 0) + Number(config.dcChargers || 0), Number(config.acPlugs || 0) + Number(config.dcPlugs || 0)),
         hourly: spread(today, power, Math.max(1, Number(config.acChargers || 0) + Number(config.dcChargers || 0), Number(config.acPlugs || 0) + Number(config.dcPlugs || 0))) };
@@ -799,7 +821,8 @@
       const days = dailySeries(scoped, history);
       const pick = k => { const r = days.find(x => x.key === k); return r ? { revenue: r.revenue, energy: r.energy, sessions: r.sessions, clients: r.clients, newClients: r.newClients, failures: r.failures } : null; };
       const prevKeyDay = `${prevStart.getFullYear()}-${String(prevStart.getMonth() + 1).padStart(2, "0")}-${String(prevStart.getDate()).padStart(2, "0")}`;
-      return { day: pick(key) || { revenue: 0, energy: 0, sessions: 0, clients: 0, newClients: 0, failures: 0 }, previous: pick(prevKeyDay) };
+      return { day: pick(key) || { revenue: 0, energy: 0, sessions: 0, clients: 0, newClients: 0, failures: 0 }, previous: pick(prevKeyDay),
+        origins: originsOf(history.filter(c => inDay(c, dayStart, dayEnd))) };
     };
     const network = { uby: networkFor(g => g === "uby"), partner: networkFor(g => g === "partner"), geral: networkFor(() => true) };
 
