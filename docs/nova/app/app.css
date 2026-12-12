@@ -421,11 +421,15 @@ a.dt-name:hover strong{text-decoration:underline}
 .dt-hours{display:flex;justify-content:space-between;color:var(--uby-muted);font-size:9px;margin-top:-3px}
 .dt-foot{color:var(--uby-muted);font-size:10.5px;margin-top:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dt-origin{display:block;color:var(--uby-muted);font-size:10px;font-weight:500;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.dt-orig-list{display:flex;flex-direction:column;gap:6px;margin-top:8px}
-.dt-orig-list div{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:baseline;font-size:14px}
-.dt-orig-list b{color:var(--uby-forest);font-weight:800;min-width:3.6em}
+.dt-orig-list{display:flex;flex-direction:column;gap:7px;margin-top:8px}
+.dt-orig-list div{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:6px;row-gap:0;font-size:13.5px;min-width:0}
+.dt-orig-list b{color:var(--uby-forest);font-weight:800;min-width:3.1em}
 .dt-orig-list span{color:var(--uby-ink);font-weight:600}
-.dt-orig-list em{font-style:normal;color:var(--uby-muted);font-size:12.5px;white-space:nowrap}
+.dt-orig-list em{font-style:normal;color:var(--uby-muted);font-size:12.5px;white-space:nowrap;margin-left:auto}
+/* Com o cartão de origem são 8 blocos: 4 por linha (2 linhas certinhas) acima do celular, 2 por linha no celular. */
+@media(min-width:861px){.daily-strip.dt-strip.dt-has-origin{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.dt-strip .delta{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dt-nums .delta small{text-transform:none;letter-spacing:0}
 .dt-bad{color:var(--uby-red);font-weight:700}
 .dt-legend{display:inline-flex;align-items:center;gap:6px;color:var(--uby-muted);font-size:11px}
 .dt-legend i{display:inline-block;width:16px;height:0;border-top:2px solid var(--uby-green);margin-left:6px}

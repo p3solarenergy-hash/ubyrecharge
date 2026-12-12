@@ -224,7 +224,7 @@
       const total = o.reduce((t, x) => t + x.revenue, 0);
       if (!o.length || total <= 0) return "";
       return `<article class="kpi dt-kpi-origin"><span class="k">Origem do faturamento</span><div class="dt-orig-list">${o.map(x =>
-        `<div><b>${fmt.pct1(x.revenue / total * 100)}</b><span>${esc(x.origin)}</span><em>${fmt.brl(x.revenue)}</em></div>`).join("")}</div></article>`;
+        `<div><b>${fmt.pct1(x.revenue / total * 100)}</b><span>${esc(x.origin)}</span><em>${fmt.brl0(x.revenue)}</em></div>`).join("")}</div></article>`;
     };
     const lastTxt = u => u.lastStart ? `última às ${new Date(u.lastStart).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` : "sem recarga no dia";
 
@@ -249,7 +249,7 @@
         <span class="spacer"></span>
         <span class="dt-legend"><i class="dt-lg-rev"></i>Faturamento <i class="dt-lg-occ"></i>Em uso na hora</span>
       </div>
-      <div class="daily-strip dt-strip">
+      <div class="daily-strip dt-strip ${originCard(net.origins) ? "dt-has-origin" : ""}">
         <div class="daily-date"><small>${esc(when.toLocaleDateString("pt-BR", { weekday: "long" }))}${day.isToday ? " · até agora" : ""}</small><strong>${esc(when.toLocaleDateString("pt-BR", { day: "2-digit", month: "long" }))}</strong><span>comparado a ${esc(cmpLabel.replace(/^vs /, ""))}</span></div>
         ${kpi("Ocupação do dia", fmt.pct1(totOcc), `${fmt.int(list.filter(u => u.sessions).length)} de ${fmt.int(list.length)} carregador(es) com recarga`, dd(totOcc, totPrevOcc), "lead dt-kpi-occ")}
         ${kpi("Faturamento do dia", fmt.brl(nd.revenue), "", dd(nd.revenue, np.revenue), "lead")}
