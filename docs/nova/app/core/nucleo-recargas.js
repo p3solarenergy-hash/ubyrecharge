@@ -1962,8 +1962,12 @@ function parseRechargeRow(row = [], layout = {}, file = {}) {
 // conector, Local, gateway, status e valor — sem kWh. "Reembolsado" é a sobra do Pix (o cliente paga
 // R$ 60 e recebe a diferença na hora): não é faturamento e fica de fora.
 // Cada transação "Aprovado" com valor vira uma recarga; o kWh e os minutos do dia são rateados pelo
-// valor (mesmo preço por kWh). Se as transações do dia não somarem o Bruto do dia, o dia é dividido
-// pelas Cargas, às 12:00 + i min. kWh e R$ somam exatamente o relatório. Sem motorista: fora de
+// valor (mesmo preço por kWh). Se as transações do dia não somarem o Bruto do dia, elas entram assim
+// mesmo (hora e cliente reais): a recarga ainda em andamento já tem o pagamento na aba Transações, mas
+// ainda não está no resumo do dia (11/12/2026: o dia inteiro virou 6 linhas às 12:00 sem nome). Se o
+// Bruto passar das transações, a diferença vira UMA linha "diferença do resumo diário". Só um dia sem
+// nenhuma transação é dividido pelas Cargas, às 12:00 + i min. A rodada seguinte substitui o dia
+// (ver importação: Raio troca os dias que o arquivo cobre). Sem motorista: fora de
 // clientes. paymentType "Raio" grava a operadora no Supabase (a taxa de 3% sai daí, no financeiro).
 
 const RAIO_COUNTS_FROM = new Date(2026, 10, 1);
@@ -2073,8 +2077,13 @@ function raioDailyCharges(rows = [], layout = {}, file = {}) {
   [...days.values()].sort((a, b) => a.key.localeCompare(b.key)).forEach(day => {
     const tx = day.tx.sort((a, b) => a.date - b.date);
     const txSum = tx.reduce((s, t) => s + t.value, 0);
-    const useTx = tx.length > 0 && (day.txOnly || Math.abs(txSum - day.gross) < 0.05);
-    const items = useTx ? tx : Array.from({ length: Math.max(day.count, 1) }, (_, k) => ({ date: new Date(day.date.getFullYear(), day.date.getMonth(), day.date.getDate(), 12, k) }));
+    const useTx = tx.length > 0;
+    // Bruto do resumo acima das transações: o que falta entra numa linha só, sem cliente.
+    const restGross = useTx && !day.txOnly ? Math.round((day.gross - txSum) * 100) / 100 : 0;
+    const rest = restGross >= 0.05
+      ? [{ date: new Date(day.date.getFullYear(), day.date.getMonth(), day.date.getDate(), 12, 0), value: restGross, rest: true }]
+      : [];
+    const items = useTx ? [...tx, ...rest] : Array.from({ length: Math.max(day.count, 1) }, (_, k) => ({ date: new Date(day.date.getFullYear(), day.date.getMonth(), day.date.getDate(), 12, k) }));
     const weights = useTx ? items.map(t => t.value) : items.map(() => 1);
     const brl = useTx ? items.map(t => t.value) : allocate(day.gross, weights, 100);
     const kwh = allocate(day.energy, weights, 1000);
@@ -2093,17 +2102,19 @@ function raioDailyCharges(rows = [], layout = {}, file = {}) {
       const station = workStation;
       out.push({
         workId: currentWorkId, workName: currentWorkName, _file: file.name, sourcePlatform: 'Raio',
-        id: useTx
+        id: t.rest
+          ? `raio:${day.key}:diferenca`
+          : useTx
           ? `raio:${t.charger || 'carregador'}:${t.conn || '-'}:${dayKeyOf(origDate)}T${pad(origDate.getHours())}${pad(origDate.getMinutes())}${pad(origDate.getSeconds())}`
           : `raio:${day.key}:${k + 1}`,
         station, rawStation: `RAIO | ${station}`, connType: t.conn ? `Conector ${t.conn}` : '',
         userName: t.client || '', userEmail: t.email || '', userPhone: t.phone || '',
         startStr: brDate(startDate), endStr: brDate(endDate), startDate, endDate,
         duration: fmtDur(mins[k]), energyKWh: kwh[k], revenue: brl[k],
-        paymentType: 'Raio', paymentMethod: useTx ? (t.gateway || 'Pix') : '', paymentStatus: 'Pago',
+        paymentType: 'Raio', paymentMethod: useTx && !t.rest ? (t.gateway || 'Pix') : '', paymentStatus: 'Pago',
         idleTime: idle[k] ? fmtDur(idle[k]) : '', idleValue: 0,
         voucher: '', rating: '', reviewComment: '', vehicleBrand: '', vehicleModel: '', failureReason: '',
-        rawStatus: useTx ? `Raio · ${t.gateway || 'Pix'}` : 'Raio · resumo diário'
+        rawStatus: t.rest ? 'Raio · diferença do resumo diário' : useTx ? `Raio · ${t.gateway || 'Pix'}` : 'Raio · resumo diário'
       });
     });
   });
@@ -2238,12 +2249,24 @@ async function readFile(file) {
         allCharges = allCharges.filter(charge => !importedMonths.has(chargeMonthKey(charge)));
       } else {
         const importedKeys = new Set(importedCharges.map(rechargeUniqueKey));
+        // Raio: cada arquivo traz o mês até a data do download (o nome muda todo dia). Os dias que o
+        // arquivo cobre substituem as linhas da Raio já gravadas nesses dias; senão uma linha provisória
+        // de um arquivo anterior (dia sem transações, diferença do resumo) ficaria junto com as reais.
+        const raioDayOf = charge => {
+          const d = charge.startDate && typeof charge.startDate.getTime === 'function'
+            ? charge.startDate
+            : (charge.startIso ? new Date(charge.startIso) : parseDate(charge.startStr));
+          return d && !Number.isNaN(d.getTime()) ? `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}` : '';
+        };
+        const isRaioCharge = charge => charge.sourcePlatform === 'Raio' || /^raio:/.test(safeText(charge.id));
+        const raioDays = layout.type === 'raio' ? new Set(importedCharges.map(raioDayOf).filter(Boolean)) : new Set();
         const before = allCharges.length;
         allCharges = allCharges.filter(charge => {
           const sameImportedMonth = importedMonths.has(chargeMonthKey(charge));
           const sameFileMonth = sameImportedMonth && ((charge._fileKey && charge._fileKey === sourceKey) || (!charge._fileKey && charge._file === file.name));
           const duplicateCharge = sameImportedMonth && importedKeys.has(rechargeUniqueKey(charge));
-          return !sameFileMonth && !duplicateCharge;
+          const raioDayReplaced = raioDays.size > 0 && isRaioCharge(charge) && raioDays.has(raioDayOf(charge));
+          return !sameFileMonth && !duplicateCharge && !raioDayReplaced;
         });
         duplicateCount = before - allCharges.length;
       }
