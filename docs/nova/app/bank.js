@@ -370,7 +370,7 @@
       const [ny, nm] = nextMonth(y, m);
       lines.push({ id: `ptaxauto-pc-${mk}`, kind: "pc", period: mk, base, amount: r2(r2(base * t.pis) + r2(base * t.cofins)),
         name: `PIS/COFINS · ${MES[m - 1]}/${y} (${brl((t.pis + t.cofins) * 100)}% do recebido)`,
-        supplier: `Receita Federal · sobre R$ ${brl(base)} recebidos em ${MES[m - 1]}/${y}`, dueDate: backToBusinessDay(ny, nm, 25) });
+        supplier: `Receita Federal · sobre R$ ${brl(base)} recebidos em ${MES[m - 1]}/${y}`, category: "Impostos", dueDate: backToBusinessDay(ny, nm, 25) });
       const q = Math.ceil(m / 3), qk = `${y}-Q${q}`;
       quarters[qk] = quarters[qk] || { y, q, base: 0 };
       quarters[qk].base = r2(quarters[qk].base + base);
@@ -384,7 +384,7 @@
       const lastDay = new Date(Date.UTC(ny, nm, 0)).getUTCDate();
       lines.push({ id: `ptaxauto-ic-${qk}`, kind: "ic", period: qk, base, amount: r2(r2(presumed * t.irpj) + adicional + r2(presumed * t.csll)),
         name: `IRPJ/CSLL · ${q}º tri/${y} (${brl(t.presumption * (t.irpj + t.csll) * 100)}% do recebido)`,
-        supplier: `Receita Federal · sobre R$ ${brl(base)} recebidos no trimestre${adicional ? ` · inclui adicional de IRPJ R$ ${brl(adicional)}` : ""}`,
+        supplier: `Receita Federal · sobre R$ ${brl(base)} recebidos no trimestre${adicional ? ` · inclui adicional de IRPJ R$ ${brl(adicional)}` : ""}`, category: "Impostos",
         dueDate: backToBusinessDay(ny, nm, lastDay) });
     });
     return { lines, warnings, byMonth };
