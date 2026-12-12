@@ -947,7 +947,8 @@
   // Dia local AAAA-MM-DD (as regras de taxa da Raio mudam por data).
   const localDayKey = d => d instanceof Date && !Number.isNaN(d.getTime()) ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}` : "";
   function chargeBreakdown(charges = []) {
-    const clientKey = c => safeText(c.userEmail).trim().toLowerCase() || safeText(c.userName).trim().toLowerCase();
+    // Mesma identidade do resto da plataforma (une Raio × Spott, e-mail/telefone e ligações manuais).
+    const clientKey = c => clientKeyFromCharge(c) || safeText(c.userEmail).trim().toLowerCase() || safeText(c.userName).trim().toLowerCase();
     const totals = { revenue: sumBy(charges, c => c.revenue), energy: sumBy(charges, c => c.energyKWh), sessions: charges.filter(isExecutedCharge).length,
       lines: charges.length, unknownMethod: charges.filter(c => paymentMethodOf(c) === "Não informado").length };
     const group = keyOf => {
@@ -1002,6 +1003,8 @@
       const k = clientKey(c) || "__sem__";
       const x = cMap.get(k) || { key: k, name: k === "__sem__" ? "Sem identificação (sem motorista na planilha)" : clientDisplayName(c), email: safeText(c.userEmail).trim(),
         vehicle: "", sessions: 0, lines: 0, energy: 0, revenue: 0, pricedEnergy: 0, pricedRevenue: 0, methods: {}, operators: {}, coupons: {}, first: null, last: null, minP: Infinity, maxP: 0 };
+      // Cliente unido: mostra o nome mais completo e o e-mail de qualquer das plataformas.
+      if (k !== "__sem__") { const nm = clientDisplayName(c); if (nm.length > x.name.length && !/^cliente sem nome$/i.test(nm)) x.name = nm; if (!x.email) x.email = safeText(c.userEmail).trim(); }
       x.lines++; if (isExecutedCharge(c)) x.sessions++;
       x.energy += Number(c.energyKWh || 0); x.revenue += Number(c.revenue || 0);
       const v = [c.vehicleBrand, c.vehicleModel].filter(Boolean).join(" ").trim(); if (v) x.vehicle = v;
