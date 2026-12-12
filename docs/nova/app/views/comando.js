@@ -219,6 +219,13 @@
     const badge = u => u.group === "partner" ? `<span class="badge partner">Parceiro</span>` : u.group === "p3" ? `<span class="badge neutral">Só gestão P3</span>` : u.group === "outside" ? `<span class="badge neutral">Fora da UBY</span>` : "";
     // Origem discreta: "via Spott" quando é uma só; "Spott R$ x · Raio R$ y" quando há mais de uma.
     const originTxt = (o = []) => !o.length ? "" : o.length === 1 ? `via ${esc(o[0].origin)}` : o.map(x => `${esc(x.origin)} ${fmt.brl(x.revenue)}`).join(" · ");
+    // Cartão "Origem do faturamento": % e R$ de cada plataforma no dia (ocupa o espaço ao lado de Falhas).
+    const originCard = (o = []) => {
+      const total = o.reduce((t, x) => t + x.revenue, 0);
+      if (!o.length || total <= 0) return "";
+      return `<article class="kpi dt-kpi-origin"><span class="k">Origem do faturamento</span><div class="dt-orig-list">${o.map(x =>
+        `<div><b>${fmt.pct1(x.revenue / total * 100)}</b><span>${esc(x.origin)}</span><em>${fmt.brl(x.revenue)}</em></div>`).join("")}</div></article>`;
+    };
     const lastTxt = u => u.lastStart ? `última às ${new Date(u.lastStart).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` : "sem recarga no dia";
 
     const card = u => `<article class="dt-card ${u.sessions ? "" : "dt-idle"}">
@@ -245,11 +252,12 @@
       <div class="daily-strip dt-strip">
         <div class="daily-date"><small>${esc(when.toLocaleDateString("pt-BR", { weekday: "long" }))}${day.isToday ? " · até agora" : ""}</small><strong>${esc(when.toLocaleDateString("pt-BR", { day: "2-digit", month: "long" }))}</strong><span>comparado a ${esc(cmpLabel.replace(/^vs /, ""))}</span></div>
         ${kpi("Ocupação do dia", fmt.pct1(totOcc), `${fmt.int(list.filter(u => u.sessions).length)} de ${fmt.int(list.length)} carregador(es) com recarga`, dd(totOcc, totPrevOcc), "lead dt-kpi-occ")}
-        ${kpi("Faturamento do dia", fmt.brl(nd.revenue), originTxt(net.origins), dd(nd.revenue, np.revenue), "lead")}
+        ${kpi("Faturamento do dia", fmt.brl(nd.revenue), "", dd(nd.revenue, np.revenue), "lead")}
         ${kpi("Recargas válidas", fmt.int(nd.sessions), "", dd(nd.sessions, np.sessions))}
         ${kpi("Energia entregue", fmt.kwh(nd.energy), "", dd(nd.energy, np.energy), "warn")}
         ${kpi("Clientes", fmt.int(nd.clients), `${fmt.int(nd.newClients)} novo(s)`, dd(nd.clients, np.clients))}
         ${kpi("Falhas registradas", fmt.int(nd.failures), "tentativas com falha", dd(nd.failures, np.failures, { inverse: true }), nd.failures ? "bad" : "")}
+        ${originCard(net.origins)}
       </div>
       ${list.length ? `<div class="dt-card dt-total">
           <div class="dt-name"><strong>${dt.scope === "uby" ? "Rede UBY" : dt.scope === "partner" ? "Parceiros" : "Todos os carregadores"} · hora a hora</strong> <small>faturamento somado e média de tempo em uso dos carregadores</small></div>

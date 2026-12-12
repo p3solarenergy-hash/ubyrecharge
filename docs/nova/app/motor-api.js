@@ -758,11 +758,12 @@
     // Origem de cada recarga (plataforma que vendeu): Spott, Raio, Move...
     // Move não grava a plataforma: vem pelo arquivo "relatorio-recargas" ou pelo tipo de pagamento.
     const originOf = c => {
-      let p = "";
-      try { p = typeof rechargeSourcePlatform === "function" ? rechargeSourcePlatform(c) : ""; } catch (_) { p = ""; }
-      p = p || safeText(c.sourcePlatform || c.platform).trim();
-      if (p) return p;
-      if (/relatorio-recargas/i.test(safeText(c._file)) || /^(wallet|pagbank)/i.test(safeText(c.paymentType).trim())) return "Move";
+      const direct = safeText(c.sourcePlatform || c.platform).trim();
+      if (direct) return direct;
+      const pt = safeText(c.paymentType).trim().toLowerCase(), file = safeText(c._file);
+      if (pt === "spott" || /lista-de-transacoes/i.test(file)) return "Spott";
+      if (pt === "raio" || /^raio:/i.test(safeText(c.id)) || /fechamento/i.test(file)) return "Raio";
+      if (/relatorio-recargas/i.test(file) || /^(wallet|pagbank)/i.test(pt)) return "Move";
       return "Outra";
     };
     const originsOf = charges => {
