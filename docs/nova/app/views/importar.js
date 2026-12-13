@@ -497,6 +497,30 @@
     } catch (err) { console.warn("Registro da importação automática não gravado:", err?.message || err); }
   }
 
+  // Cadastro diário de clientes (sem clique): no fim do dia (a partir das 18 h de Brasília), a primeira
+  // importação automática que rodar (robô ou manual) percorre todas as obras e cadastra em
+  // recharge_customers quem aparece nas recargas e ainda não está no cadastro. Uma vez por dia,
+  // controlado pelo app_audit_log (o navegador do robô não guarda nada entre rodadas).
+  // Se nenhuma rodada acontecer depois das 18 h, a primeira do dia seguinte faz a varredura.
+  const CADASTRO_ACAO = "cadastro_clientes_recargas";
+  async function cadastroDiario(robot) {
+    try {
+      const sb = window.UBY_SUPABASE.client();
+      if (!sb) return;
+      const { data: ult } = await sb.from("app_audit_log").select("created_at").eq("acao", CADASTRO_ACAO).order("created_at", { ascending: false }).limit(1);
+      const desde = ult?.[0]?.created_at ? (Date.now() - new Date(ult[0].created_at)) / 3600000 : Infinity;
+      const horaSP = Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/Sao_Paulo", hour: "numeric", hourCycle: "h23" }).format(new Date()));
+      if (!(desde > 20 && (horaSP >= 18 || desde > 30))) return;
+      const msg = await I().clientesDeTodasAsObras();
+      log(`Clientes (cadastro diário): ${msg}`, /pendente/i.test(msg) ? "bad" : "ok");
+      await I().gravar(async () => {
+        const { data } = await sb.auth.getUser();
+        await sb.from("app_audit_log").insert({ modulo: "recargas", entidade_tipo: "recharge_customers", entidade_id: "todas", acao: CADASTRO_ACAO,
+          resumo: { origem: robot ? "robo" : "manual", em: new Date().toISOString(), resultado: msg }, usuario_id: data?.user?.id || null, usuario_email: data?.user?.email || null });
+      });
+    } catch (err) { console.warn("Cadastro diário de clientes:", err?.message || err); }
+  }
+
   function publishState() {
     const a = ui.auto;
     window.UBY_SPOTT_STATE = {
@@ -605,7 +629,7 @@
           </div>
         </section>
         <section class="section" style="margin:0">
-          <div class="section-head"><div><p class="kicker">2 · Clientes</p><h2>Cadastro de clientes</h2><p>Automático: todo motorista que aparece nas recargas importadas (Spott, Move, Raio) já entra no cadastro. A planilha de clientes da Spott é opcional, só para completar CPF/telefone. Só clientes novos entram; os existentes ficam preservados.</p></div></div>
+          <div class="section-head"><div><p class="kicker">2 · Clientes</p><h2>Cadastro de clientes</h2><p>Automático: todo motorista que aparece nas recargas importadas (Spott, Move, Raio) já entra no cadastro, e no fim do dia a importação automática confere todas as obras. O botão abaixo é só para forçar agora. A planilha de clientes da Spott é opcional, só para completar CPF/telefone. Só clientes novos entram; os existentes ficam preservados.</p></div></div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
             <button class="btn" id="cliFromCharges">Cadastrar clientes de todas as recargas já importadas</button>
             <small id="cliFromChargesState" style="color:var(--uby-muted)"></small>
@@ -809,7 +833,7 @@ O motor ainda confere o Local oficial de cada obra antes de gravar.`)) { el.valu
       if (robot) a.groups.filter(g => g.status === "pronto" && (!g.auto || !g.workId || !g.month))
         .forEach(g => { g.status = "ignorado"; g.msg = "Sem destino certo: o robô não importa. Confira e importe manualmente."; });
       const todo = a.groups.filter(g => g.status === "pronto" && g.workId && g.month);
-      if (!todo.length) { if (a.groups.length) await logRun(w, robot); publishState(); return; }
+      if (!todo.length) { if (a.groups.length) await logRun(w, robot); await cadastroDiario(robot); publishState(); return; }
       const obras = new Set(todo.map(g => g.workId)).size;
       if (!robot && !confirm(`Importar ${todo.length} planilha(s) (${[...new Set(todo.map(g => g.platform))].join(" e ")}) em ${obras} obra(s), no modo "Consolidar no mês"?\n\nRecargas que já estão na base são reconhecidas e não duplicam. Cada importação pode ser desfeita no histórico de backups.`)) return;
       if (job.running) { a.errors = ["Já há uma importação em andamento (veja o aviso no canto da tela). Espere terminar."]; draw(target, w, works); return; }
@@ -862,6 +886,7 @@ O motor ainda confere o Local oficial de cada obra antes de gravar.`)) { el.valu
       jobEnd(problems ? `Importação terminou com ${problems} problema(s)` : "Importação concluída",
         `${okCount} gravada(s)${same ? `, ${same} já estava(m) na base` : ""}${problems ? `, ${problems} com problema — veja em Importar` : ""}.`, problems > 0);
       await logRun(w, robot);
+      await cadastroDiario(robot);
       publishState();
       if (okCount) { refreshPanels(); log(`Importação automática: ${okCount} de ${todo.length} planilha(s) gravadas. Painéis atualizados.`, "ok"); }
       draw(target, w, works);
