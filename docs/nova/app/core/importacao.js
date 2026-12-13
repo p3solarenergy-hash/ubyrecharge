@@ -83,7 +83,7 @@
       await gravar(async () => {
         try { await N.ensureCurrentWorkBaseReadyForImport(); }
         catch (err) { N.setFeedback("Importacao bloqueada: " + err.message, "up-error"); return; }
-        antes = new Set(S.allCharges || []);
+        antes = new Set((S.allCharges || []).map(c => c.id || c));
         for (const f of accepted) {
           f.month = month;
           f.importMode = mode;
@@ -91,7 +91,7 @@
           await N.readFile(f);
         }
       });
-      const novas = antes ? (S.allCharges || []).filter(c => !antes.has(c)) : [];
+      const novas = antes ? (S.allCharges || []).filter(c => !antes.has(c.id || c)) : [];
       const cadastro = novas.length ? await clientesDasRecargas(novas) : "";
       const st = estadoAgora();
       return cadastro ? { ...st, storage: [st.storage, cadastro].filter(Boolean).join(" ") } : st;
@@ -148,7 +148,7 @@
         N.writeJson(N.CUSTOMER_REGISTRY_LOCAL_KEY, { rows: N.customerRegistryRowsFromCloud(official.rows), total: official.total, updatedAt: new Date().toISOString(), source: "Supabase conferido antes do cadastro automatico" });
         const merged = N.mergeCustomerRegistry(linhas, "recargas importadas");
         if (!merged.added.length) return "";
-        await N.saveCustomerRegistryCloud({ rows: merged.added });
+        await N.saveCustomerRegistryCloud({ rows: merged.added.map(r => ({ ...r, source: "recargas importadas" })) });
         return `${merged.added.length} cliente(s) novo(s) cadastrado(s) a partir das recargas.`;
       });
     } catch (err) {

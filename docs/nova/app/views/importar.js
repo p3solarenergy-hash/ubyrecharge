@@ -833,7 +833,13 @@ O motor ainda confere o Local oficial de cada obra antes de gravar.`)) { el.valu
       if (robot) a.groups.filter(g => g.status === "pronto" && (!g.auto || !g.workId || !g.month))
         .forEach(g => { g.status = "ignorado"; g.msg = "Sem destino certo: o robô não importa. Confira e importe manualmente."; });
       const todo = a.groups.filter(g => g.status === "pronto" && g.workId && g.month);
-      if (!todo.length) { if (a.groups.length) await logRun(w, robot); await cadastroDiario(robot); publishState(); return; }
+      if (!todo.length) {
+        a.running = true; publishState();
+        await cadastroDiario(robot);
+        a.running = false;
+        if (a.groups.length) await logRun(w, robot);
+        publishState(); return;
+      }
       const obras = new Set(todo.map(g => g.workId)).size;
       if (!robot && !confirm(`Importar ${todo.length} planilha(s) (${[...new Set(todo.map(g => g.platform))].join(" e ")}) em ${obras} obra(s), no modo "Consolidar no mês"?\n\nRecargas que já estão na base são reconhecidas e não duplicam. Cada importação pode ser desfeita no histórico de backups.`)) return;
       if (job.running) { a.errors = ["Já há uma importação em andamento (veja o aviso no canto da tela). Espere terminar."]; draw(target, w, works); return; }
@@ -880,13 +886,15 @@ O motor ainda confere o Local oficial de cada obra antes de gravar.`)) { el.valu
           log(`${g.platform} ${g.local} ${g.month} → ${msg}`, bad ? "bad" : "ok");
         } catch (err) { g.status = "erro"; g.msg = err.message; log(`${g.platform} ${g.local} ${g.month} → ${err.message}`, "bad"); }
       }
+      // Antes de encerrar o trabalho: o robô fecha a página quando a rodada termina.
+      jobStep("Conferindo o cadastro de clientes", todo.length);
+      await cadastroDiario(robot);
       a.running = false;
       const problems = todo.filter(g => g.status === "erro").length, same = todo.filter(g => g.status === "igual").length;
       job.done = todo.length;
       jobEnd(problems ? `Importação terminou com ${problems} problema(s)` : "Importação concluída",
         `${okCount} gravada(s)${same ? `, ${same} já estava(m) na base` : ""}${problems ? `, ${problems} com problema — veja em Importar` : ""}.`, problems > 0);
       await logRun(w, robot);
-      await cadastroDiario(robot);
       publishState();
       if (okCount) { refreshPanels(); log(`Importação automática: ${okCount} de ${todo.length} planilha(s) gravadas. Painéis atualizados.`, "ok"); }
       draw(target, w, works);
