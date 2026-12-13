@@ -5637,6 +5637,40 @@ function consolidateCustomerRegistryRows(incoming = []) {
   }));
 }
 
+// Cadastro a partir das proprias recargas importadas (Spott/Move/Raio/Go Grid):
+// o motorista entra na base sem depender do arquivo de clientes da Spott.
+// Agrupa por e-mail, depois telefone, depois nome (2+ palavras; nome solto
+// como "Visitante" nao vira cliente). Os acumulados sao so retrato: a aba de
+// clientes recalcula tudo das recargas.
+function customerRegistryRowsFromCharges(charges = []) {
+  const groups = new Map();
+  (Array.isArray(charges) ? charges : []).forEach(charge => {
+    const email = safeText(charge?.userEmail).trim().toLowerCase();
+    const phone = normalizePhone(charge?.userPhone);
+    const name = safeText(charge?.userName).trim();
+    const canonical = canonicalClientName(name);
+    const key = email ? `email:${email}` : phone ? `phone:${phone}` : (canonical.split(' ').length >= 2 ? `name:${canonical}` : '');
+    if (!key) return;
+    const g = groups.get(key) || { name: '', email: '', phone: '', phoneDisplay: '', transactions: 0, energy: 0, spent: 0, hours: 0, locations: new Set() };
+    groups.set(key, g);
+    if (!g.name && name && name.toLowerCase() !== email.split('@')[0]) g.name = name;
+    g.email = g.email || email;
+    g.phone = g.phone || phone;
+    g.phoneDisplay = g.phoneDisplay || safeText(charge?.userPhone).trim();
+    g.energy += Number(charge?.energyKWh || 0);
+    g.spent += Number(charge?.revenue || 0);
+    if (isExecutedCharge(charge)) { g.transactions += 1; g.hours += durToHours(charge?.duration) || 0; }
+    const station = safeText(charge?.station).trim();
+    if (station) g.locations.add(station);
+  });
+  return [...groups.values()].map(g => ({
+    name: g.name || (g.email ? g.email.split('@')[0] : ''), complement: '', email: g.email, cpf: '',
+    phone: g.phone, phoneDisplay: g.phoneDisplay || g.phone, chargers: g.locations.size,
+    transactions: g.transactions, energy: g.energy, chargeTime: formatRechargeDuration(g.hours), spent: g.spent,
+    locations: [...g.locations].sort(), source: 'recargas importadas'
+  }));
+}
+
 function mergeCustomerRegistry(incoming = [], source = 'importacao manual') {
   const current = customerRegistryStore().rows;
   const rows = [...current];
@@ -6954,6 +6988,7 @@ window.UBY_NUCLEO = {
   customerRegistryIdentityKeys,
   customerRegistryNumber,
   customerRegistryRow,
+  customerRegistryRowsFromCharges,
   customerRegistryRowsFromCloud,
   customerRegistryRowsFromSheet,
   customerRegistryStore,
