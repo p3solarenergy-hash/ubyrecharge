@@ -605,7 +605,11 @@
           </div>
         </section>
         <section class="section" style="margin:0">
-          <div class="section-head"><div><p class="kicker">2 · Clientes</p><h2>Cadastro de clientes</h2><p>Planilha de clientes da plataforma de recarga. Só clientes novos entram; os existentes ficam preservados.</p></div></div>
+          <div class="section-head"><div><p class="kicker">2 · Clientes</p><h2>Cadastro de clientes</h2><p>Automático: todo motorista que aparece nas recargas importadas (Spott, Move, Raio) já entra no cadastro. A planilha de clientes da Spott é opcional, só para completar CPF/telefone. Só clientes novos entram; os existentes ficam preservados.</p></div></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
+            <button class="btn" id="cliFromCharges">Cadastrar clientes de todas as recargas já importadas</button>
+            <small id="cliFromChargesState" style="color:var(--uby-muted)"></small>
+          </div>
           <label id="cliDrop" style="display:grid;place-items:center;gap:6px;padding:26px 16px;border:2px dashed var(--uby-line-strong);border-radius:12px;background:var(--uby-surface-soft);cursor:pointer;text-align:center">
             <span style="font-size:22px">⇪</span><strong>Arraste ou selecione a planilha de clientes</strong><small>.csv, .xlsx ou .xls</small>
             <input type="file" id="cliFile" accept=".csv,.xlsx,.xls" multiple hidden>
@@ -681,6 +685,17 @@
         log(`Clientes: ${st}`, badCli ? "bad" : "ok");
         if (!badCli) refreshPanels();
       } catch (err) { log(`Clientes: ${err.message}`, "bad"); }
+      draw(target, w, works);
+    };
+    $("#cliFromCharges").onclick = async e => {
+      const btn = e.currentTarget, st = $("#cliFromChargesState");
+      btn.disabled = true;
+      try {
+        const msg = await I().clientesDeTodasAsObras(t => { st.textContent = t; });
+        const bad = /pendente/i.test(msg);
+        log(`Clientes (recargas): ${msg}`, bad ? "bad" : "ok");
+        if (!bad) refreshPanels();
+      } catch (err) { log(`Clientes (recargas): ${err.message}`, "bad"); }
       draw(target, w, works);
     };
     const cdrop = $("#cliDrop");

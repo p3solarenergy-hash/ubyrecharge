@@ -79,9 +79,11 @@
       if (!month) { N.setFeedback("Escolha o mes da planilha antes de subir o arquivo.", "up-error"); return estadoAgora(); }
       const accepted = Array.from(files || []).filter(f => f?.name && /\.(xlsx|xls|csv)$/i.test(String(f.name)));
       if (!accepted.length) { N.setFeedback("Arquivo nao reconhecido. Envie .xlsx, .xls ou .csv exportado da plataforma.", "up-error"); return estadoAgora(); }
+      let antes = null;
       await gravar(async () => {
         try { await N.ensureCurrentWorkBaseReadyForImport(); }
         catch (err) { N.setFeedback("Importacao bloqueada: " + err.message, "up-error"); return; }
+        antes = new Set(S.allCharges || []);
         for (const f of accepted) {
           f.month = month;
           f.importMode = mode;
@@ -89,7 +91,10 @@
           await N.readFile(f);
         }
       });
-      return estadoAgora();
+      const novas = antes ? (S.allCharges || []).filter(c => !antes.has(c)) : [];
+      const cadastro = novas.length ? await clientesDasRecargas(novas) : "";
+      const st = estadoAgora();
+      return cadastro ? { ...st, storage: [st.storage, cadastro].filter(Boolean).join(" ") } : st;
     });
   }
 
@@ -127,6 +132,43 @@
       await gravar(() => N.persistCorrection(`Mês ${N.monthLabel(mk)} excluído de <strong>${S.currentWorkName}</strong>.`));
       return estadoAgora();
     });
+  }
+
+  // Cadastro automático: todo motorista que aparece nas recargas novas (nome, e-mail, telefone, local)
+  // entra em recharge_customers, sem precisar do arquivo de clientes da Spott. Só acrescenta quem
+  // ainda não existe (mesmas regras de identidade CPF/e-mail/telefone do cadastro manual).
+  // Falha aqui não desfaz a importação das recargas: só avisa.
+  async function clientesDasRecargas(charges = []) {
+    const linhas = N.customerRegistryRowsFromCharges(charges);
+    if (!linhas.length) return "";
+    try {
+      return await gravar(async () => {
+        const official = await N.readCustomerRegistryCloud();
+        if (!official) return "";
+        N.writeJson(N.CUSTOMER_REGISTRY_LOCAL_KEY, { rows: N.customerRegistryRowsFromCloud(official.rows), total: official.total, updatedAt: new Date().toISOString(), source: "Supabase conferido antes do cadastro automatico" });
+        const merged = N.mergeCustomerRegistry(linhas, "recargas importadas");
+        if (!merged.added.length) return "";
+        await N.saveCustomerRegistryCloud({ rows: merged.added });
+        return `${merged.added.length} cliente(s) novo(s) cadastrado(s) a partir das recargas.`;
+      });
+    } catch (err) {
+      console.warn("[importacao] cadastro automatico de clientes:", err?.message || err);
+      return `Cadastro automatico de clientes pendente: ${err?.message || err}.`;
+    }
+  }
+
+  // Uma vez só (histórico): percorre todas as obras e cadastra quem já está nas recargas salvas.
+  async function clientesDeTodasAsObras(aoAvancar) {
+    const salva = aberta, todas = [], lista = obras();
+    try {
+      for (const [i, o] of lista.entries()) {
+        aoAvancar?.(`Lendo ${o.label} (${i + 1}/${lista.length})…`);
+        await abrir(o.id);
+        todas.push(...recargas());
+      }
+    } finally { aberta = salva; }
+    aoAvancar?.("Conferindo o cadastro…");
+    return (await clientesDasRecargas(todas)) || `Nenhum cliente novo: os motoristas de ${todas.length} recarga(s) já estão no cadastro.`;
   }
 
   // handleCustomerRegistryFiles sem tela: devolve o texto que ia para o aviso da página antiga.
@@ -167,6 +209,6 @@
   window.UBY_IMPORTACAO = {
     obras, abrir: id => fila(() => abrir(id)), atual, estado, limparAviso, arquivos, recargas,
     importar: (files, opts) => fila(() => importar(files, opts)), desfazer: () => fila(() => desfazer()), infoDesfazer, recargasDoMes,
-    excluirMes: mk => fila(() => excluirMes(mk)), clientes, gravar
+    excluirMes: mk => fila(() => excluirMes(mk)), clientes, clientesDasRecargas, clientesDeTodasAsObras: cb => fila(() => clientesDeTodasAsObras(cb)), gravar
   };
 })();
