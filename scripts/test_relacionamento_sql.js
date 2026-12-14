@@ -17,7 +17,7 @@ create table recharge_sessions (session_key text, station_name text, source_stat
   revenue numeric, duration_seconds numeric, user_email text, user_phone text, user_name text);
 create table recharge_customers (customer_key text primary key, name text, email text, phone text);
 create table app_audit_log (id bigserial primary key, modulo text, entidade_tipo text, entidade_id text, acao text, resumo jsonb, criado_em timestamptz default now());
-create table wa_disparos (id bigserial primary key, campanha text, ordem int, nome text, primeiro_nome text, telefone text, status text default 'pendente',
+create table wa_disparos (id bigserial primary key, campanha text, ordem int, nome text, primeiro_nome text, telefone text, status text default 'pendente' check (status = any (array['pendente','processando','enviado','erro','pulado'])),
   zapi_message_id text, erro text, enviado_em timestamptz, created_at timestamptz default now(), entregue_em timestamptz, lido_em timestamptz,
   clicou_em timestamptz, link_code text, unique (campanha, telefone));
 create table wa_config (id int primary key, campanha text, ativo bool, limite_dia int, hora_inicio int, hora_fim int, intervalo_min_seg int,
@@ -121,7 +121,7 @@ create function wa_chave_tel(t text) returns text language sql immutable as $f$
     assert.strictEqual(r.boas_vindas, 1);
     assert.strictEqual(r.barrados, 3);
     assert.strictEqual(r.expirados, 1);
-    assert.strictEqual(q(`select status from wa_disparos where campanha = 'auto-boasvindas@2026-12-07'`), 'expirado');
+    assert.strictEqual(q(`select status || '/' || erro from wa_disparos where campanha = 'auto-boasvindas@2026-12-07'`), 'pulado/boas-vindas expirada (7 dias)');
     assert.strictEqual(q(`select status from wa_disparos where campanha = 'auto-boasvindas@2026-12-09'`), 'pendente');
     assert.strictEqual(q(`select count(*) || '|' || max(primeiro_nome) || '|' || max(local) || '|' || max(telefone) from wa_disparos where campanha = 'auto-boasvindas@${P}'`), '1|Maria|Posto Novo|5543988887777');
     assert.strictEqual(num(`select length(link_code) from wa_disparos where campanha = 'auto-boasvindas@${P}'`), 8);
@@ -160,6 +160,11 @@ create function wa_chave_tel(t text) returns text language sql immutable as $f$
     assert.strictEqual(contagem(`wa_disparos where campanha not like 'auto-esfriando%'`), 0, 'risco e perdido nao enfileiram');
     const a2 = [contagem('wa_disparos'), contagem('cliente_relacionamento')];
     run(P); assert.deepStrictEqual([contagem('wa_disparos'), contagem('cliente_relacionamento')], a2);
+    // c1 recarrega: o esfriando pendente e cancelado na proxima rodada
+    sess({ email: 'c1@x.com', phone: '43955550001', nome: 'c1' }, 0);
+    r = run('2026-12-16');
+    assert.strictEqual(r.voltou, 1);
+    assert.strictEqual(q(`select status || '/' || erro from wa_disparos where telefone = '5543955550001'`), 'pulado/cliente voltou a carregar');
 
     // 5) voltou e nova piora: novo envio em outra campanha diaria.
     reset();

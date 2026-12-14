@@ -75,7 +75,7 @@ returns table(customer_key text, email text, nome text, telefone text, chave_tel
 language sql
 stable
 security definer
-set search_path = public
+set search_path = public, pg_temp
 as $$
   with s as (
     select lower(trim(coalesce(user_email, ''))) as email,
@@ -110,7 +110,7 @@ returns table(customer_key text, nome text, primeiro_nome text, telefone text, c
 language sql
 stable
 security definer
-set search_path = public
+set search_path = public, pg_temp
 as $$
   with s as (select * from public.relacionamento_sessoes(p_hoje)),
   dias as (select distinct s.customer_key, s.dia from s),
@@ -149,7 +149,7 @@ returns text
 language plpgsql
 stable
 security definer
-set search_path = public
+set search_path = public, pg_temp
 as $$
 begin
   if p_chave is null then return 'sem celular'; end if;
@@ -173,7 +173,7 @@ create or replace function public.relacionamento_enfileirar(p_base text, p_hoje 
 returns bigint
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, pg_temp
 as $$
 declare
   v_camp text := p_base || '@' || to_char(p_hoje, 'YYYY-MM-DD');
@@ -192,7 +192,7 @@ create or replace function public.relacionamento_rodar_dia(p_hoje date default (
 returns jsonb
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, pg_temp
 as $$
 declare
   v_ultima date;
@@ -202,6 +202,7 @@ declare
   v_id bigint;
   n_bv int := 0; n_es int := 0; n_ri int := 0; n_pe int := 0; n_vo int := 0; n_ba int := 0; n_ex int := 0;
 begin
+  perform pg_advisory_xact_lock(hashtext('relacionamento_rodar_dia'));
   -- 1) dados atrasados: sem recarga recente na base, dias_sem e todo o resto seriam mentira.
   select max((started_at at time zone 'America/Sao_Paulo')::date) into v_ultima from recharge_sessions;
   if v_ultima is null or v_ultima < p_hoje - 2 then
@@ -231,8 +232,8 @@ begin
     return v_res;
   end if;
 
-  -- 3) boas-vindas pendente ha mais de 7 dias perde a graca.
-  update wa_disparos set status = 'expirado'
+  -- 3) boas-vindas pendente ha mais de 7 dias perde a graca ('pulado': a restricao de wa_disparos nao aceita 'expirado').
+  update wa_disparos set status = 'pulado', erro = 'boas-vindas expirada (7 dias)'
   where status = 'pendente' and campanha like 'auto-boasvindas@%'
     and (created_at at time zone 'America/Sao_Paulo')::date < p_hoje - 7;
   get diagnostics n_ex = row_count;
@@ -252,7 +253,13 @@ begin
   left join (select distinct on (customer_key) customer_key, etapa, motivo from cliente_relacionamento order by customer_key, id desc) u
     on u.customer_key = p.customer_key;
 
-  -- 5) recarregou com episodio aberto: fecha o episodio.
+  -- 5) recarregou com episodio aberto: cancela o que ainda esta pendente na fila e fecha o episodio.
+  update wa_disparos d set status = 'pulado', erro = 'cliente voltou a carregar'
+  from _rel_p p join _rel_c c using (customer_key)
+  where p.status = 'ativo' and c.rank_atual > 0 and p.chave_tel is not null
+    and d.status = 'pendente' and public.wa_chave_tel(d.telefone) = p.chave_tel
+    and (d.campanha like 'auto-esfriando@%' or d.campanha like 'auto-risco@%' or d.campanha like 'auto-perdido@%');
+
   insert into cliente_relacionamento (customer_key, chave_tel, etapa, estado, dias_sem, intervalo, local)
   select p.customer_key, p.chave_tel, 'voltou', 'registrado', p.dias_sem, p.intervalo, p.local
   from _rel_p p join _rel_c c using (customer_key)
@@ -261,7 +268,7 @@ begin
 
   -- 6) piorou em relacao a etapa atual.
   for r in
-    select p.*, case p.status when 'esfriando' then 1 when 'risco' then 2 else 3 end as rank_novo
+    select p.*
     from _rel_p p join _rel_c c using (customer_key)
     where p.status <> 'ativo' and (case p.status when 'esfriando' then 1 when 'risco' then 2 else 3 end) > c.rank_atual
     order by p.customer_key
