@@ -157,8 +157,9 @@ Regras do usuário para os textos:
 > Confira nossos pontos: ubyrecharge.net.br/#pontos
 > Para não receber mais mensagens, responda SAIR.
 
-**Em aberto, mas não bloqueia a implementação:** quem entrega o cupom e quais são as regras dele.
-Decidir antes de aprovar o primeiro lote de "perdido". As respostas chegam em Envios › Respostas.
+**Cupom (decisão do usuário, 14/12):** o cupom ainda não existe. Quando alguém responder pedindo, a
+equipe cria um na hora. As respostas chegam em Envios › Respostas. O sistema não gera nem controla
+cupom na v1.
 
 ### 5. Painel — aba "Ações do dia" (em Clientes)
 
@@ -242,6 +243,5 @@ enviados, entregues/lidos (já vêm do `wa-webhook`), clicaram, voltaram.
 ## Fica a cargo do construtor
 
 - O critério exato de sessão válida e a extração do primeiro nome (seguir o painel).
-- Como contar o clique do `{link}` com destino por campanha.
 - Se a aba vai dentro de `clientes.js` ou numa view própria.
 - Os índices e a política RLS das tabelas novas (leitura só para administrador).
