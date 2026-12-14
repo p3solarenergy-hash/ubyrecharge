@@ -197,7 +197,6 @@ create function wa_pegar_proximo(p_campanha text) returns setof wa_disparos lang
     assert.strictEqual(contagem('wa_disparos'), 0);
     assert.strictEqual(contagem(`app_audit_log where acao = 'relacionamento_diario' and modulo = 'clientes'`), 1);
 
-
     // 7) aprovar / descartar (risco e perdido), com quem voltou entre a rodada e a aprovacao.
     reset();
     const HJ = q(`select (now() at time zone 'America/Sao_Paulo')::date`);
@@ -208,7 +207,7 @@ create function wa_pegar_proximo(p_campanha text) returns setof wa_disparos lang
     sess({ email: 'p1@x.com', phone: '43955551005', nome: 'Paulo' }, 92, HJ);
     const seed = (d, ids) => ids.forEach(e => q(`insert into cliente_relacionamento (customer_key, chave_tel, etapa, estado, dias_sem, intervalo)
       select customer_key, chave_tel, '${d[e]}', 'aguardando', dias_sem, intervalo from relacionamento_perfis('${HJ}') where customer_key = 'email:${e}@x.com'`));
-    // linha de base antiga + status atual: cria as linhas 'aguardando' como a rotina criaria
+    // cria as linhas 'aguardando' como a rotina criaria
     seed({ r1: 'risco', r2: 'risco', r3: 'risco', r4: 'risco', p1: 'perdido' }, ['r1', 'r2', 'r3', 'r4', 'p1']);
     const idDe = e => q(`select id from cliente_relacionamento where customer_key = 'email:${e}@x.com' and estado = 'aguardando'`);
     q(`insert into cliente_relacionamento (customer_key, etapa, estado) values ('email:r2@x.com', 'voltou', 'registrado')`);   // r2 voltou depois da rodada
@@ -229,6 +228,20 @@ create function wa_pegar_proximo(p_campanha text) returns setof wa_disparos lang
     assert.strictEqual(num(`select public.relacionamento_descartar(${lista(['r4'])}, 'dono')`), 1);
     assert.strictEqual(q(`select estado || '/' || decidido_por from cliente_relacionamento where customer_key = 'email:r4@x.com' and etapa = 'risco'`), 'descartado/dono');
     assert.strictEqual(num(`select public.relacionamento_descartar(array[${idDe('r4') || 0}]::bigint[], 'dono')`), 0);
+
+    // voltou a carregar de verdade: sessao nova de hoje, ainda sem linha 'voltou' (rotina diaria nao rodou)
+    risco('r5@x.com', '43955551006', 'Rafa cinco'); seed({ r5: 'risco' }, ['r5']);
+    sess({ email: 'r5@x.com', phone: '43955551006', nome: 'Rafa cinco' }, 0, HJ);
+    assert.strictEqual(contagem(`cliente_relacionamento where customer_key = 'email:r5@x.com' and etapa = 'voltou'`), 0);
+    const antesAp = contagem(`wa_disparos`);
+    assert.deepStrictEqual(JSON.parse(q(`select public.relacionamento_aprovar(${lista(['r5'])}, 'dono')`)), { enviados: 0, pulados: 1 });
+    assert.strictEqual(q(`select estado || '/' || motivo || '/' || (disparo_id is null) from cliente_relacionamento where customer_key = 'email:r5@x.com' and etapa = 'risco'`), 'barrado/voltou a carregar/true');
+    assert.strictEqual(contagem(`wa_disparos`), antesAp);
+    // cliente sem perfil/telefone: barrado 'sem celular', nada enfileirado
+    q(`insert into cliente_relacionamento (customer_key, chave_tel, etapa, estado) values ('email:fantasma@x.com', '4355551007', 'risco', 'aguardando')`);
+    assert.deepStrictEqual(JSON.parse(q(`select public.relacionamento_aprovar(array[(select id from cliente_relacionamento where customer_key = 'email:fantasma@x.com')], 'dono')`)), { enviados: 0, pulados: 1 });
+    assert.strictEqual(q(`select estado || '/' || motivo from cliente_relacionamento where customer_key = 'email:fantasma@x.com'`), 'barrado/sem celular');
+    assert.strictEqual(contagem(`wa_disparos`), antesAp);
 
     // 8) wa_pegar_proximo_auto: mais antiga primeiro, ignora opt-out, nao toca a campanha manual.
     q(`truncate wa_disparos, wa_optout restart identity cascade`);

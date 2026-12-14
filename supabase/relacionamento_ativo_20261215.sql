@@ -361,6 +361,7 @@ begin
       v_motivo := 'voltou a carregar';
     else
       v_motivo := public.relacionamento_barreira(coalesce(r.chave_atual, r.chave_tel), v_hoje);
+      if v_motivo is null and public.relacionamento_tel55(r.telefone) is null then v_motivo := 'sem celular'; end if;
       if v_motivo is null then
         v_id := public.relacionamento_enfileirar('auto-' || r.etapa, v_hoje, r.nome, r.primeiro_nome,
                                                  public.relacionamento_tel55(r.telefone), coalesce(r.local, ''));
