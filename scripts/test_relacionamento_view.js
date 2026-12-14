@@ -22,4 +22,6 @@ assert.strictEqual(g.perdido[0].rotulo, '24 dias sem recarga');
 assert.strictEqual(g.risco[1].rotulo, '40 dias sem recarga');
 assert.strictEqual(g.perdido[0].contatoRecente, true);
 assert.deepStrictEqual(agrupar(null), { risco: [], perdido: [] });
+const { rotuloEtapa } = globalThis.UBY_RELAC;
+assert.deepStrictEqual(['boas_vindas', 'esfriando', 'risco', 'perdido'].map(rotuloEtapa), ['Boas-vindas', 'Esfriando', 'Risco', 'Perdido']);
 console.log('Relacionamento view tests ok');

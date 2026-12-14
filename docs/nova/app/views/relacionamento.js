@@ -7,7 +7,8 @@
   "use strict";
   const { esc, fmt } = UBY;
   const ETAPAS = [["risco", "Risco"], ["perdido", "Perdido"]];
-  const ROTULO_ETAPA = { boasvindas: "Boas-vindas", esfriando: "Esfriando", risco: "Risco", perdido: "Perdido" };
+  const ROTULO_ETAPA = { boas_vindas: "Boas-vindas", esfriando: "Esfriando", risco: "Risco", perdido: "Perdido" };
+  const rotuloEtapa = e => ROTULO_ETAPA[e] || String(e);
 
   const ui = { estado: null, sel: new Set(), busy: false, msg: null };
   let target = null;
@@ -25,7 +26,7 @@
     }
     return out;
   }
-  window.UBY_RELAC = { agrupar };
+  window.UBY_RELAC = { agrupar, rotuloEtapa };
 
   async function client() {
     for (let i = 0; i < 100; i++) {
@@ -67,7 +68,7 @@
     paint();
   }
 
-  function secao(id, titulo, itens) {
+  function secao(titulo, itens) {
     const rows = itens.map(i => `<tr>
       <td><input type="checkbox" data-id="${i.id}" ${ui.sel.has(i.id) ? "checked" : ""} aria-label="Selecionar ${esc(i.nome || "cliente")}"></td>
       <td><strong>${esc(i.nome || "(sem nome)")}</strong>${i.contatoRecente ? ` <span class="badge warn">recebeu mensagem há pouco</span>` : ""}</td>
@@ -79,9 +80,9 @@
 
   function resultado(r) {
     const linhas = Object.entries(r?.porEtapa || {});
-    if (!linhas.length) return `<p>Ainda sem mensagens automáticas nos últimos 30 dias.</p>`;
+    if (!linhas.some(([, v]) => v.enviados > 0)) return `<p>Ainda sem mensagens automáticas nos últimos 30 dias.</p>`;
     return `<div class="table-wrap"><table><thead><tr><th>Etapa</th><th class="num">Enviados</th><th class="num">Lidos</th><th class="num">Clicaram</th><th class="num">Voltaram</th></tr></thead><tbody>
-      ${linhas.map(([e, v]) => `<tr><td>${esc(ROTULO_ETAPA[e] || e)}</td><td class="num">${fmt.int(v.enviados || 0)}</td>
+      ${linhas.map(([e, v]) => `<tr><td>${esc(rotuloEtapa(e))}</td><td class="num">${fmt.int(v.enviados || 0)}</td>
         <td class="num">${fmt.int(v.lidos || 0)} <small>${pct(v.lidos, v.enviados)}</small></td><td class="num">${fmt.int(v.clicaram || 0)} <small>${pct(v.clicaram, v.enviados)}</small></td>
         <td class="num">${fmt.int(v.voltaram || 0)} <small>${pct(v.voltaram, v.enviados)}</small></td></tr>`).join("")}</tbody></table></div>`;
   }
@@ -107,7 +108,7 @@
           ${UBY.kpi("Enviados hoje", fmt.int(e.auto.hoje || 0), `limite de ${fmt.int(e.auto.limite || 0)} por dia`)}
           ${UBY.kpi("Última rodada", rod ? dt(rod.em) : "—", res.dados_atrasados ? "dados atrasados" : "")}
         </div></section>
-      ${ETAPAS.map(([id, t]) => secao(id, t, g[id])).join("")}
+      ${ETAPAS.map(([id, t]) => secao(t, g[id])).join("")}
       <section class="section"><div style="display:flex;gap:8px;flex-wrap:wrap">
         <button class="btn primary" id="rlAprovar" type="button" ${dis || !nSel ? "disabled" : ""}>Aprovar e enviar (${fmt.int(nSel)})</button>
         <button class="btn" id="rlDescartar" type="button" ${dis || !nSel ? "disabled" : ""}>Descartar selecionados</button></div></section>
@@ -119,18 +120,24 @@
     const visiveis = new Set((ui.estado.aguardando || []).map(i => i.id));
     return [...ui.sel].filter(id => visiveis.has(id));
   }
+  function atualizaBotoes() {
+    const n = selecionados().length;
+    const ap = target.querySelector("#rlAprovar"), de = target.querySelector("#rlDescartar");
+    ap.textContent = `Aprovar e enviar (${fmt.int(n)})`;
+    ap.disabled = ui.busy || !n; de.disabled = ui.busy || !n;
+  }
   function bind() {
     const $ = s => target.querySelector(s);
     target.querySelectorAll("input[data-id]").forEach(c => c.onchange = () => {
       const id = Number(c.dataset.id);
       if (c.checked) ui.sel.add(id); else ui.sel.delete(id);
-      paint();
+      atualizaBotoes();
     });
     $("#rlAtualizar").onclick = () => act(async () => { await load(); return "Atualizado."; });
     $("#rlAuto").onchange = ev => {
       const ativo = ev.target.checked;
       if (ativo && !confirm("Ligar as mensagens automáticas? A partir de agora boas-vindas e lembretes saem sozinhos.")) { ev.target.checked = false; return; }
-      act(async () => { await api("relac_auto", { ativo }); await load(); return ativo ? "Mensagens automáticas ligadas." : "Mensagens automáticas desligadas."; });
+      act(async () => { await api("relac_auto", { ativo }); ui.estado.auto.ativo = ativo; await load(); return ativo ? "Mensagens automáticas ligadas." : "Mensagens automáticas desligadas."; });
     };
     $("#rlAprovar").onclick = () => act(async () => {
       const r = await api("relac_aprovar", { ids: selecionados() });
