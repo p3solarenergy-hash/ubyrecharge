@@ -7,7 +7,7 @@
 // v7: via automática (wa_pegar_proximo_auto, campanhas 'auto-*@AAAA-MM-DD') com prioridade
 // sobre a campanha manual; as duas dividem o mesmo ritmo e têm limites diários próprios.
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
-import { campanhaBase, escolherVia, montarTexto } from "./regras.ts";
+import { campanhaBase, escolherVia, montarTexto, semTexto } from "./regras.ts";
 
 const db = createClient(
   Deno.env.get("SUPABASE_URL")!,
@@ -82,18 +82,25 @@ Deno.serve(async (req) => {
   // Tenta as vias na ordem (automática primeiro); usa a primeira que devolver linha.
   let c: Record<string, any> | undefined;
   let via: "auto" | "manual" | undefined;
-  let manualTentada = false;
+  let manualVazia = false;
+  const errosFila: string[] = [];
   for (const v of vias) {
-    if (v === "manual") manualTentada = true;
     const { data: fila, error: filaErr } = v === "auto"
       ? await db.rpc("wa_pegar_proximo_auto")
       : await db.rpc("wa_pegar_proximo", { p_campanha: cfg.campanha });
-    if (filaErr) return json({ ok: false, motivo: filaErr.message }, 500);
+    if (filaErr) {
+      // erro numa via não trava a outra: registra e segue para a próxima
+      console.error(`wa-disparo: erro ao pegar fila ${v}: ${filaErr.message}`);
+      errosFila.push(`${v}: ${filaErr.message}`);
+      continue;
+    }
     if (fila?.[0]) { c = fila[0]; via = v; break; }
+    if (v === "manual") manualVazia = true;
   }
   if (!c || !via) {
+    if (errosFila.length) return json({ ok: false, motivo: errosFila.join("; ") }, 500);
     // Fila manual vazia desliga só a manual; fila automática vazia não desliga nada.
-    if (manualTentada) {
+    if (manualVazia) {
       await db.from("wa_config").update({ ativo: false, updated_at: new Date().toISOString() }).eq("id", 1);
       return json({ ok: true, motivo: "fila terminou; envio desligado" });
     }
@@ -106,8 +113,12 @@ Deno.serve(async (req) => {
   const modelo: string | undefined = camp?.mensagem || (via === "manual" ? cfg.mensagem : undefined);
   const imagem: string | null = camp ? camp.imagem_url : (via === "manual" ? cfg.imagem_url : null);
   if (!modelo) {
-    await db.from("wa_disparos").update({ status: "erro", erro: "campanha automática sem texto cadastrado" }).eq("id", c.id);
-    return json({ ok: false, via, motivo: "campanha automática sem texto cadastrado", campanha: c.campanha }, 500);
+    // Falta de texto não é culpa do cliente: devolve a linha à fila e desliga só a via sem texto.
+    const nomeBase = campanhaBase(c.campanha ?? cfg.campanha);
+    const { campo, motivo } = semTexto(via, nomeBase);
+    await db.from("wa_disparos").update({ status: "pendente" }).eq("id", c.id);
+    await db.from("wa_config").update({ [campo]: false, updated_at: new Date().toISOString() }).eq("id", 1);
+    return json({ ok: false, via, motivo }, 500);
   }
 
   let status = "erro", erro: string | null = null, messageId: string | null = null;

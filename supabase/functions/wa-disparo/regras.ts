@@ -37,3 +37,8 @@ export function escolherVia(c: EstadoVias): ("auto" | "manual")[] {
   if (c.manualAtivo && c.manualHoje < c.manualLimite) vias.push("manual");
   return vias;
 }
+
+// Campanha sem texto cadastrado: qual interruptor desligar e o motivo a devolver.
+export function semTexto(via: "auto" | "manual", base: string): { campo: "auto_ativo" | "ativo"; motivo: string } {
+  return { campo: via === "auto" ? "auto_ativo" : "ativo", motivo: `campanha ${base} sem texto cadastrado; via ${via} desligada` };
+}

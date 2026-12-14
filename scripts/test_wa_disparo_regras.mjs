@@ -1,6 +1,6 @@
 // Testa as regras puras do wa-disparo (regras.ts, sem imports; Node 22 remove os tipos).
 import assert from "node:assert/strict";
-import { campanhaBase, montarTexto, escolherVia } from "../supabase/functions/wa-disparo/regras.ts";
+import { campanhaBase, montarTexto, escolherVia, semTexto } from "../supabase/functions/wa-disparo/regras.ts";
 
 const base = { autoAtivo: true, autoHoje: 0, autoLimite: 20, manualAtivo: true, manualHoje: 0, manualLimite: 50 };
 const LINK = "https://ubyrecharge.net.br/nova/beneficio.html";
@@ -47,5 +47,9 @@ t("escolherVia: auto desligada devolve só manual", () => {
 t("escolherVia: nenhuma pode", () => {
   assert.deepEqual(escolherVia({ ...base, autoAtivo: false, manualAtivo: false }), []);
   assert.deepEqual(escolherVia({ ...base, autoHoje: 20, manualHoje: 50 }), []);
+});
+t("semTexto desliga só a via sem texto", () => {
+  assert.deepEqual(semTexto("auto", "auto-risco"), { campo: "auto_ativo", motivo: "campanha auto-risco sem texto cadastrado; via auto desligada" });
+  assert.deepEqual(semTexto("manual", "promo"), { campo: "ativo", motivo: "campanha promo sem texto cadastrado; via manual desligada" });
 });
 console.log(`ok: ${n} testes`);
