@@ -68,7 +68,7 @@ no lançamento.
 
 ---
 
-### Tarefa 1: trazer `wa-disparo` e `wa-painel` publicados para o repositório
+### Task 1 —: trazer `wa-disparo` e `wa-painel` publicados para o repositório
 
 **Arquivos:**
 - Criar: `supabase/functions/wa-disparo/index.ts` (v6 publicada, sem mudanças)
@@ -77,7 +77,7 @@ no lançamento.
 - [ ] **Passo 1:** baixar o código com `mcp__Supabase__get_edge_function` (project `csxafzuaqbbsbdatuhrd`, slugs `wa-disparo` e `wa-painel`) e gravar como está.
 - [ ] **Passo 2:** commit `"Supabase: wa-disparo v6 e wa-painel v3 publicados entram no repo (sem mudanças)"`.
 
-### Tarefa 2: rotina diária SQL (status, etapas, fila)
+### Task 2 —: rotina diária SQL (status, etapas, fila)
 
 **Arquivos:**
 - Criar: `supabase/relacionamento_ativo_20261215.sql`
@@ -154,7 +154,7 @@ no lançamento.
 - [ ] **Passo 5:** `node scripts/test_relacionamento_sql.js`. O resultado esperado é PASSAR, e `node scripts/test_client_trends.js` também deve continuar passando.
 - [ ] **Passo 6:** commit dos três arquivos.
 
-### Tarefa 3: aprovação em lote e fila automática (SQL)
+### Task 3 —: aprovação em lote e fila automática (SQL)
 
 **Arquivos:**
 - Modificar: `supabase/relacionamento_ativo_20261215.sql`
@@ -180,7 +180,7 @@ no lançamento.
 - [ ] **Passo 4:** rodar o teste. O resultado esperado é PASSAR.
 - [ ] **Passo 5:** commit.
 
-### Tarefa 4: `wa-disparo` com via automática
+### Task 4 —: `wa-disparo` com via automática
 
 **Arquivos:**
 - Criar: `supabase/functions/wa-disparo/regras.ts` (puro, sem imports)
@@ -213,7 +213,7 @@ no lançamento.
 - [ ] **Passo 4:** rodar o teste. O resultado esperado é PASSAR.
 - [ ] **Passo 5:** commit.
 
-### Tarefa 5: `wa-painel` com as ações de relacionamento
+### Task 5 —: `wa-painel` com as ações de relacionamento
 
 **Arquivos:**
 - Modificar: `supabase/functions/wa-painel/index.ts`
@@ -231,7 +231,7 @@ no lançamento.
 - [ ] **Passo 2:** verificar a sintaxe com `node --experimental-strip-types --check supabase/functions/wa-painel/index.ts`. Se o import `npm:` atrapalhar, usar `npx -y esbuild supabase/functions/wa-painel/index.ts --loader:.ts=ts --format=esm --outfile=/dev/null --external:npm:*`. O resultado esperado é não ter erro de sintaxe.
 - [ ] **Passo 3:** commit.
 
-### Tarefa 6: tela "Relacionamento" no painel
+### Task 6 —: tela "Relacionamento" no painel
 
 **Arquivos:**
 - Criar: `docs/nova/app/views/relacionamento.js`, com `UBY.register("relacionamento", { render })`
@@ -262,7 +262,7 @@ no lançamento.
 - [ ] **Passo 4:** rodar `node scripts/test_relacionamento_view.js` e `node scripts/test_whatsapp_background_navigation.js`. O resultado esperado é PASSAR.
 - [ ] **Passo 5:** commit.
 
-### Tarefa 7: subir para produção (com o "pode subir" do usuário)
+### Task 7 —: subir para produção (com o "pode subir" do usuário)
 
 - [ ] **Passo 1:** pedir confirmação ao usuário, listando o que muda em produção.
 - [ ] **Passo 2:** `mcp__Supabase__apply_migration` com o conteúdo de `supabase/relacionamento_ativo_20261215.sql` (nome `relacionamento_ativo_20261215`).
