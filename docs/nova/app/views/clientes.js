@@ -20,7 +20,7 @@
       <div class="hero"><div><p class="eyebrow">Rede de recargas · ${esc(label)}</p><h1>Clientes</h1>
         <p class="lead">Quem carrega, quem voltou, quem sumiu e quanto vale cada grupo. Só operação UBY; falhas e sessões próximas de zero não contam como cliente atendido.</p></div>
         <div class="callout"><strong>Dados pessoais</strong><small>Visíveis porque você entrou como ${esc(UBY.state.status.user?.role === "admin" ? "administrador" : "usuário autorizado")}. Use o modo apresentação para mostrar a tela sem identificar ninguém.</small></div></div>
-      <div class="toolbar"><div class="seg" id="cliTabs">${TABS.map(([id, l]) => `<button data-tab="${id}" class="${tab === id ? "on" : ""}">${l}</button>`).join("")}</div>
+      <div class="toolbar"><div class="seg" id="cliTabs">${TABS.map(([id, l]) => `<button data-tab="${id}" class="${tab === id ? "on" : ""}">${l}</button>`).join("")}<a class="btn" href="#/relacionamento" style="height:28px;padding:0 10px;font-size:11px;font-weight:780;display:inline-flex;align-items:center">Relacionamento</a></div>
         <span class="spacer"></span><label><input type="checkbox" id="maskToggle" ${ui.mask ? "checked" : ""}> Modo apresentação</label></div>`;
   }
 
