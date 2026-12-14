@@ -59,8 +59,13 @@ O usuário escolheu **A**.
 |---|---|---|---|
 | Boas-vindas | 1ª recarga da história do cliente, a partir da data de lançamento | WhatsApp de boas-vindas no dia seguinte (janela 8–20h) | sim |
 | Esfriando | cliente entra em "esfriando" | lembrete leve | sim |
-| Risco | cliente entra em "risco" | entra na fila "Ações do dia" para contato pessoal (botões de modelo já existentes em `contato.js`) | não (humano) |
-| Perdido | cliente entra em "perdido" | aparece na lista de "perdidos do mês" na mesma tela; disparo pela tela Envios | não (v1) |
+| Risco | cliente entra em "risco" | entra no **relatório de aprovação**; o dono aprova o lote e a via automática envia a mensagem "risco" | aprovação em lote |
+| Perdido | cliente entra em "perdido" | mesmo relatório de aprovação, com a mensagem "perdido" | aprovação em lote |
+
+**Decisão do usuário (14/12):** ninguém fará contato pessoal. Risco e perdido viram um relatório que o
+dono revisa e aprova em lote (pode desmarcar clientes); aprovados vão para `wa_disparos` nas campanhas
+`auto-risco`/`auto-perdido`, saindo pela via automática com o mesmo ritmo e limite. Sem oferta na v1:
+boas-vindas é só apresentação.
 
 Regras gerais:
 - **Uma vez por episódio:** cada etapa dispara no máximo uma vez enquanto o cliente não voltar a
@@ -200,9 +205,9 @@ enviados, entregues/lidos (já vêm do `wa-webhook`), clicaram, voltaram.
   - Boas-vindas pendente há mais de 7 dias é cancelada (`status = 'expirado'`).
   - Esfriando barrado pela regra dos 14 dias não é enviado naquele episódio, porque o cliente já
     recebeu algo recente. Fica registrado com motivo.
-- **A fila de Risco persiste** até o cliente ser contatado (mensagem manual, que aparece em
-  `wa_respostas`), ser dispensado (botão "Dispensar" com motivo) ou voltar a carregar. Isso exige um
-  estado `aberto/contatado/dispensado` em `cliente_relacionamento` para a etapa risco.
+- **O relatório de aprovação (risco/perdido) persiste** até o cliente ser aprovado (vira envio),
+  desmarcado ("não enviar", registrado), contatado manualmente (`wa_respostas`) ou voltar a carregar.
+  Estado `aguardando/aprovado/descartado` em `cliente_relacionamento`. Aprovação só por administrador.
 - **Campanhas manuais não respeitam os envios automáticos** na v1 (não-objetivo). A tela Envios só
   mostra quantos clientes do público receberam mensagem automática nos últimos 14 dias.
 
