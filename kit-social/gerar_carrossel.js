@@ -69,7 +69,7 @@ function slide(s,i,n,p,logo,fotos){
 }
 (async()=>{const p=JSON.parse(fs.readFileSync(process.argv[2]));const pref=process.argv[3];
  const logo=b64('assets/logo_dark.png','image/png');const fotos={};
- for(const f of new Set([p.foto,...p.slides.map(s=>s.foto).filter(Boolean)]))fotos[f]=b64(f,'image/jpeg');
+ for(const f of new Set([p.foto,...p.slides.map(s=>s.foto)].filter(Boolean)))fotos[f]=b64(f,'image/jpeg');
  const br=await chromium.launch();const pg=await br.newPage({viewport:{width:1080,height:1350}});
  for(let i=0;i<p.slides.length;i++){await pg.setContent(slide(p.slides[i],i,p.slides.length,p,logo,fotos));await pg.evaluate(()=>document.fonts.ready);
   if(await pg.evaluate(()=>window.__overflow))console.log('AVISO: texto longo no slide',i+1);
