@@ -24,7 +24,8 @@
       { id: "clientes", icon: "◎", label: "Clientes", type: "view", period: true },
       { id: "precos", icon: "⇅", label: "Estudos de preço", type: "view" },
       { id: "clube", icon: "✦", label: "Clube UBY", type: "view" },
-      { id: "envios", icon: "✉", label: "Envios WhatsApp", type: "view" }
+      { id: "envios", icon: "✉", label: "Envios WhatsApp", type: "view" },
+      { id: "relacionamento", icon: "♡", label: "Relacionamento", type: "view" }
     ] },
     { label: "GESTÃO DE OBRAS", items: [
       { id: "obras", icon: "⌑", label: "Obras, prazos e pendências", type: "view" },
@@ -66,7 +67,7 @@
     ] },
     { label: "REDE DE RECARGAS", items: [
       { icon: "▤", label: "Carregadores e uso", tabs: [["unidades", "Unidades e carregadores"], ["uso", "Análise de uso"], ["comparar", "Comparar períodos"], ["locais", "Shopping Aurora (AC + DC)"], ["precos", "Estudos de preço"]] },
-      { icon: "◎", label: "Clientes e Clube", tabs: [["clientes", "Clientes"], ["clube", "Clube UBY"], ["envios", "Envios WhatsApp"]] }
+      { icon: "◎", label: "Clientes e Clube", tabs: [["clientes", "Clientes"], ["clube", "Clube UBY"], ["envios", "Envios WhatsApp"], ["relacionamento", "Relacionamento"]] }
     ] },
     { label: "FINANCEIRO", items: [
       { icon: "⇣", label: "Contas a pagar e receber", tabs: [["#/parametros/contas", "Contas a pagar"], ["#/parametros/boleto", "Lançar boleto"], ["#/parametros/pagamentos", "Conciliação bancária"]] },
