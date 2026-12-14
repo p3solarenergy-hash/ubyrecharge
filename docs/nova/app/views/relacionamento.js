@@ -21,7 +21,7 @@
     const out = { risco: [], perdido: [] };
     for (const it of aguardando || []) {
       if (!out[it.etapa]) continue;
-      const rotulo = it.intervalo > 0 ? `${it.diasSem} dias sem recarga (costumava ${it.intervalo})` : `${it.diasSem} dias sem recarga`;
+      const rotulo = it.intervalo > 0 ? `${it.diasSem} dias sem recarga (costumava ${Math.max(1, Math.round(it.intervalo))})` : `${it.diasSem} dias sem recarga`;
       out[it.etapa].push({ ...it, rotulo });
     }
     return out;
@@ -104,7 +104,7 @@
         ${res.dados_atrasados ? `<p><span class="badge warn">Recargas atrasadas: a rotina não enviou nada hoje</span></p>` : ""}
         ${res.linha_base ? `<div class="note" style="margin-bottom:12px">Primeira rodada: só registrou a situação atual dos clientes, sem enviar nada.</div>` : ""}
         <div class="kpis">
-          ${UBY.kpi("Fila de hoje", fmt.int(e.auto.naFila || 0), "aguardando envio")}
+          ${UBY.kpi("Na fila", fmt.int(e.auto.naFila || 0), "aguardando envio")}
           ${UBY.kpi("Enviados hoje", fmt.int(e.auto.hoje || 0), `limite de ${fmt.int(e.auto.limite || 0)} por dia`)}
           ${UBY.kpi("Última rodada", rod ? dt(rod.em) : "—", res.dados_atrasados ? "dados atrasados" : "")}
         </div></section>

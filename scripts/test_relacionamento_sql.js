@@ -7,8 +7,12 @@ require('../docs/nova/app/analytics-core.js');
 const core = globalThis.UBY_ANALYTICS_CORE;
 
 if (!pgDisponivel()) {
-  console.warn('AVISO: Postgres 16 nao encontrado em /usr/lib/postgresql/16/bin; teste de SQL pulado.');
-  process.exit(0);
+  if (process.env.RELAC_SKIP_PG === '1') {
+    console.warn('AVISO: Postgres 16 nao encontrado em /usr/lib/postgresql/16/bin; teste de SQL pulado (RELAC_SKIP_PG=1).');
+    process.exit(0);
+  }
+  console.error('ERRO: Postgres 16 nao encontrado em /usr/lib/postgresql/16/bin (use RELAC_SKIP_PG=1 para pular).');
+  process.exit(1);
 }
 
 const STUBS = `
@@ -74,6 +78,9 @@ create function wa_pegar_proximo(p_campanha text) returns setof wa_disparos lang
       assert(real.includes('SAIR'), `${nome} contem SAIR`);
     }
     assert.strictEqual(contagem(`wa_campanhas where campanha like 'auto-%'`), 4);
+    // Os cenarios abaixo esperam a fila automatica ligada; o 10 testa o interruptor desligado.
+    const auto = on => q(`update wa_config set auto_ativo = ${on} where id = 1`);
+    auto(true);
 
     // 1) paridade com statusFor (UBY_ANALYTICS_CORE).
     const casos = [];
@@ -257,6 +264,72 @@ create function wa_pegar_proximo(p_campanha text) returns setof wa_disparos lang
     assert.strictEqual(q(`select status from wa_disparos where campanha = 'manual'`), 'pendente');
     assert.strictEqual(q(`select status from wa_disparos where telefone = '5543911110002'`), 'pendente');
     assert.strictEqual(q(`select telefone from wa_pegar_proximo('manual')`), '5543911110001');
+
+    // 10) interruptor desligado: nada entra na fila; esfriando fica barrado; boas-vindas espera o interruptor.
+    reset(); auto(false);
+    sess({ email: 'ancora@x.com', nome: 'Ancora' }, 30); sess({ email: 'ancora@x.com', nome: 'Ancora' }, 1);
+    [21, 17, 13, 9].forEach(a => sess({ email: 'd1@x.com', phone: '43955560001', nome: 'Dani' }, a));
+    assert.strictEqual(run('2026-12-05').linha_base, true);
+    sess({ email: 'nv@x.com', phone: '43955560002', nome: 'Nina' }, 1);          // 1a recarga em 14/12
+    sess({ email: 'n9@x.com', phone: '43955560003', nome: 'Nove' }, 9);          // 1a recarga em 06/12
+    r = run(P);
+    assert.strictEqual(r.esfriando, 0);
+    assert.strictEqual(r.boas_vindas, 0);
+    assert.strictEqual(r.barrados, 1);
+    assert.strictEqual(contagem('wa_disparos'), 0, 'desligado: nada na fila');
+    assert.strictEqual(q(`select estado || '/' || motivo || '/' || (disparo_id is null) from cliente_relacionamento where etapa = 'esfriando' and customer_key = 'email:d1@x.com'`), 'barrado/automático desligado/true');
+    assert.strictEqual(contagem(`cliente_relacionamento where etapa = 'boas_vindas'`), 0, 'desligado: boas-vindas nao grava linha');
+    // ligado no dia seguinte: quem estreou ha ate 7 dias recebe; quem estreou antes disso, nao.
+    auto(true);
+    r = run('2026-12-16');
+    assert.strictEqual(r.boas_vindas, 1);
+    assert.strictEqual(r.esfriando, 0, 'esfriando barrado nao e reenviado');
+    assert.strictEqual(q(`select campanha from wa_disparos where telefone = '5543955560002'`), 'auto-boasvindas@2026-12-16');
+    assert.strictEqual(contagem(`cliente_relacionamento where customer_key = 'email:n9@x.com'`), 0);
+    assert.strictEqual(contagem('wa_disparos'), 1);
+
+    // 11) lembrete de esfriando pendente ha mais de 3 dias expira.
+    reset();
+    ancora(P);
+    assert.strictEqual(run(P).linha_base, true);
+    const esp = (d, ago) => q(`insert into wa_disparos (campanha, ordem, nome, telefone, status, created_at) values ('auto-esfriando@${d}', 1, 'x', '55439000000${ago}', 'pendente', (${dia(P, ago)} + time '12:00') at time zone 'America/Sao_Paulo')`);
+    esp('2026-12-11', 4); esp('2026-12-12', 3);
+    r = run(P);
+    assert.strictEqual(r.expirados, 1);
+    assert.strictEqual(q(`select status || '/' || erro from wa_disparos where campanha = 'auto-esfriando@2026-12-11'`), 'pulado/lembrete expirado (3 dias)');
+    assert.strictEqual(q(`select status from wa_disparos where campanha = 'auto-esfriando@2026-12-12'`), 'pendente');
+
+    // 12) esfriando ainda na fila e cliente passa para risco: lembrete cancelado.
+    reset();
+    sess({ email: 'ancora@x.com', nome: 'Ancora' }, 30); sess({ email: 'ancora@x.com', nome: 'Ancora' }, 1);
+    [21, 17, 13, 9].forEach(a => sess({ email: 'e1@x.com', phone: '43955560011', nome: 'Edu' }, a));
+    assert.strictEqual(run('2026-12-05').linha_base, true);
+    assert.strictEqual(run(P).esfriando, 1);
+    q(`update wa_disparos set created_at = (date '2026-12-18' + time '12:00') at time zone 'America/Sao_Paulo' where telefone = '5543955560011'`);
+    sess({ email: 'ancora@x.com', nome: 'Ancora' }, 1, '2026-12-19');
+    r = run('2026-12-19');                                                          // 13 dias sem recarga, intervalo 4: risco
+    assert.strictEqual(r.risco, 1);
+    assert.strictEqual(q(`select status || '/' || erro from wa_disparos where telefone = '5543955560011'`), 'pulado/cliente passou para risco/perdido');
+
+    // 13) relatorio de aprovacao: linha 'aguardando' antiga fecha quando chega etapa nova ou o cliente volta.
+    reset();
+    sess({ email: 'ancora@x.com', nome: 'Ancora' }, 46); ancora(P);
+    sess({ email: 'pr@x.com', phone: '43955570001', nome: 'Pri' }, 85);
+    sess({ email: 'vr@x.com', phone: '43955570002', nome: 'Vivi' }, 85);
+    assert.strictEqual(run('2026-11-01').linha_base, true);                        // 41 dias: esfriando na base
+    r = run(P);                                                                     // 85 dias: risco
+    assert.strictEqual(r.risco, 2);
+    sess({ email: 'ancora@x.com', nome: 'Ancora' }, 1, '2026-12-21');
+    sess({ email: 'vr@x.com', phone: '43955570002', nome: 'Vivi' }, 1, '2026-12-21');
+    r = run('2026-12-21');                                                          // pr: 91 dias, perdido; vr voltou
+    assert.strictEqual(r.perdido, 1);
+    assert.strictEqual(r.voltou, 1);
+    assert.strictEqual(q(`select estado || '/' || motivo || '/' || decidido_por || '/' || (decidido_em is not null) from cliente_relacionamento where customer_key = 'email:pr@x.com' and etapa = 'risco'`), 'descartado/substituído por perdido/rotina/true');
+    assert.strictEqual(q(`select estado from cliente_relacionamento where customer_key = 'email:pr@x.com' and etapa = 'perdido'`), 'aguardando');
+    assert.strictEqual(q(`select estado || '/' || motivo || '/' || decidido_por || '/' || (decidido_em is not null) from cliente_relacionamento where customer_key = 'email:vr@x.com' and etapa = 'risco'`), 'descartado/voltou a carregar/rotina/true');
+    assert.strictEqual(contagem(`cliente_relacionamento where estado = 'aguardando'`), 1);
+    // aprovar e a rotina diaria usam a mesma trava
+    assert.strictEqual(contagem(`pg_proc where proname = 'relacionamento_aprovar' and prosrc like '%hashtext(''relacionamento_rodar_dia'')%'`), 1);
 
     // 9) acesso: funcoes e tabela fechadas para anon/authenticated.
     assert.strictEqual(q(`select has_function_privilege('anon', 'public.relacionamento_rodar_dia(date)', 'execute')`), 'f');

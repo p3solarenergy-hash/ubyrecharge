@@ -142,12 +142,12 @@ Deno.serve(async (req) => {
     enviado_em: status === "enviado" ? new Date().toISOString() : null,
   }).eq("id", c.id);
 
-  // 3 erros seguidos desligam o envio para ninguém insistir num número com problema
+  // 3 erros seguidos desligam o envio para ninguém insistir num número com problema.
+  // Fora disso não regrava os interruptores: o admin pode ter mudado no meio do envio.
   const erros = status === "erro" ? cfg.erros_seguidos + 1 : 0;
   await db.from("wa_config").update({
     erros_seguidos: erros,
-    ativo: erros >= 3 ? false : cfg.ativo,
-    auto_ativo: erros >= 3 ? false : cfg.auto_ativo,
+    ...(erros >= 3 ? { ativo: false, auto_ativo: false } : {}),
     updated_at: new Date().toISOString(),
   }).eq("id", 1);
 

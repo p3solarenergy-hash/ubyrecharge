@@ -357,9 +357,11 @@ async function handle(a: string, b: any, user: { id: string; email?: string }) {
     const rodada = must(await db.from("app_audit_log").select("created_at, resumo").eq("acao", "relacionamento_diario").order("created_at", { ascending: false }).limit(1).maybeSingle());
 
     const pend = await todas("cliente_relacionamento", "id, customer_key, chave_tel, etapa, dias_sem, intervalo, local", "id", q => q.eq("estado", "aguardando").in("etapa", ["risco", "perdido"]));
+    const env = await todas("cliente_relacionamento", "etapa, customer_key, wa_disparos!inner(enviado_em, lido_em, clicou_em)", "id", q => q.not("disparo_id", "is", null).gte("wa_disparos.enviado_em", corte30));
     // relacionamento_perfis agrega todo o histórico: uma chamada só (paginada em 1000), filtrando aqui.
+    // Serve aos pedidos de aprovação e ao "voltaram" das boas-vindas (pela última recarga).
     const perfil = new Map<string, any>();
-    if (pend.length) for (let off = 0; off < 50000; off += 1000) {
+    if (pend.length || env.some((r: any) => r.etapa === "boas_vindas")) for (let off = 0; off < 50000; off += 1000) {
       const ps = must(await db.rpc("relacionamento_perfis", { p_hoje: hojeBr }).order("customer_key", { ascending: true }).range(off, off + 999)) as any[];
       for (const p of ps || []) perfil.set(p.customer_key, p);
       if (!ps || ps.length < 1000) break;
@@ -372,17 +374,21 @@ async function handle(a: string, b: any, user: { id: string; email?: string }) {
     for (const d of await todas("wa_disparos", "telefone, enviado_em", "id", q => q.gte("enviado_em", desde))) if (contatoDentroDe14(d.enviado_em, hojeBr)) marca(d.telefone);
     for (const d of await todas("wa_respostas", "telefone, recebido_em", "id", q => q.eq("de_nos", true).gte("recebido_em", desde))) if (contatoDentroDe14(d.recebido_em, hojeBr)) marca(d.telefone);
     for (const d of await todas("wa_disparos", "telefone", "id", q => q.like("campanha", "auto-%").in("status", ["pendente", "processando"]))) marca(d.telefone);
-    const aguardando = pend.map((p: any) => {
+    // Rede de segurança (a rotina já fecha os pedidos substituídos): só o pedido mais novo de cada cliente,
+    // e nenhum de quem já está ativo de novo.
+    const maisNovo = new Map<string, any>();
+    for (const p of pend) if (!maisNovo.has(p.customer_key) || p.id > maisNovo.get(p.customer_key).id) maisNovo.set(p.customer_key, p);
+    const vigentes = [...maisNovo.values()].filter((p: any) => perfil.get(p.customer_key)?.status !== "ativo").sort((x: any, y: any) => x.id - y.id);
+    const aguardando = vigentes.map((p: any) => {
       const pf = perfil.get(p.customer_key);
       const k = pf?.chave_tel || p.chave_tel;
       return { id: p.id, etapa: p.etapa, nome: pf?.nome || null, telefoneFmt: pf?.telefone ? telefoneFmt(pf.telefone) : "", diasSem: p.dias_sem, intervalo: p.intervalo, local: p.local || null, contatoRecente: !!k && contatados.has(k) };
     });
 
-    const env = await todas("cliente_relacionamento", "etapa, customer_key, wa_disparos!inner(enviado_em, lido_em, clicou_em)", "id", q => q.not("disparo_id", "is", null).gte("wa_disparos.enviado_em", corte30));
     const voltou = await todas("cliente_relacionamento", "customer_key, criado_em", "id", q => q.eq("etapa", "voltou").gte("criado_em", corte30));
     const linhas = env.map((r: any) => { const d = Array.isArray(r.wa_disparos) ? r.wa_disparos[0] : r.wa_disparos; return { etapa: r.etapa, customer_key: r.customer_key, enviado_em: d?.enviado_em ?? null, lido_em: d?.lido_em ?? null, clicou_em: d?.clicou_em ?? null }; });
     return { ok: true, auto: { ativo: !!cfg.auto_ativo, limite: cfg.auto_limite_dia, hoje: hoje ?? 0, naFila: naFila ?? 0 },
-      ultimaRodada: rodada ? { em: rodada.created_at, resumo: rodada.resumo } : null, aguardando, resultado30d: resultado30d(linhas, voltou, agora) };
+      ultimaRodada: rodada ? { em: rodada.created_at, resumo: rodada.resumo } : null, aguardando, resultado30d: resultado30d(linhas, voltou, agora, new Map([...perfil.values()].map((p: any) => [p.customer_key, p.ultima]))) };
   }
 
   if (a === "relac_aprovar" || a === "relac_descartar") {

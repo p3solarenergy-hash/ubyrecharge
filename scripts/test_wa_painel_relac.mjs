@@ -51,6 +51,27 @@ t("voltou de outro cliente não conta", () => {
     [{ customer_key: "z", criado_em: ha(9) }], agora);
   assert.equal(r.porEtapa.risco.voltaram, 0);
 });
+t("boas_vindas: voltou = última recarga depois do dia do envio e até 14 dias", () => {
+  // envio em 10/12 (Brasília); janela: 11/12 a 24/12
+  const env = "2026-12-10T15:00:00Z";
+  const linhas = ["a", "b", "c", "d", "e"].map(k => ({ etapa: "boas_vindas", customer_key: k, enviado_em: env, lido_em: null, clicou_em: null }));
+  const ultima = new Map([["a", "2026-12-11"], ["b", "2026-12-10"], ["c", "2026-12-24"], ["d", "2026-12-25"]]);
+  // a: dia seguinte conta; b: mesmo dia não; c: 14º dia conta; d: 15º dia não; e: sem perfil não
+  const r = resultado30d(linhas, [{ customer_key: "b", criado_em: ha(5) }], Date.parse("2026-12-26T12:00:00Z"), ultima);
+  assert.equal(r.porEtapa.boas_vindas.enviados, 5);
+  assert.equal(r.porEtapa.boas_vindas.voltaram, 2);
+});
+t("boas_vindas usa o dia de Brasília do envio", () => {
+  // 11/12 01:00 UTC = 10/12 22:00 em Brasília: recarga em 11/12 já conta
+  const r = resultado30d([{ etapa: "boas_vindas", customer_key: "a", enviado_em: "2026-12-11T01:00:00Z", lido_em: null, clicou_em: null }],
+    [], Date.parse("2026-12-20T12:00:00Z"), new Map([["a", "2026-12-11"]]));
+  assert.equal(r.porEtapa.boas_vindas.voltaram, 1);
+});
+t("outras etapas continuam pela linha 'voltou', não pela última recarga", () => {
+  const r = resultado30d([{ etapa: "esfriando", customer_key: "a", enviado_em: ha(10), lido_em: null, clicou_em: null }],
+    [], agora, new Map([["a", diaBrasilia(agora - 5 * DIA)]]));
+  assert.equal(r.porEtapa.esfriando.voltaram, 0);
+});
 t("diaBrasilia usa UTC-3", () => {
   assert.equal(diaBrasilia("2026-12-20T02:59:59Z"), "2026-12-19");
   assert.equal(diaBrasilia("2026-12-20T03:00:00Z"), "2026-12-20");

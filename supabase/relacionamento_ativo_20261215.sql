@@ -4,6 +4,7 @@
 -- "esfriando". Risco e perdido so ficam registrados (estado 'aguardando') para o dono aprovar em lote.
 -- A primeira rodada apenas grava a linha de base (ninguem recebe nada por situacao antiga).
 -- Interruptor: wa_config.auto_ativo (nasce desligado; quem liga e o usuario depois de ver o primeiro relatorio).
+--   Desligado: nada entra na fila; esfriando fica 'barrado' (automático desligado) e boas-vindas espera (cliente segue elegivel nos 7 dias).
 -- Horario: 8h de Brasilia (11h UTC), pelo pg_cron, depois do cadastro diario e antes da janela de envio.
 -- Desfazer: select cron.unschedule('relacionamento-diario');
 --   drop function public.relacionamento_aprovar(bigint[], text), public.relacionamento_descartar(bigint[], text), public.wa_pegar_proximo_auto();
@@ -201,9 +202,13 @@ declare
   r record;
   v_motivo text;
   v_id bigint;
-  n_bv int := 0; n_es int := 0; n_ri int := 0; n_pe int := 0; n_vo int := 0; n_ba int := 0; n_ex int := 0;
+  v_auto boolean;
+  n_bv int := 0; n_es int := 0; n_ri int := 0; n_pe int := 0; n_vo int := 0; n_ba int := 0; n_ex int := 0; n_tmp int;
 begin
   perform pg_advisory_xact_lock(hashtext('relacionamento_rodar_dia'));
+  -- Interruptor desligado: nada entra na fila (esfriando fica 'barrado'; boas-vindas espera o interruptor, dentro dos 7 dias).
+  select coalesce(auto_ativo, false) into v_auto from wa_config where id = 1;
+  v_auto := coalesce(v_auto, false);
   -- 1) dados atrasados: sem recarga recente na base, dias_sem e todo o resto seriam mentira.
   select max((started_at at time zone 'America/Sao_Paulo')::date) into v_ultima from recharge_sessions;
   if v_ultima is null or v_ultima < p_hoje - 2 then
@@ -238,6 +243,12 @@ begin
   where status = 'pendente' and campanha like 'auto-boasvindas@%'
     and (created_at at time zone 'America/Sao_Paulo')::date < p_hoje - 7;
   get diagnostics n_ex = row_count;
+  -- lembrete de esfriando pendente ha mais de 3 dias tambem perde o sentido.
+  update wa_disparos set status = 'pulado', erro = 'lembrete expirado (3 dias)'
+  where status = 'pendente' and campanha like 'auto-esfriando@%'
+    and (created_at at time zone 'America/Sao_Paulo')::date < p_hoje - 3;
+  get diagnostics n_tmp = row_count;
+  n_ex := n_ex + n_tmp;
 
   -- 4) etapa atual = linha mais recente do cliente. Quem aparece pela primeira vez ja esfriando/em risco/perdido
   --    (sem linha nenhuma) entra como linha de base silenciosa: nao disparamos por situacao que nao vimos nascer.
@@ -261,6 +272,11 @@ begin
     and d.status = 'pendente' and public.wa_chave_tel(d.telefone) = p.chave_tel
     and (d.campanha like 'auto-esfriando@%' or d.campanha like 'auto-risco@%' or d.campanha like 'auto-perdido@%');
 
+  -- o pedido de aprovacao (risco/perdido) que ainda esperava o dono deixa de fazer sentido.
+  update cliente_relacionamento x set estado = 'descartado', motivo = 'voltou a carregar', decidido_em = now(), decidido_por = 'rotina'
+  from _rel_p p join _rel_c c using (customer_key)
+  where p.status = 'ativo' and c.rank_atual > 0 and x.customer_key = p.customer_key and x.estado = 'aguardando';
+
   insert into cliente_relacionamento (customer_key, chave_tel, etapa, estado, dias_sem, intervalo, local)
   select p.customer_key, p.chave_tel, 'voltou', 'registrado', p.dias_sem, p.intervalo, p.local
   from _rel_p p join _rel_c c using (customer_key)
@@ -275,7 +291,7 @@ begin
     order by p.customer_key
   loop
     if r.status = 'esfriando' then
-      v_motivo := public.relacionamento_barreira(r.chave_tel, p_hoje);
+      v_motivo := case when v_auto then public.relacionamento_barreira(r.chave_tel, p_hoje) else 'automático desligado' end;
       v_id := null;
       if v_motivo is null then
         v_id := public.relacionamento_enfileirar('auto-esfriando', p_hoje, r.nome, r.primeiro_nome, public.relacionamento_tel55(r.telefone), r.local);
@@ -285,16 +301,26 @@ begin
       values (r.customer_key, r.chave_tel, 'esfriando', case when v_id is null then 'barrado' else 'registrado' end, v_motivo, v_id, r.dias_sem, r.intervalo, r.local);
       if v_id is null then n_ba := n_ba + 1; else n_es := n_es + 1; end if;
     else
+      -- pedido antigo (risco) ainda sem decisao: substituido pelo novo.
+      update cliente_relacionamento set estado = 'descartado', motivo = 'substituído por ' || r.status, decidido_em = now(), decidido_por = 'rotina'
+       where customer_key = r.customer_key and estado = 'aguardando';
       insert into cliente_relacionamento (customer_key, chave_tel, etapa, estado, dias_sem, intervalo, local)
       values (r.customer_key, r.chave_tel, r.status, 'aguardando', r.dias_sem, r.intervalo, r.local);
       if r.status = 'risco' then n_ri := n_ri + 1; else n_pe := n_pe + 1; end if;
     end if;
   end loop;
 
+  -- lembrete de esfriando ainda na fila de quem ja passou para risco/perdido: cancela.
+  update wa_disparos d set status = 'pulado', erro = 'cliente passou para risco/perdido'
+  from cliente_relacionamento e
+  where e.disparo_id = d.id and e.etapa = 'esfriando' and d.status = 'pendente' and d.campanha like 'auto-esfriando@%'
+    and exists (select 1 from cliente_relacionamento x where x.customer_key = e.customer_key and x.etapa in ('risco', 'perdido') and x.id > e.id);
+
   -- 7) boas-vindas: cliente novo (sem linha de base), 1a recarga nos ultimos 7 dias, uma vez na vida.
+  --    Interruptor desligado: nao grava nada; o cliente continua elegivel enquanto estiver nos 7 dias.
   for r in
     select p.* from _rel_p p
-    where p.primeira >= p_hoje - 7
+    where v_auto and p.primeira >= p_hoje - 7
       and not exists (select 1 from cliente_relacionamento x where x.customer_key = p.customer_key and x.etapa in ('linha_base', 'boas_vindas'))
     order by p.primeira, p.customer_key
   loop
@@ -345,7 +371,7 @@ declare
   n_env int := 0;
   n_pul int := 0;
 begin
-  perform pg_advisory_xact_lock(hashtext('relacionamento_aprovar'));
+  perform pg_advisory_xact_lock(hashtext('relacionamento_rodar_dia'));   -- mesma trava da rotina diaria: nao se intercalam
   for r in
     select c.id, c.customer_key, c.chave_tel, c.etapa, c.dias_sem, c.intervalo, c.local,
            p.nome, p.primeiro_nome, p.telefone, p.chave_tel as chave_atual, p.status
