@@ -189,7 +189,7 @@ async function handle(a: string, b: any, user: { id: string; email?: string }) {
     // Quantos do público já receberam mensagem automática nos últimos 14 dias (mesma chave de telefone).
     const recebeu = new Set((await todas("wa_disparos", "telefone", "id", q => q.like("campanha", "auto-%").gte("enviado_em", new Date(Date.now() - 14 * DIA_MS).toISOString())))
       .map((d: any) => chavePhone(d.telefone)).filter(Boolean));
-    const autoRecente = soma((r: any) => { const k = chavePhone(r.telefone ?? r.phone ?? r.celular); return !!k && recebeu.has(k); });
+    const autoRecente = soma((r: any) => { const k = chavePhone(r.telefone); return !!k && recebeu.has(k); });
     return { ok: true, total: rows.length, autoRecente, frequentes: soma((r: any) => r.recargas >= 5), recentes30: soma((r: any) => Date.now() - new Date(r.ultima).getTime() <= 30 * 86400000),
       amostra: rows.slice(0, 12).map((r: any) => ({ nome: r.nome, recargas: r.recargas, gasto: r.gasto, ultima: r.ultima })) };
   }
@@ -349,7 +349,7 @@ async function handle(a: string, b: any, user: { id: string; email?: string }) {
     const cfg = must(await db.from("wa_config").select("auto_ativo, auto_limite_dia").eq("id", 1).single());
     const { count: hoje } = await db.from("wa_disparos").select("id", { count: "exact", head: true }).like("campanha", "auto-%").eq("status", "enviado").gte("enviado_em", inicioDia);
     const { count: naFila } = await db.from("wa_disparos").select("id", { count: "exact", head: true }).like("campanha", "auto-%").eq("status", "pendente");
-    const rodada = must(await db.from("app_audit_log").select("criado_em, resumo").eq("acao", "relacionamento_diario").order("criado_em", { ascending: false }).limit(1).maybeSingle());
+    const rodada = must(await db.from("app_audit_log").select("created_at, resumo").eq("acao", "relacionamento_diario").order("created_at", { ascending: false }).limit(1).maybeSingle());
 
     const pend = await todas("cliente_relacionamento", "id, customer_key, chave_tel, etapa, dias_sem, intervalo, local", "id", q => q.eq("estado", "aguardando").in("etapa", ["risco", "perdido"]));
     const perfil = new Map<string, any>();
@@ -371,7 +371,7 @@ async function handle(a: string, b: any, user: { id: string; email?: string }) {
     const voltou = await todas("cliente_relacionamento", "customer_key, criado_em", "id", q => q.eq("etapa", "voltou").gte("criado_em", corte30));
     const linhas = env.map((r: any) => { const d = Array.isArray(r.wa_disparos) ? r.wa_disparos[0] : r.wa_disparos; return { etapa: r.etapa, customer_key: r.customer_key, enviado_em: d?.enviado_em ?? null, lido_em: d?.lido_em ?? null, clicou_em: d?.clicou_em ?? null }; });
     return { ok: true, auto: { ativo: !!cfg.auto_ativo, limite: cfg.auto_limite_dia, hoje: hoje ?? 0, naFila: naFila ?? 0 },
-      ultimaRodada: rodada ? { em: rodada.criado_em, resumo: rodada.resumo } : null, aguardando, resultado30d: resultado30d(linhas, voltou, agora) };
+      ultimaRodada: rodada ? { em: rodada.created_at, resumo: rodada.resumo } : null, aguardando, resultado30d: resultado30d(linhas, voltou, agora) };
   }
 
   if (a === "relac_aprovar" || a === "relac_descartar") {

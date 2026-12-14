@@ -16,7 +16,7 @@ create role anon; create role authenticated;
 create table recharge_sessions (session_key text, station_name text, source_station text, started_at timestamptz, energy_kwh numeric,
   revenue numeric, duration_seconds numeric, user_email text, user_phone text, user_name text);
 create table recharge_customers (customer_key text primary key, name text, email text, phone text);
-create table app_audit_log (id bigserial primary key, modulo text, entidade_tipo text, entidade_id text, acao text, resumo jsonb, criado_em timestamptz default now());
+create table app_audit_log (id bigserial primary key, modulo text, entidade_tipo text, entidade_id text, acao text, resumo jsonb, created_at timestamptz default now());
 create table wa_disparos (id bigserial primary key, campanha text, ordem int, nome text, primeiro_nome text, telefone text, status text default 'pendente' check (status = any (array['pendente','processando','enviado','erro','pulado'])),
   zapi_message_id text, erro text, enviado_em timestamptz, created_at timestamptz default now(), entregue_em timestamptz, lido_em timestamptz,
   clicou_em timestamptz, link_code text, unique (campanha, telefone));
