@@ -176,7 +176,7 @@
   }
   function publicoResultado() {
     const r = ui.publico;
-    return `<div class="note" style="margin-top:10px"><strong>${fmt.int(r.total)} cliente(s)</strong> com celular nesse público · ${fmt.int(r.frequentes)} com 5+ recargas · ${fmt.int(r.recentes30)} recarregaram nos últimos 30 dias.
+    return `<div class="note" style="margin-top:10px"><strong>${fmt.int(r.total)} cliente(s)</strong> com celular nesse público${r.autoRecente ? ` (${fmt.int(r.autoRecente)} receberam mensagem automática nos últimos 14 dias)` : ""} · ${fmt.int(r.frequentes)} com 5+ recargas · ${fmt.int(r.recentes30)} recarregaram nos últimos 30 dias.
       ${r.total ? `<div class="table-wrap" style="margin-top:8px;max-height:260px"><table><thead><tr><th>Cliente (amostra, maiores primeiro)</th><th class="num">Recargas</th><th class="num">Gasto</th><th>Última</th></tr></thead><tbody>
         ${r.amostra.map(a => `<tr><td>${esc(a.nome || "(sem nome)")}</td><td class="num">${fmt.int(a.recargas)}</td><td class="num">${fmt.brl(a.gasto)}</td><td>${dt(a.ultima)}</td></tr>`).join("")}</tbody></table></div>` : ""}</div>`;
   }

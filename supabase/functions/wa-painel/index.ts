@@ -4,6 +4,7 @@
 // Exige login (verify_jwt) E perfil admin em profiles. Tudo o mais roda com service_role aqui dentro:
 // nenhuma tabela wa_* fica aberta para o navegador.
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+import { DIA_MS, resultado30d, telefoneFmt } from "./relac.ts";
 
 const URL_SB = Deno.env.get("SUPABASE_URL")!;
 const db = createClient(URL_SB, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -185,13 +186,18 @@ async function handle(a: string, b: any, user: { id: string; email?: string }) {
   if (a === "publico") {
     const rows = must(await db.rpc("wa_publico", publicoArgs(b.publico))) || [];
     const soma = (f: (r: any) => boolean) => rows.filter(f).length;
-    return { ok: true, total: rows.length, frequentes: soma((r: any) => r.recargas >= 5), recentes30: soma((r: any) => Date.now() - new Date(r.ultima).getTime() <= 30 * 86400000),
+    // Quantos do público já receberam mensagem automática nos últimos 14 dias (mesma chave de telefone).
+    const recebeu = new Set((await todas("wa_disparos", "telefone", "id", q => q.like("campanha", "auto-%").gte("enviado_em", new Date(Date.now() - 14 * DIA_MS).toISOString())))
+      .map((d: any) => chavePhone(d.telefone)).filter(Boolean));
+    const autoRecente = soma((r: any) => { const k = chavePhone(r.telefone ?? r.phone ?? r.celular); return !!k && recebeu.has(k); });
+    return { ok: true, total: rows.length, autoRecente, frequentes: soma((r: any) => r.recargas >= 5), recentes30: soma((r: any) => Date.now() - new Date(r.ultima).getTime() <= 30 * 86400000),
       amostra: rows.slice(0, 12).map((r: any) => ({ nome: r.nome, recargas: r.recargas, gasto: r.gasto, ultima: r.ultima })) };
   }
 
   if (a === "criar_campanha") {
     const campanha = slug(b.campanha || b.titulo);
     if (!campanha) throw new Error("Dê um nome para a campanha.");
+    if (campanha.startsWith("auto-")) throw new Error("Nomes começando com 'auto-' são reservados para as mensagens automáticas.");
     const mensagem = String(b.mensagem || "").trim();
     if (mensagem.length < 20) throw new Error("Escreva a mensagem (pelo menos algumas palavras).");
     if (!/sair/i.test(mensagem)) throw new Error("Mantenha na mensagem a linha 'Responda SAIR para não receber mais avisos.'");
@@ -219,6 +225,7 @@ async function handle(a: string, b: any, user: { id: string; email?: string }) {
 
   if (a === "ativar") {
     const campanha = String(b.campanha || "");
+    if (campanha.startsWith("auto-")) throw new Error("Campanhas automáticas não são ativadas aqui; use a tela Relacionamento.");
     must(await db.from("wa_campanhas").select("campanha").eq("campanha", campanha).single());
     must(await db.from("wa_config").update({ campanha, erros_seguidos: 0, updated_at: new Date().toISOString() }).eq("id", 1));
     return { ok: true };
@@ -329,6 +336,55 @@ async function handle(a: string, b: any, user: { id: string; email?: string }) {
     const r = await fetch(`${z.base}/update-webhook-message-status`, { method: "PUT", headers: z.headers, body: JSON.stringify({ value: `${URL_SB}/functions/v1/wa-webhook?k=${cfg.webhook_key}` }) });
     const txt = await r.text();
     if (!r.ok) throw new Error(`A Z-API não aceitou (HTTP ${r.status}): ${txt.slice(0, 200)}`);
+    return { ok: true };
+  }
+
+  // ---------- Relacionamento ativo (15/12/2026) ----------
+  // Tela "Relacionamento": relatório de risco/perdido para o dono aprovar em lote e interruptor das mensagens automáticas.
+  if (a === "relac_estado") {
+    const agora = Date.now();
+    const hojeBr = new Date(agora - 3 * 3600000).toISOString().slice(0, 10); // dia de Brasília (UTC-3, sem horário de verão)
+    const inicioDia = new Date(`${hojeBr}T00:00:00-03:00`).toISOString();
+    const corte14 = new Date(agora - 14 * DIA_MS).toISOString(), corte30 = new Date(agora - 30 * DIA_MS).toISOString();
+    const cfg = must(await db.from("wa_config").select("auto_ativo, auto_limite_dia").eq("id", 1).single());
+    const { count: hoje } = await db.from("wa_disparos").select("id", { count: "exact", head: true }).like("campanha", "auto-%").eq("status", "enviado").gte("enviado_em", inicioDia);
+    const { count: naFila } = await db.from("wa_disparos").select("id", { count: "exact", head: true }).like("campanha", "auto-%").eq("status", "pendente");
+    const rodada = must(await db.from("app_audit_log").select("criado_em, resumo").eq("acao", "relacionamento_diario").order("criado_em", { ascending: false }).limit(1).maybeSingle());
+
+    const pend = await todas("cliente_relacionamento", "id, customer_key, chave_tel, etapa, dias_sem, intervalo, local", "id", q => q.eq("estado", "aguardando").in("etapa", ["risco", "perdido"]));
+    const perfil = new Map<string, any>();
+    const chaves = [...new Set(pend.map((p: any) => p.customer_key))];
+    for (let i = 0; i < chaves.length; i += 100) {
+      const ps = must(await db.rpc("relacionamento_perfis", { p_hoje: hojeBr }).in("customer_key", chaves.slice(i, i + 100))) as any[];
+      for (const p of ps || []) perfil.set(p.customer_key, p);
+    }
+    const contatados = new Set<string>();
+    for (const d of await todas("wa_disparos", "telefone", "id", q => q.gte("enviado_em", corte14))) { const k = chavePhone(d.telefone); if (k) contatados.add(k); }
+    for (const d of await todas("wa_respostas", "telefone", "id", q => q.eq("de_nos", true).gte("recebido_em", corte14))) { const k = chavePhone(d.telefone); if (k) contatados.add(k); }
+    const aguardando = pend.map((p: any) => {
+      const pf = perfil.get(p.customer_key);
+      const k = pf?.chave_tel || p.chave_tel;
+      return { id: p.id, etapa: p.etapa, nome: pf?.nome || null, telefoneFmt: pf?.telefone ? telefoneFmt(pf.telefone) : "", diasSem: p.dias_sem, intervalo: p.intervalo, local: p.local || null, contatoRecente: !!k && contatados.has(k) };
+    });
+
+    const env = await todas("cliente_relacionamento", "etapa, customer_key, wa_disparos!inner(enviado_em, lido_em, clicou_em)", "id", q => q.not("disparo_id", "is", null).gte("wa_disparos.enviado_em", corte30));
+    const voltou = await todas("cliente_relacionamento", "customer_key, criado_em", "id", q => q.eq("etapa", "voltou").gte("criado_em", corte30));
+    const linhas = env.map((r: any) => { const d = Array.isArray(r.wa_disparos) ? r.wa_disparos[0] : r.wa_disparos; return { etapa: r.etapa, customer_key: r.customer_key, enviado_em: d?.enviado_em ?? null, lido_em: d?.lido_em ?? null, clicou_em: d?.clicou_em ?? null }; });
+    return { ok: true, auto: { ativo: !!cfg.auto_ativo, limite: cfg.auto_limite_dia, hoje: hoje ?? 0, naFila: naFila ?? 0 },
+      ultimaRodada: rodada ? { em: rodada.criado_em, resumo: rodada.resumo } : null, aguardando, resultado30d: resultado30d(linhas, voltou, agora) };
+  }
+
+  if (a === "relac_aprovar" || a === "relac_descartar") {
+    const ids = Array.isArray(b.ids) ? [...new Set(b.ids.map(Number).filter((n: number) => Number.isInteger(n) && n > 0))] : [];
+    if (!ids.length) throw new Error("Escolha pelo menos um cliente.");
+    if (ids.length > 500) throw new Error("Escolha no máximo 500 clientes por vez.");
+    const por = user.email || user.id;
+    if (a === "relac_aprovar") return { ok: true, ...must(await db.rpc("relacionamento_aprovar", { p_ids: ids, p_por: por })) };
+    return { ok: true, descartados: must(await db.rpc("relacionamento_descartar", { p_ids: ids, p_por: por })) };
+  }
+
+  if (a === "relac_auto") {
+    must(await db.from("wa_config").update({ auto_ativo: !!b.ativo, updated_at: new Date().toISOString() }).eq("id", 1));
     return { ok: true };
   }
 
