@@ -4,13 +4,15 @@
 // v6 (09/11/2026): mensagem e imagem vêm da campanha (wa_campanhas, comandada pela
 // tela "Envios WhatsApp" da plataforma); {link} vira o link pessoal do cliente
 // (conta o clique); com imagem, envia foto + legenda (send-image).
+// v7: via automática (wa_pegar_proximo_auto, campanhas 'auto-*@AAAA-MM-DD') com prioridade
+// sobre a campanha manual; as duas dividem o mesmo ritmo e têm limites diários próprios.
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+import { campanhaBase, escolherVia, montarTexto } from "./regras.ts";
 
 const db = createClient(
   Deno.env.get("SUPABASE_URL")!,
   Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
 );
-const LINK_BASE = "https://ubyrecharge.net.br/nova/beneficio.html";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -24,12 +26,6 @@ function agoraBrasilia() {
   return { dia: `${get("year")}-${get("month")}-${get("day")}`, hora: Number(get("hour")) % 24 };
 }
 
-function montarTexto(modelo: string, primeiroNome: string | null, linkCode: string | null) {
-  let t = primeiroNome ? modelo.replaceAll("{nome}", primeiroNome) : modelo.replace(/,?\s*\{nome\}/g, "");
-  t = t.replaceAll("{link}", linkCode ? `${LINK_BASE}?c=${linkCode}` : LINK_BASE);
-  return t;
-}
-
 Deno.serve(async (req) => {
   // Só o agendamento (pg_cron) chama: ele envia a senha interna guardada em uby_cron_keys.
   const { data: senha } = await db.from("uby_cron_keys").select("chave").eq("nome", "wa-disparo").maybeSingle();
@@ -37,17 +33,24 @@ Deno.serve(async (req) => {
 
   const { data: cfg, error: cfgErr } = await db.from("wa_config").select("*").eq("id", 1).single();
   if (cfgErr || !cfg) return json({ ok: false, motivo: "sem configuração" }, 500);
-  if (!cfg.ativo) return json({ ok: true, motivo: "desligado" });
+  if (!cfg.ativo && !cfg.auto_ativo) return json({ ok: true, motivo: "desligado" });
 
   const { dia, hora } = agoraBrasilia();
   if (hora < cfg.hora_inicio || hora >= cfg.hora_fim) return json({ ok: true, motivo: "fora do horário" });
 
   // Limite diário (dia de Brasília)
   const inicioDia = new Date(`${dia}T00:00:00-03:00`).toISOString();
-  const { count: hoje } = await db.from("wa_disparos")
+  const { count: manualHoje } = await db.from("wa_disparos")
     .select("id", { count: "exact", head: true })
     .eq("campanha", cfg.campanha).eq("status", "enviado").gte("enviado_em", inicioDia);
-  if ((hoje ?? 0) >= cfg.limite_dia) return json({ ok: true, motivo: "limite do dia atingido", hoje });
+  const { count: autoHoje } = await db.from("wa_disparos")
+    .select("id", { count: "exact", head: true })
+    .like("campanha", "auto-%").eq("status", "enviado").gte("enviado_em", inicioDia);
+  const vias = escolherVia({
+    autoAtivo: !!cfg.auto_ativo, autoHoje: autoHoje ?? 0, autoLimite: cfg.auto_limite_dia,
+    manualAtivo: !!cfg.ativo, manualHoje: manualHoje ?? 0, manualLimite: cfg.limite_dia,
+  });
+  if (!vias.length) return json({ ok: true, motivo: "limite do dia atingido", manualHoje, autoHoje });
 
   // Intervalo mínimo + um extra aleatório desde o último envio (de qualquer campanha)
   const { data: ultimo } = await db.from("wa_disparos")
@@ -76,22 +79,40 @@ Deno.serve(async (req) => {
     return json({ ok: true, motivo: "não consegui ler o status da Z-API", erro: String(e).slice(0, 200) });
   }
 
-  // Mensagem e imagem da campanha ativa (sem cadastro da campanha: as de wa_config)
-  const { data: camp } = await db.from("wa_campanhas").select("mensagem, imagem_url").eq("campanha", cfg.campanha).maybeSingle();
-  const modelo: string = camp?.mensagem || cfg.mensagem;
-  const imagem: string | null = camp ? camp.imagem_url : cfg.imagem_url;
+  // Tenta as vias na ordem (automática primeiro); usa a primeira que devolver linha.
+  let c: Record<string, any> | undefined;
+  let via: "auto" | "manual" | undefined;
+  let manualTentada = false;
+  for (const v of vias) {
+    if (v === "manual") manualTentada = true;
+    const { data: fila, error: filaErr } = v === "auto"
+      ? await db.rpc("wa_pegar_proximo_auto")
+      : await db.rpc("wa_pegar_proximo", { p_campanha: cfg.campanha });
+    if (filaErr) return json({ ok: false, motivo: filaErr.message }, 500);
+    if (fila?.[0]) { c = fila[0]; via = v; break; }
+  }
+  if (!c || !via) {
+    // Fila manual vazia desliga só a manual; fila automática vazia não desliga nada.
+    if (manualTentada) {
+      await db.from("wa_config").update({ ativo: false, updated_at: new Date().toISOString() }).eq("id", 1);
+      return json({ ok: true, motivo: "fila terminou; envio desligado" });
+    }
+    return json({ ok: true, motivo: "fila automática vazia" });
+  }
 
-  const { data: fila, error: filaErr } = await db.rpc("wa_pegar_proximo", { p_campanha: cfg.campanha });
-  if (filaErr) return json({ ok: false, motivo: filaErr.message }, 500);
-  const c = fila?.[0];
-  if (!c) {
-    await db.from("wa_config").update({ ativo: false, updated_at: new Date().toISOString() }).eq("id", 1);
-    return json({ ok: true, motivo: "fila terminou; envio desligado" });
+  // Mensagem e imagem da campanha da linha (sem cadastro da campanha manual: as de wa_config)
+  const { data: camp } = await db.from("wa_campanhas").select("mensagem, imagem_url")
+    .eq("campanha", via === "auto" ? campanhaBase(c.campanha) : cfg.campanha).maybeSingle();
+  const modelo: string | undefined = camp?.mensagem || (via === "manual" ? cfg.mensagem : undefined);
+  const imagem: string | null = camp ? camp.imagem_url : (via === "manual" ? cfg.imagem_url : null);
+  if (!modelo) {
+    await db.from("wa_disparos").update({ status: "erro", erro: "campanha automática sem texto cadastrado" }).eq("id", c.id);
+    return json({ ok: false, via, motivo: "campanha automática sem texto cadastrado", campanha: c.campanha }, 500);
   }
 
   let status = "erro", erro: string | null = null, messageId: string | null = null;
   try {
-    const texto = montarTexto(modelo, c.primeiro_nome, c.link_code);
+    const texto = montarTexto(modelo, c.primeiro_nome, c.link_code, c.local ?? null);
     const r = imagem
       ? await fetch(`${base}/send-image`, { method: "POST", headers, body: JSON.stringify({ phone: c.telefone, image: imagem, caption: texto }) })
       : await fetch(`${base}/send-text`, { method: "POST", headers, body: JSON.stringify({ phone: c.telefone, message: texto, delayTyping: 3 }) });
@@ -115,8 +136,9 @@ Deno.serve(async (req) => {
   await db.from("wa_config").update({
     erros_seguidos: erros,
     ativo: erros >= 3 ? false : cfg.ativo,
+    auto_ativo: erros >= 3 ? false : cfg.auto_ativo,
     updated_at: new Date().toISOString(),
   }).eq("id", 1);
 
-  return json({ ok: status === "enviado", cliente: c.nome, status, erro });
+  return json({ ok: status === "enviado", via, cliente: c.nome, status, erro });
 });
