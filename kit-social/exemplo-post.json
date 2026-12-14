@@ -1,0 +1,35 @@
+{
+  "chamada": "DONO DE POSTO, ANOTA ESSA",
+  "titulo": [
+    "Tem cliente",
+    "abastecendo",
+    "na tomada.",
+    "Ele para aí?"
+  ],
+  "destaque": 2,
+  "subtitulo": "O motorista elétrico escolhe a parada pela recarga. Seu posto pode ser essa parada.",
+  "dados": [
+    {
+      "icone": "raio",
+      "numero": "Café + recarga",
+      "rotulo": "Cliente que fica",
+      "texto": "Enquanto o carro carrega, ele consome na sua loja."
+    },
+    {
+      "icone": "plug",
+      "numero": "Chave na mão",
+      "rotulo": "Zero dor de cabeça",
+      "texto": "A Uby projeta, instala e opera o eletroposto."
+    },
+    {
+      "icone": "pin",
+      "numero": "No mapa",
+      "rotulo": "Público novo",
+      "texto": "Seu posto aparece para quem dirige elétrico."
+    }
+  ],
+  "fonte": "",
+  "cta": "Leve a UBY pro seu posto",
+  "foto": "fotos/uby-real-6.jpg",
+  "foto_pos": "30% 15%"
+}
