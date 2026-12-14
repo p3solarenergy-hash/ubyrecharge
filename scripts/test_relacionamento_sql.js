@@ -28,6 +28,8 @@ create table wa_optout (chave text primary key, telefone text, criado_em timesta
 create table wa_respostas (id bigserial primary key, telefone text, nome text, texto text, pediu_sair bool, recebido_em timestamptz default now(), de_nos bool);
 create function wa_chave_tel(t text) returns text language sql immutable as $f$
   select substring(regexp_replace(t, '\\D', '', 'g') from 3 for 2) || right(regexp_replace(t, '\\D', '', 'g'), 8) $f$;
+create function wa_pegar_proximo(p_campanha text) returns setof wa_disparos language sql security definer set search_path = public as $f$
+  update public.wa_disparos d set status = 'processando' where d.id = (select w.id from public.wa_disparos w where w.campanha = p_campanha and w.status = 'pendente' and not exists (select 1 from public.wa_optout o where o.chave = public.wa_chave_tel(w.telefone)) order by w.ordem limit 1 for update skip locked) returning d.* $f$;
 `;
 
 (async () => {
@@ -195,9 +197,59 @@ create function wa_chave_tel(t text) returns text language sql immutable as $f$
     assert.strictEqual(contagem('wa_disparos'), 0);
     assert.strictEqual(contagem(`app_audit_log where acao = 'relacionamento_diario' and modulo = 'clientes'`), 1);
 
-    // 7) acesso: funcoes e tabela fechadas para anon/authenticated.
+
+    // 7) aprovar / descartar (risco e perdido), com quem voltou entre a rodada e a aprovacao.
+    reset();
+    const HJ = q(`select (now() at time zone 'America/Sao_Paulo')::date`);
+    ancora(HJ);
+    const risco = (email, phone, nome) => { sess({ email, phone, nome }, 62, HJ); };
+    risco('r1@x.com', '43955551001', 'Rita um'); risco('r2@x.com', '43955551002', 'Rui dois');
+    risco('r3@x.com', '43955551003', 'Rosa tres'); risco('r4@x.com', '43955551004', 'Rex quatro');
+    sess({ email: 'p1@x.com', phone: '43955551005', nome: 'Paulo' }, 92, HJ);
+    const seed = (d, ids) => ids.forEach(e => q(`insert into cliente_relacionamento (customer_key, chave_tel, etapa, estado, dias_sem, intervalo)
+      select customer_key, chave_tel, '${d[e]}', 'aguardando', dias_sem, intervalo from relacionamento_perfis('${HJ}') where customer_key = 'email:${e}@x.com'`));
+    // linha de base antiga + status atual: cria as linhas 'aguardando' como a rotina criaria
+    seed({ r1: 'risco', r2: 'risco', r3: 'risco', r4: 'risco', p1: 'perdido' }, ['r1', 'r2', 'r3', 'r4', 'p1']);
+    const idDe = e => q(`select id from cliente_relacionamento where customer_key = 'email:${e}@x.com' and estado = 'aguardando'`);
+    q(`insert into cliente_relacionamento (customer_key, etapa, estado) values ('email:r2@x.com', 'voltou', 'registrado')`);   // r2 voltou depois da rodada
+    q(`insert into wa_respostas (telefone, nome, texto, de_nos, recebido_em) values ('5543955551003', 'r3', 'oi', true, now() - interval '3 days')`);   // r3 contato < 14 dias
+    const lista = ids => `array[${ids.map(idDe).join(',')}]::bigint[]`;
+    let ap = JSON.parse(q(`select public.relacionamento_aprovar(${lista(['r1', 'r2'])}, 'dono')`));
+    assert.deepStrictEqual(ap, { enviados: 1, pulados: 1 });
+    assert.strictEqual(q(`select estado || '/' || decidido_por || '/' || (disparo_id is not null) from cliente_relacionamento where customer_key = 'email:r1@x.com' and etapa = 'risco'`), 'aprovado/dono/true');
+    assert.strictEqual(q(`select estado || '/' || motivo from cliente_relacionamento where customer_key = 'email:r2@x.com' and etapa = 'risco'`), 'barrado/voltou a carregar');
+    assert.strictEqual(q(`select campanha || '/' || telefone from wa_disparos where telefone = '5543955551001'`), `auto-risco@${HJ}/5543955551001`);
+    // outros motivos e perdido; reaprovar linha ja decidida nao faz nada
+    ap = JSON.parse(q(`select public.relacionamento_aprovar(${lista(['r3', 'p1'])} || array[(select id from cliente_relacionamento where customer_key = 'email:r1@x.com' and etapa = 'risco')], 'dono')`));
+    assert.deepStrictEqual(ap, { enviados: 1, pulados: 1 });
+    assert.strictEqual(q(`select motivo from cliente_relacionamento where customer_key = 'email:r3@x.com' and etapa = 'risco'`), 'contato < 14 dias');
+    assert.strictEqual(q(`select campanha from wa_disparos where telefone = '5543955551005'`), `auto-perdido@${HJ}`);
+    assert.strictEqual(contagem(`wa_disparos where campanha like 'auto-%'`), 2);
+    // descartar
+    assert.strictEqual(num(`select public.relacionamento_descartar(${lista(['r4'])}, 'dono')`), 1);
+    assert.strictEqual(q(`select estado || '/' || decidido_por from cliente_relacionamento where customer_key = 'email:r4@x.com' and etapa = 'risco'`), 'descartado/dono');
+    assert.strictEqual(num(`select public.relacionamento_descartar(array[${idDe('r4') || 0}]::bigint[], 'dono')`), 0);
+
+    // 8) wa_pegar_proximo_auto: mais antiga primeiro, ignora opt-out, nao toca a campanha manual.
+    q(`truncate wa_disparos, wa_optout restart identity cascade`);
+    const dsp = (c, o, tel, ago) => q(`insert into wa_disparos (campanha, ordem, nome, telefone, created_at) values ('${c}', ${o}, 'x', '${tel}', now() - interval '${ago} hours')`);
+    dsp('manual', 1, '5543911110001', 9);
+    dsp('auto-esfriando@2026-12-15', 1, '5543911110002', 5);   // opt-out
+    dsp('auto-risco@2026-12-15', 1, '5543911110003', 3);
+    dsp('auto-boasvindas@2026-12-15', 1, '5543911110004', 4);  // a mais antiga valida
+    q(`insert into wa_optout values (wa_chave_tel('5543911110002'), '5543911110002', now())`);
+    assert.strictEqual(q(`select telefone || '/' || status from wa_pegar_proximo_auto()`), '5543911110004/processando');
+    assert.strictEqual(q(`select telefone from wa_pegar_proximo_auto()`), '5543911110003');
+    assert.strictEqual(q(`select count(*) from wa_pegar_proximo_auto()`), '0');
+    assert.strictEqual(q(`select status from wa_disparos where campanha = 'manual'`), 'pendente');
+    assert.strictEqual(q(`select status from wa_disparos where telefone = '5543911110002'`), 'pendente');
+    assert.strictEqual(q(`select telefone from wa_pegar_proximo('manual')`), '5543911110001');
+
+    // 9) acesso: funcoes e tabela fechadas para anon/authenticated.
     assert.strictEqual(q(`select has_function_privilege('anon', 'public.relacionamento_rodar_dia(date)', 'execute')`), 'f');
     assert.strictEqual(q(`select has_function_privilege('authenticated', 'public.relacionamento_perfis(date)', 'execute')`), 'f');
+    for (const f of ['relacionamento_aprovar(bigint[], text)', 'relacionamento_descartar(bigint[], text)', 'wa_pegar_proximo_auto()'])
+      for (const role of ['anon', 'authenticated']) assert.strictEqual(q(`select has_function_privilege('${role}', 'public.${f}', 'execute')`), 'f', f);
 
     console.log('relacionamento_sql: ok');
   } finally {

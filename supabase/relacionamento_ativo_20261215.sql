@@ -6,6 +6,7 @@
 -- Interruptor: wa_config.auto_ativo (nasce desligado; quem liga e o usuario depois de ver o primeiro relatorio).
 -- Horario: 8h de Brasilia (11h UTC), pelo pg_cron, depois do cadastro diario e antes da janela de envio.
 -- Desfazer: select cron.unschedule('relacionamento-diario');
+--   drop function public.relacionamento_aprovar(bigint[], text), public.relacionamento_descartar(bigint[], text), public.wa_pegar_proximo_auto();
 --   drop function public.relacionamento_rodar_dia(date), public.relacionamento_perfis(date), public.relacionamento_sessoes(date),
 --     public.relacionamento_barreira(text, date), public.relacionamento_enfileirar(text, date, text, text, text, text),
 --     public.relacionamento_status(int, numeric, int), public.relacionamento_tel55(text);
@@ -328,6 +329,87 @@ begin
 end;
 $$;
 
+-- Aprovacao em lote de risco/perdido (relatorio do dono): enfileira em 'auto-<etapa>@<hoje>' quem ainda pode receber.
+-- Pula (estado 'barrado' + motivo) quem ja voltou a carregar, recebeu contato ha menos de 14 dias, pediu SAIR ou nao tem celular.
+create or replace function public.relacionamento_aprovar(p_ids bigint[], p_por text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_hoje date := (now() at time zone 'America/Sao_Paulo')::date;
+  r record;
+  v_motivo text;
+  v_id bigint;
+  n_env int := 0;
+  n_pul int := 0;
+begin
+  perform pg_advisory_xact_lock(hashtext('relacionamento_aprovar'));
+  for r in
+    select c.id, c.customer_key, c.chave_tel, c.etapa, c.dias_sem, c.intervalo, c.local,
+           p.nome, p.primeiro_nome, p.telefone, p.chave_tel as chave_atual, p.status
+    from cliente_relacionamento c
+    left join public.relacionamento_perfis(v_hoje) p on p.customer_key = c.customer_key
+    where c.id = any(p_ids) and c.estado = 'aguardando' and c.etapa in ('risco', 'perdido')
+    order by c.id
+    for update of c
+  loop
+    v_id := null;
+    if exists (select 1 from cliente_relacionamento v where v.customer_key = r.customer_key and v.etapa = 'voltou' and v.id > r.id)
+       or r.status = 'ativo' then
+      v_motivo := 'voltou a carregar';
+    else
+      v_motivo := public.relacionamento_barreira(coalesce(r.chave_atual, r.chave_tel), v_hoje);
+      if v_motivo is null then
+        v_id := public.relacionamento_enfileirar('auto-' || r.etapa, v_hoje, r.nome, r.primeiro_nome,
+                                                 public.relacionamento_tel55(r.telefone), coalesce(r.local, ''));
+        if v_id is null then v_motivo := 'contato < 14 dias'; end if;
+      end if;
+    end if;
+    update cliente_relacionamento
+       set estado = case when v_id is null then 'barrado' else 'aprovado' end,
+           motivo = v_motivo, disparo_id = v_id, decidido_em = now(), decidido_por = p_por
+     where id = r.id;
+    if v_id is null then n_pul := n_pul + 1; else n_env := n_env + 1; end if;
+  end loop;
+  return jsonb_build_object('enviados', n_env, 'pulados', n_pul);
+end;
+$$;
+
+create or replace function public.relacionamento_descartar(p_ids bigint[], p_por text)
+returns int
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare n int;
+begin
+  update cliente_relacionamento set estado = 'descartado', decidido_em = now(), decidido_por = p_por
+   where id = any(p_ids) and estado = 'aguardando' and etapa in ('risco', 'perdido');
+  get diagnostics n = row_count;
+  return n;
+end;
+$$;
+
+-- Proximo da fila automatica: igual a wa_pegar_proximo (opt-out pulado, skip locked), mas varre todas as campanhas 'auto-%',
+-- da mais antiga para a mais nova.
+create or replace function public.wa_pegar_proximo_auto()
+returns setof public.wa_disparos
+language sql
+security definer
+set search_path = public, pg_temp
+as $$
+  update public.wa_disparos d set status = 'processando'
+  where d.id = (
+    select w.id from public.wa_disparos w
+    where w.campanha like 'auto-%' and w.status = 'pendente'
+      and not exists (select 1 from public.wa_optout o where o.chave = public.wa_chave_tel(w.telefone))
+    order by w.created_at, w.id
+    limit 1 for update skip locked)
+  returning d.*
+$$;
+
 revoke all on function public.relacionamento_status(int, numeric, int) from public, anon, authenticated;
 revoke all on function public.relacionamento_tel55(text) from public, anon, authenticated;
 revoke all on function public.relacionamento_sessoes(date) from public, anon, authenticated;
@@ -335,6 +417,9 @@ revoke all on function public.relacionamento_perfis(date) from public, anon, aut
 revoke all on function public.relacionamento_barreira(text, date) from public, anon, authenticated;
 revoke all on function public.relacionamento_enfileirar(text, date, text, text, text, text) from public, anon, authenticated;
 revoke all on function public.relacionamento_rodar_dia(date) from public, anon, authenticated;
+revoke all on function public.relacionamento_aprovar(bigint[], text) from public, anon, authenticated;
+revoke all on function public.relacionamento_descartar(bigint[], text) from public, anon, authenticated;
+revoke all on function public.wa_pegar_proximo_auto() from public, anon, authenticated;
 
 -- Textos aprovados (secao 4 do desenho), editaveis depois na tela Envios. {link} = link pessoal rastreado do wa-disparo.
 insert into public.wa_campanhas (campanha, titulo, mensagem, criada_por) values
