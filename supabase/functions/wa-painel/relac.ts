@@ -34,3 +34,12 @@ export function resultado30d(linhas: LinhaEnvio[], voltou: LinhaVoltou[], agora:
   }
   return { porEtapa };
 }
+
+// Dia (AAAA-MM-DD) de Brasília de um instante (UTC-3, sem horário de verão).
+export const diaBrasilia = (instante: number | string): string => new Date(new Date(instante).getTime() - 3 * 3600000).toISOString().slice(0, 10);
+
+// Igual a relacionamento_barreira: contato com data de Brasília > hoje - 14 (hoje = AAAA-MM-DD de Brasília).
+export function contatoDentroDe14(instante: string | null | undefined, hoje: string): boolean {
+  if (!instante || !Number.isFinite(Date.parse(instante))) return false;
+  return diaBrasilia(instante) > new Date(Date.parse(`${hoje}T00:00:00Z`) - 14 * DIA_MS).toISOString().slice(0, 10);
+}

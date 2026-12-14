@@ -4,7 +4,7 @@
 // Exige login (verify_jwt) E perfil admin em profiles. Tudo o mais roda com service_role aqui dentro:
 // nenhuma tabela wa_* fica aberta para o navegador.
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
-import { DIA_MS, resultado30d, telefoneFmt } from "./relac.ts";
+import { DIA_MS, contatoDentroDe14, diaBrasilia, resultado30d, telefoneFmt } from "./relac.ts";
 
 const URL_SB = Deno.env.get("SUPABASE_URL")!;
 const db = createClient(URL_SB, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -343,24 +343,35 @@ async function handle(a: string, b: any, user: { id: string; email?: string }) {
   // Tela "Relacionamento": relatório de risco/perdido para o dono aprovar em lote e interruptor das mensagens automáticas.
   if (a === "relac_estado") {
     const agora = Date.now();
-    const hojeBr = new Date(agora - 3 * 3600000).toISOString().slice(0, 10); // dia de Brasília (UTC-3, sem horário de verão)
+    const hojeBr = diaBrasilia(agora);
     const inicioDia = new Date(`${hojeBr}T00:00:00-03:00`).toISOString();
-    const corte14 = new Date(agora - 14 * DIA_MS).toISOString(), corte30 = new Date(agora - 30 * DIA_MS).toISOString();
+    const corte30 = new Date(agora - 30 * DIA_MS).toISOString();
     const cfg = must(await db.from("wa_config").select("auto_ativo, auto_limite_dia").eq("id", 1).single());
-    const { count: hoje } = await db.from("wa_disparos").select("id", { count: "exact", head: true }).like("campanha", "auto-%").eq("status", "enviado").gte("enviado_em", inicioDia);
-    const { count: naFila } = await db.from("wa_disparos").select("id", { count: "exact", head: true }).like("campanha", "auto-%").eq("status", "pendente");
+    const [rHoje, rFila] = await Promise.all([
+      db.from("wa_disparos").select("id", { count: "exact", head: true }).like("campanha", "auto-%").eq("status", "enviado").gte("enviado_em", inicioDia),
+      db.from("wa_disparos").select("id", { count: "exact", head: true }).like("campanha", "auto-%").eq("status", "pendente"),
+    ]);
+    if (rHoje.error) throw new Error(rHoje.error.message);
+    if (rFila.error) throw new Error(rFila.error.message);
+    const hoje = rHoje.count, naFila = rFila.count;
     const rodada = must(await db.from("app_audit_log").select("created_at, resumo").eq("acao", "relacionamento_diario").order("created_at", { ascending: false }).limit(1).maybeSingle());
 
     const pend = await todas("cliente_relacionamento", "id, customer_key, chave_tel, etapa, dias_sem, intervalo, local", "id", q => q.eq("estado", "aguardando").in("etapa", ["risco", "perdido"]));
+    // relacionamento_perfis agrega todo o histórico: uma chamada só (paginada em 1000), filtrando aqui.
     const perfil = new Map<string, any>();
-    const chaves = [...new Set(pend.map((p: any) => p.customer_key))];
-    for (let i = 0; i < chaves.length; i += 100) {
-      const ps = must(await db.rpc("relacionamento_perfis", { p_hoje: hojeBr }).in("customer_key", chaves.slice(i, i + 100))) as any[];
+    if (pend.length) for (let off = 0; off < 50000; off += 1000) {
+      const ps = must(await db.rpc("relacionamento_perfis", { p_hoje: hojeBr }).order("customer_key", { ascending: true }).range(off, off + 999)) as any[];
       for (const p of ps || []) perfil.set(p.customer_key, p);
+      if (!ps || ps.length < 1000) break;
     }
+    // Mesma regra de relacionamento_barreira: contato (envio ou nossa mensagem) com data de Brasília > hoje - 14,
+    // ou mensagem automática ainda na fila (pendente/processando).
     const contatados = new Set<string>();
-    for (const d of await todas("wa_disparos", "telefone", "id", q => q.gte("enviado_em", corte14))) { const k = chavePhone(d.telefone); if (k) contatados.add(k); }
-    for (const d of await todas("wa_respostas", "telefone", "id", q => q.eq("de_nos", true).gte("recebido_em", corte14))) { const k = chavePhone(d.telefone); if (k) contatados.add(k); }
+    const marca = (tel: unknown) => { const k = chavePhone(tel); if (k) contatados.add(k); };
+    const desde = new Date(`${diaBrasilia(agora - 13 * DIA_MS)}T00:00:00-03:00`).toISOString();
+    for (const d of await todas("wa_disparos", "telefone, enviado_em", "id", q => q.gte("enviado_em", desde))) if (contatoDentroDe14(d.enviado_em, hojeBr)) marca(d.telefone);
+    for (const d of await todas("wa_respostas", "telefone, recebido_em", "id", q => q.eq("de_nos", true).gte("recebido_em", desde))) if (contatoDentroDe14(d.recebido_em, hojeBr)) marca(d.telefone);
+    for (const d of await todas("wa_disparos", "telefone", "id", q => q.like("campanha", "auto-%").in("status", ["pendente", "processando"]))) marca(d.telefone);
     const aguardando = pend.map((p: any) => {
       const pf = perfil.get(p.customer_key);
       const k = pf?.chave_tel || p.chave_tel;

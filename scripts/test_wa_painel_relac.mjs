@@ -1,6 +1,6 @@
 // Testa as regras puras da tela Relacionamento (relac.ts, sem imports; Node 22 remove os tipos).
 import assert from "node:assert/strict";
-import { telefoneFmt, resultado30d } from "../supabase/functions/wa-painel/relac.ts";
+import { telefoneFmt, resultado30d, diaBrasilia, contatoDentroDe14 } from "../supabase/functions/wa-painel/relac.ts";
 
 const DIA = 86400000, agora = Date.parse("2026-12-20T12:00:00Z");
 const ha = d => new Date(agora - d * DIA).toISOString();
@@ -50,5 +50,15 @@ t("voltou de outro cliente não conta", () => {
   const r = resultado30d([{ etapa: "risco", customer_key: "a", enviado_em: ha(10), lido_em: null, clicou_em: null }],
     [{ customer_key: "z", criado_em: ha(9) }], agora);
   assert.equal(r.porEtapa.risco.voltaram, 0);
+});
+t("diaBrasilia usa UTC-3", () => {
+  assert.equal(diaBrasilia("2026-12-20T02:59:59Z"), "2026-12-19");
+  assert.equal(diaBrasilia("2026-12-20T03:00:00Z"), "2026-12-20");
+});
+t("contatoDentroDe14: data de Brasília > hoje - 14", () => {
+  assert.equal(contatoDentroDe14("2026-12-07T03:00:00Z", "2026-12-20"), true);  // 07/12 BR = hoje-13
+  assert.equal(contatoDentroDe14("2026-12-07T02:59:00Z", "2026-12-20"), false); // 06/12 BR = hoje-14
+  assert.equal(contatoDentroDe14("2026-12-20T10:00:00Z", "2026-12-20"), true);
+  assert.equal(contatoDentroDe14(null, "2026-12-20"), false);
 });
 console.log(`ok: ${n} testes`);
