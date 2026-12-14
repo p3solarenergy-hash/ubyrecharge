@@ -1,6 +1,6 @@
 # Relacionamento ativo com clientes — desenho
 
-Data: 14/12/2026 · Status: aguardando aprovação
+Data: 14/12/2026 · Status: aprovado pelo usuário em 14/12
 
 ## Por quê
 
@@ -112,25 +112,53 @@ fecha o episódio e registra `voltou` (base da medição de retorno).
 - Fila automática vazia **não desliga** nada; só a campanha manual mantém o comportamento atual.
 - Texto e imagem de cada via vêm de `wa_campanhas` (linhas `auto-boasvindas`, `auto-esfriando`),
   editáveis na tela Envios. Novo placeholder `{local}` (local principal do cliente), guardado em nova
-  coluna `wa_disparos.local`. `{link}` das campanhas automáticas aponta para um destino configurável
-  por campanha (nova coluna `wa_campanhas.link_url`; boas-vindas → `https://ubyrecharge.net.br/#pontos`),
-  mantendo a contagem de clique (o construtor decide se via `wa-link` ou parâmetro).
+  coluna `wa_disparos.local`. `{link}` mantém o destino atual (`nova/beneficio.html`, rastreado); ver seção 4.
 - 3 erros seguidos continuam desligando **tudo** (problema é do número, não do cliente).
 
-### 4. Textos iniciais (editáveis depois na tela Envios)
+### 4. Textos aprovados pelo usuário em 14/12 (editáveis depois na tela Envios)
 
-**Boas-vindas** (rascunho — benefícios a confirmar com o usuário):
+`{link}` é o link pessoal rastreado do `wa-disparo`. O destino padrão `nova/beneficio.html` (parceiros
+do Clube) serve para todos os textos. O mapa vai como texto fixo `ubyrecharge.net.br/#pontos`. Assim
+**não é preciso** criar a coluna `wa_campanhas.link_url`.
+
+Regras do usuário para os textos:
+- não citar horários nem nomes de pontos, porque a rede muda e vai ter pontos de rua;
+- não citar a SPOTT, porque vão entrar outras formas de recarregar;
+- no Clube UBY falar só dos descontos em parceiros (os pontos ainda não valem nada);
+- não falar de cafés;
+- o cashback é campanha do mês e fica fora.
+
+**auto-boasvindas**
 > Oi, {nome}! Seja bem-vindo(a) à UBY Recharge ⚡
-> Vimos que você carregou com a gente em {local}. Obrigado pela confiança!
-> Na UBY você tem cashback nas recargas e o Clube de Benefícios com parceiros.
-> Veja todos os nossos pontos de recarga: {link}
-> Qualquer coisa nos carregadores, é só chamar aqui. (Se não quiser receber mensagens, responda SAIR.)
+> Obrigado por carregar com a gente em {local}!
+>
+> Na UBY você encontra recarga rápida DC e recarga AC em vários pontos de Londrina, e a rede não para de crescer.
+> 🎁 E quem carrega na UBY faz parte do Clube UBY, com descontos exclusivos em lojas e serviços parceiros. Veja a lista de parceiros: {link}
+>
+> Nossos pontos no mapa: ubyrecharge.net.br/#pontos
+> Qualquer coisa nos carregadores, é só chamar aqui.
+> Para não receber mais mensagens, responda SAIR.
 
-**Esfriando**:
+**auto-esfriando**
 > Oi, {nome}! Aqui é da UBY Recharge ⚡
-> Faz uns dias que você não carrega com a gente. Está tudo certo? Se algo não funcionou bem no
-> carregador ou no app, me conta que eu resolvo.
-> Nossos pontos: {link}
+> Faz uns dias que você não carrega com a gente. Está tudo certo? Se algo não funcionou bem no carregador, me conta aqui que eu resolvo.
+> Nossos pontos: ubyrecharge.net.br/#pontos
+> Para não receber mais mensagens, responda SAIR.
+
+**auto-risco** (só depois de aprovação)
+> Oi, {nome}! Aqui é da UBY Recharge ⚡
+> Sentimos sua falta nos nossos carregadores! Aconteceu alguma coisa? Sua opinião ajuda muito a gente a melhorar.
+> Lembrando que no Clube UBY você tem descontos em parceiros: {link}
+> Para não receber mais mensagens, responda SAIR.
+
+**auto-perdido** (só depois de aprovação)
+> Oi, {nome}! Aqui é da UBY Recharge ⚡
+> Faz tempo que você não carrega com a gente e sentimos sua falta! Temos um cupom de boas-vindas de volta à UBY esperando por você. É só responder esta mensagem que a gente te passa.
+> Confira nossos pontos: ubyrecharge.net.br/#pontos
+> Para não receber mais mensagens, responda SAIR.
+
+**Em aberto, mas não bloqueia a implementação:** quem entrega o cupom e quais são as regras dele.
+Decidir antes de aprovar o primeiro lote de "perdido". As respostas chegam em Envios › Respostas.
 
 ### 5. Painel — aba "Ações do dia" (em Clientes)
 
