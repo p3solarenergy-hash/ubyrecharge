@@ -49,8 +49,35 @@
     });
   }
 
+  // Stripe (Saldo → Exportar, "balance_history.csv"): id, Type, Source, Amount, Fee, Net, Currency, Created (UTC),
+  // Available On (UTC). Cada lançamento entra pela data em que fica disponível (= dia em que a Raio considera o
+  // repasse pago); valor líquido (Net). "payment" é o cartão da Raio repassado; "payout" é o saque para o banco.
+  // O tipo começa com "Stripe " (é assim que returnedPairs reconhece os saques).
+  const STRIPE_TYPES = { payment: "repasse Raio (cartão)", payout: "saque para o banco", payout_failure: "saque devolvido",
+    payout_cancel: "saque cancelado", refund: "estorno", payment_refund: "estorno", adjustment: "ajuste", stripe_fee: "tarifa" };
+  function parseStripe(rows, head) {
+    const h = rows[head].map(c => norm(c)), at = re => h.findIndex(c => re.test(c));
+    const col = { id: at(/^id$/), type: at(/^type$/), src: at(/^source$/), net: at(/^net$/), amt: at(/^amount$/), cur: at(/^currency$/), avail: at(/^available on/), created: at(/^created/) };
+    const out = [];
+    for (let i = head + 1; i < rows.length; i++) {
+      const r = rows[i] || [];
+      const date = isoDate(r[col.avail >= 0 ? col.avail : col.created]);
+      const kind = String(r[col.type] ?? "").trim().toLowerCase();
+      const amount = Number(String(r[col.net >= 0 ? col.net : col.amt] ?? "").replace(/,/g, ""));
+      if (!date || !kind || !Number.isFinite(amount) || amount === 0) continue;
+      const src = String(r[col.src] ?? r[col.id] ?? "").trim();
+      out.push({ date, type: `Stripe ${kind}`, description: `Stripe ${STRIPE_TYPES[kind] || kind} ${src}`.trim(), amount: r2(amount), ...(src ? { ref: src } : {}) });
+    }
+    if (!out.length) throw new Error("O extrato da Stripe não tem lançamentos.");
+    const dates = out.map(t => t.date).sort();
+    const cur = col.cur >= 0 ? String((rows[head + 1] || [])[col.cur] || "").toUpperCase() : "";
+    return { meta: { bank: "Stripe", account: cur && cur !== "BRL" ? cur : "", from: dates[0], to: dates.at(-1) }, transactions: withIds(out) };
+  }
+  const isStripeHead = cells => ["id", "type", "net", "available on utc"].every(k => cells.includes(k));
+
   // Planilha/CSV em linhas (array de arrays). Acha o cabeçalho (Data + Entradas/Saídas ou Valor).
   function parseRows(rows) {
+    for (let i = 0; i < Math.min(rows.length, 10); i++) if (isStripeHead((rows[i] || []).map(c => norm(c)))) return parseStripe(rows, i);
     const meta = {};
     let head = -1, col = {};
     const cellText = (row, re) => String((row || []).find(c => re.test(String(c || ""))) || "");
@@ -186,6 +213,17 @@
       const o = list.find(t => t.amount < 0 && !out.has(t.id) && !links[t.id] && norm(t.description) === who
         && r2(-t.amount) === r2(c.amount) && days(c.date, t.date) >= 0 && days(c.date, t.date) <= 10);
       if (o) { out.add(o.id); inn.add(c.id); }
+    });
+    // Saque da Stripe para o banco: transferência entre contas da própria UBY (a venda já entrou como "payment" no
+    // extrato da Stripe). O saque não pede conta e o crédito "STRIPE" no banco (mesmo valor, de 3 dias antes a 5
+    // depois da data do saque) não conta de novo como recebimento. Saque devolvido/cancelado também não é receita.
+    const stripe = t => /^stripe /.test(norm(t.type));
+    list.filter(t => stripe(t) && /payout/.test(norm(t.type)) && !links[t.id]).forEach(po => {
+      if (po.amount > 0) { inn.add(po.id); return; }
+      out.add(po.id);
+      const c = list.find(t => t.amount > 0 && !stripe(t) && !inn.has(t.id) && !links[t.id]?.source && /stripe/.test(norm(`${t.type} ${t.description}`))
+        && r2(t.amount) === r2(-po.amount) && days(t.date, po.date) >= -3 && days(t.date, po.date) <= 5);
+      if (c) inn.add(c.id);
     });
     return { out, inn };
   }
@@ -427,5 +465,5 @@
     return { costs: list, report, changed: report.added.length + report.updated.length + report.removed.length > 0 };
   }
 
-  global.UBY_BANK = Object.freeze({ parseRows, parseCSV, parseOFX, merge, removeStatement, reconcile, returnedPairs, inflows, inflowList, inflowsByProvider, nfText, inflowSource, INFLOW_SOURCES, REVENUE_SOURCES, PROVIDERS, isoDate, num, norm, billBase, taxPlan, applyTaxPlan, TAX });
+  global.UBY_BANK = Object.freeze({ parseRows, parseCSV, parseStripe, parseOFX, merge, removeStatement, reconcile, returnedPairs, inflows, inflowList, inflowsByProvider, nfText, inflowSource, INFLOW_SOURCES, REVENUE_SOURCES, PROVIDERS, isoDate, num, norm, billBase, taxPlan, applyTaxPlan, TAX });
 })(typeof window !== "undefined" ? window : globalThis);
