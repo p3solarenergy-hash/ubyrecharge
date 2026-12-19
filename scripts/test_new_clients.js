@@ -20,7 +20,8 @@ const sessions = [
   s('hugo', '2026-12-19', 'JK', 12, 24)                                  // última recarga importada (asOf)
 ];
 
-const r = core.newClients(sessions, { from: '2026-12-01', to: '2026-12-31' });
+// prazo padrão para todos (o prazo longo do Aurora é testado no fim)
+const r = core.newClients(sessions, { from: '2026-12-01', to: '2026-12-31', slowSites: [] });
 assert.strictEqual(r.range.from, '2026-12-01');
 assert.deepStrictEqual(r.sitesAll, ['Aurora', 'JK', 'RK']);
 assert.deepStrictEqual(r.network.map(n => n.key), ['hugo', 'eva', 'duda', 'caio'], 'mais recente primeiro; gil inválido fica fora');
@@ -51,7 +52,7 @@ assert.deepStrictEqual([site('Aurora').network, site('Aurora').arrivals, site('A
 assert.deepStrictEqual([site('RK').network, site('RK').arrivals], [1, 0]);
 
 // filtro de carregador: listas filtradas, comparação por carregador mantida
-const jk = core.newClients(sessions, { from: '2026-12-01', site: 'JK' });
+const jk = core.newClients(sessions, { from: '2026-12-01', site: 'JK', slowSites: [] });
 assert.deepStrictEqual(jk.network.map(n => n.key), ['hugo', 'caio']);
 assert.deepStrictEqual(jk.arrivals.map(a => a.key), ['eva', 'bia']);
 assert.strictEqual(jk.bySite.length, 3);
@@ -68,4 +69,14 @@ assert.strictEqual(tudo.totals.network, 7);
 assert.strictEqual(tudo.totals.arrivals, 3);
 assert.deepStrictEqual(core.newClients([]).network, []);
 
+// Aurora: quem só usa carregadores do Aurora tem prazo maior (público variado, não é de aplicativo)
+const aur = core.newClients([...sessions,
+  s('lia', '2026-11-25', 'SHOPPING AURORA DC 1', 20, 40), s('lia', '2026-11-25', 'AURORA AC', 5, 10), // só Aurora, 24 dias sem voltar
+  s('mel', '2026-11-25', 'AURORA AC', 20, 40), s('mel', '2026-11-25', 'JK', 5, 10)                    // Aurora e JK: prazo padrão
+], { from: '2026-11-01' });
+const ab = k => aur.network.find(n => n.key === k);
+assert.deepStrictEqual([ab('lia').stage, ab('lia').pace, ab('lia').coolDays], ['aguardando', 'Aurora', 90]);
+assert.deepStrictEqual([ab('mel').stage, ab('mel').pace, ab('mel').waitDays], ['chamar', '', 14]);
+assert.deepStrictEqual([ab('duda').stage, ab('duda').pace], ['aguardando', 'Aurora'], 'duda: 17 dias, ainda no prazo do Aurora');
+assert.strictEqual(aur.totals.slow, 2, 'lia e duda');
 console.log('ok - clientes novos por carregador');

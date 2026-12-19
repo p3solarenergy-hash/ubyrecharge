@@ -157,14 +157,15 @@
     const arr = d.arrivals.filter(a => !q || [a.name, a.email, a.phone, a.site].some(v => String(v || "").toLowerCase().includes(q)));
     const contato = key => wa ? `<td style="min-width:170px;white-space:normal"><div data-ck="${esc(key)}">${window.UBY_CONTATO.celula(undefined)}</div><button class="btn" type="button" data-wa="${esc(key)}" style="margin-top:4px;padding:3px 9px;font-size:11px">Conversar</button></td>` : "";
     const stageCount = id => id ? d.network.filter(n => n.stage === id).length : d.network.length;
+    const slowTxt = (W.slowSites || []).map(x => `só ${esc(x.label)}: ${x.waitDays + 1} a ${x.coolDays}`).join(" · ");
     return `
       <section class="section">${head}${nvFilters(d)}
         <div class="grid g6">
           ${kpi("Novos na rede", fmt.int(T.network), `1ª recarga na UBY · ${fmt.brl(T.revenue)} gastos até agora`, "", "lead")}
-          ${kpi("Já voltaram", fmt.int(T.returned), T.mature ? `${fmt.pct1(T.returnPct)} dos que têm ${W.waitDays}+ dias${T.medianReturn == null ? "" : ` · mediana ${fmt.int(T.medianReturn)} dias`}` : `ninguém com ${W.waitDays}+ dias ainda`)}
-          ${kpi("Chamar agora", fmt.int(T.chamar), `${W.waitDays + 1} a ${W.coolDays} dias sem a 2ª recarga`, "", T.chamar ? "warn" : "")}
-          ${kpi("Aguardando a 2ª", fmt.int(T.aguardando), `1ª recarga há até ${W.waitDays} dias`)}
-          ${kpi("Esfriaram", fmt.int(T.esfriou), `mais de ${W.coolDays} dias sem voltar`)}
+          ${kpi("Já voltaram", fmt.int(T.returned), T.mature ? `${fmt.pct1(T.returnPct)} dos que passaram do prazo de espera${T.medianReturn == null ? "" : ` · mediana ${fmt.int(T.medianReturn)} dias`}` : `ninguém com ${W.waitDays}+ dias ainda`)}
+          ${kpi("Chamar agora", fmt.int(T.chamar), `${W.waitDays + 1} a ${W.coolDays} dias sem a 2ª recarga${slowTxt ? ` · ${slowTxt}` : ""}`, "", T.chamar ? "warn" : "")}
+          ${kpi("Aguardando a 2ª", fmt.int(T.aguardando), `1ª recarga há até ${W.waitDays} dias${(W.slowSites || []).map(x => ` · só ${esc(x.label)}: ${x.waitDays}`).join("")}`)}
+          ${kpi("Esfriaram", fmt.int(T.esfriou), `mais de ${W.coolDays} dias sem voltar${(W.slowSites || []).map(x => ` · só ${esc(x.label)}: ${x.coolDays}`).join("")}`)}
           ${kpi("Chegaram de outro carregador", fmt.int(T.arrivalClients), `já usavam a rede · ${f.site ? (d.bySite.find(x => x.site === f.site)?.origins.map(o => `de ${esc(o.site)} ${o.n}`).join(" · ") || "nenhum no período") : arrivalSites(d) || "nenhum no período"}`)}
         </div>
       </section>
@@ -173,7 +174,7 @@
           <tbody>${d.bySite.map(x => `<tr data-nvsite="${esc(x.site)}" style="cursor:pointer${f.site === x.site ? ";background:var(--uby-surface-soft)" : ""}"><td><strong>${esc(x.site)}</strong></td><td class="num">${fmt.int(x.network)}</td><td class="num">${fmt.int(x.arrivals)}</td><td class="num"><strong>${fmt.int(x.total)}</strong></td>
             <td style="white-space:normal">${x.origins.map(o => `${esc(o.site)} ${o.n}`).join(" · ") || "—"}</td><td class="num">${x.network ? `${fmt.int(x.returned)} de ${fmt.int(x.network)}` : "—"}</td><td class="num">${x.chamar ? `<span class="badge warn">${fmt.int(x.chamar)}</span>` : "—"}</td></tr>`).join("") || `<tr><td colspan="7" class="empty">Nenhum cliente novo no período.</td></tr>`}</tbody></table></div>
       </section>
-      <section class="section"><div class="section-head"><div><p class="kicker">Dar atenção</p><h2>Novos na rede (${fmt.int(list.length)})</h2><p>"Chamar": fez a 1ª recarga há ${W.waitDays + 1} a ${W.coolDays} dias e não voltou. É a melhor hora para perguntar se deu tudo certo. Dias contados até a última recarga importada (${fmt.date(d.asOf)}).</p></div></div>
+      <section class="section"><div class="section-head"><div><p class="kicker">Dar atenção</p><h2>Novos na rede (${fmt.int(list.length)})</h2><p>"Chamar": fez a 1ª recarga há ${W.waitDays + 1} a ${W.coolDays} dias e não voltou. É a melhor hora para perguntar se deu tudo certo.${(W.slowSites || []).map(x => ` Quem só usa o ${esc(x.label)} tem prazo maior (${x.waitDays + 1} a ${x.coolDays} dias; esfria depois de ${x.coolDays}): lá o público é variado, não é só motorista de aplicativo.`).join("")} Dias contados até a última recarga importada (${fmt.date(d.asOf)}).</p></div></div>
         <div class="toolbar" style="box-shadow:none;flex-wrap:wrap"><div class="seg" id="nvStage">${[["", "Todos"], ...d.stages].map(([id, l]) => `<button data-stage="${id}" class="${f.stage === id ? "on" : ""}">${l} (${stageCount(id)})</button>`).join("")}</div>
           <input class="search" id="nvSearch" placeholder="Buscar nome, telefone ou carregador" value="${esc(f.q)}">
           <select class="select" id="nvSort">${NV_SORT.map(([v, l]) => `<option value="${v}" ${f.sort === v ? "selected" : ""}>${l}</option>`).join("")}</select>
@@ -183,7 +184,7 @@
             <td><strong>${esc(n.site)}</strong><small>${fmt.date(n.first)} · ${daysTxt(n.ageDays)}</small></td>
             <td>${fmt.kwh(n.firstKwh)}<small>${fmt.brl(n.firstRevenue)}</small></td>
             <td style="white-space:normal">${n.returned ? `voltou em ${fmt.int(n.daysToReturn)} dia(s) · ${fmt.int(n.visits)} dias com recarga` : "ainda não voltou"}<small>${fmt.int(n.n)} recarga(s) · ${fmt.brl(n.revenue)}${n.sites.length > 1 ? ` · usa ${esc(n.sites.join(" · "))}` : ""}</small></td>
-            <td>${stageBadge(n)}<small>última ${daysTxt(n.daysSince)}</small></td>${contato(n.key)}</tr>`).join("") || `<tr><td colspan="${wa ? 6 : 5}" class="empty">Nenhum cliente novo com esse filtro.</td></tr>`}</tbody></table></div>
+            <td>${stageBadge(n)}<small>última ${daysTxt(n.daysSince)}${n.pace ? ` · prazo ${esc(n.pace)} (${n.coolDays} dias)` : ""}</small></td>${contato(n.key)}</tr>`).join("") || `<tr><td colspan="${wa ? 6 : 5}" class="empty">Nenhum cliente novo com esse filtro.</td></tr>`}</tbody></table></div>
         ${list.length > 200 ? `<small>Mostrando 200 de ${list.length}; o CSV leva a lista inteira.</small>` : ""}
       </section>
       <section class="section"><div class="section-head"><div><p class="kicker">Já eram clientes</p><h2>Chegaram de outro carregador (${fmt.int(arr.length)})</h2><p>Primeira recarga neste carregador num dia em que o cliente já usava a rede. Mostra de onde veio.</p></div></div>

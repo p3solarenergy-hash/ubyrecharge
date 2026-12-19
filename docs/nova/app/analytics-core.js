@@ -625,14 +625,20 @@
   // Acompanhamento da 2ª recarga dos novos na rede, contado até a última recarga importada
   // (asOf), mesmo quando o período é antigo: voltou · aguardando (até waitDays) · chamar
   // (até coolDays sem voltar: é a hora do contato) · esfriou (passou disso).
+  // Prazo mais longo para quem só usa carregadores de um local com público variado
+  // (slowSites, pelo nome do carregador). Usuário (19/12/2026): "os clientes que forem só do
+  // Aurora esse prazo pode ser maior, porque lá temos mais clientes variados que não são
+  // ubers e não vão precisar carregar sempre". Quem também usa outro carregador segue o padrão.
   // ------------------------------------------------------------------
+  const NEW_SLOW_SITES = [{ match: "aurora", label: "Aurora", waitDays: 30, coolDays: 90 }];
   const NEW_STAGES = [["chamar", "Chamar"], ["aguardando", "Aguardando 2ª"], ["voltou", "Voltou"], ["esfriou", "Esfriou"]];
   function newClients(sessions, o) {
-    const c = Object.assign({ site: "", from: "", to: "", lastDays: 0, waitDays: 14, coolDays: 45 }, o || {});
+    const c = Object.assign({ site: "", from: "", to: "", lastDays: 0, waitDays: 14, coolDays: 45, slowSites: NEW_SLOW_SITES }, o || {});
+    const slowRule = sites => (c.slowSites || []).find(r => sites.length && sites.every(x => String(x || "").toLowerCase().includes(String(r.match).toLowerCase())));
     const all = sessions.filter(s => s.valid && s.key && s.day).sort((a, b) => a.t - b.t);
     const sitesAll = [...new Set(all.map(s => s.site).filter(Boolean))].sort((x, y) => x.localeCompare(y, "pt-BR"));
     const zero = { network: 0, returned: 0, aguardando: 0, chamar: 0, esfriou: 0, mature: 0, returnPct: 0, arrivals: 0, arrivalClients: 0, revenue: 0, firstRevenue: 0, kwh: 0 };
-    if (!all.length) return { asOf: 0, range: { from: "", to: "", days: 0, site: c.site, filtered: false }, sitesAll, stages: NEW_STAGES, settings: { waitDays: c.waitDays, coolDays: c.coolDays }, totals: zero, bySite: [], network: [], arrivals: [] };
+    if (!all.length) return { asOf: 0, range: { from: "", to: "", days: 0, site: c.site, filtered: false }, sitesAll, stages: NEW_STAGES, settings: { waitDays: c.waitDays, coolDays: c.coolDays, slowSites: c.slowSites || [] }, totals: zero, bySite: [], network: [], arrivals: [] };
     const pad = n => String(n).padStart(2, "0");
     const dayStr = t => { const d = new Date(t); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
     const asOf = all[all.length - 1].t, asOfDay = all[all.length - 1].day;
@@ -659,16 +665,17 @@
       else { st.n += 1; st.revenue += num(s.revenue); st.kwh += num(s.kwh); }
     });
 
-    const stageOf = (returned, age) => returned ? "voltou" : age <= c.waitDays ? "aguardando" : age <= c.coolDays ? "chamar" : "esfriou";
+    const stageOf = (returned, age, pace) => returned ? "voltou" : age <= pace.waitDays ? "aguardando" : age <= pace.coolDays ? "chamar" : "esfriou";
     const networkAll = [], arrivalsAll = [];
     cli.forEach(p => {
       const contact = { key: p.key, name: p.name, email: p.email, phone: p.phone };
       if (inP(p.firstDay)) {
         const returned = p.days.length >= 2, age = dayIndex(asOfDay) - dayIndex(p.firstDay);
+        const slow = slowRule([...p.sites.keys()]), pace = slow || c;
         networkAll.push({ ...contact, first: p.first, firstDay: p.firstDay, site: p.firstSite, firstKwh: r2(p.firstKwh), firstRevenue: r2(p.firstRevenue),
           n: p.n, visits: p.days.length, revenue: r2(p.revenue), kwh: r2(p.kwh), last: p.last, ageDays: age, daysSince: dayIndex(asOfDay) - dayIndex(p.days[p.days.length - 1]),
           returned, secondDay: returned ? p.days[1] : "", daysToReturn: returned ? dayIndex(p.days[1]) - dayIndex(p.days[0]) : null,
-          sites: [...p.sites.keys()], stage: stageOf(returned, age) });
+          sites: [...p.sites.keys()], stage: stageOf(returned, age, pace), waitDays: pace.waitDays, coolDays: pace.coolDays, pace: slow ? slow.label : "" });
       }
       p.sites.forEach((st, site) => {
         if (site === p.firstSite || st.day <= p.firstDay || !inP(st.day)) return;
@@ -681,7 +688,7 @@
     // Por carregador: ignora o filtro de carregador para dar a comparação.
     const bySiteMap = new Map();
     const row = site => bySiteMap.get(site) || bySiteMap.set(site, { site, network: 0, arrivals: 0, returned: 0, chamar: 0, mature: 0, revenue: 0, origins: {} }).get(site);
-    networkAll.forEach(n => { const x = row(n.site); x.network += 1; x.revenue += n.revenue; if (n.returned) x.returned += 1; if (n.stage === "chamar") x.chamar += 1; if (n.ageDays > c.waitDays) x.mature += 1; });
+    networkAll.forEach(n => { const x = row(n.site); x.network += 1; x.revenue += n.revenue; if (n.returned) x.returned += 1; if (n.stage === "chamar") x.chamar += 1; if (n.ageDays > n.waitDays) x.mature += 1; });
     arrivalsAll.forEach(a => { const x = row(a.site); x.arrivals += 1; const o = a.from[a.from.length - 1]; if (o) x.origins[o] = (x.origins[o] || 0) + 1; });
     const bySite = [...bySiteMap.values()].map(x => ({ site: x.site, network: x.network, arrivals: x.arrivals, total: x.network + x.arrivals, returned: x.returned, chamar: x.chamar,
       mature: x.mature, revenue: r2(x.revenue), origins: Object.entries(x.origins).sort((a, b) => b[1] - a[1]).map(([site, n]) => ({ site, n })) }))
@@ -691,14 +698,14 @@
     const arrivals = arrivalsAll.filter(a => !c.site || a.site === c.site).sort((a, b) => b.first - a.first);
     const count = id => network.filter(n => n.stage === id).length;
     const returned = count("voltou");
-    const matureList = network.filter(n => n.ageDays > c.waitDays);
+    const matureList = network.filter(n => n.ageDays > n.waitDays);
     const matureBack = matureList.filter(n => n.returned).length;
     const totals = { network: network.length, returned, aguardando: count("aguardando"), chamar: count("chamar"), esfriou: count("esfriou"),
       mature: matureList.length, returnPct: matureList.length ? matureBack / matureList.length * 100 : 0, medianReturn: median(network.filter(n => n.returned).map(n => n.daysToReturn)),
       arrivals: arrivals.length, arrivalClients: new Set(arrivals.map(a => a.key)).size, arrivalsOld: new Set(arrivals.filter(a => !a.newNetworkToo).map(a => a.key)).size,
       revenue: r2(network.reduce((t, n) => t + n.revenue, 0)), firstRevenue: r2(network.reduce((t, n) => t + n.firstRevenue, 0)), kwh: r2(network.reduce((t, n) => t + n.kwh, 0)) };
     return { asOf, range: { from: fromEff, to, days: dayIndex(to) - dayIndex(fromEff) + 1, site: c.site, filtered: !!(from || c.to || c.site) }, sitesAll, stages: NEW_STAGES,
-      settings: { waitDays: c.waitDays, coolDays: c.coolDays }, totals, bySite, network, arrivals };
+      settings: { waitDays: c.waitDays, coolDays: c.coolDays, slowSites: c.slowSites || [] }, totals: { ...totals, slow: network.filter(n => n.pace).length }, bySite, network, arrivals };
   }
 
   // ------------------------------------------------------------------
