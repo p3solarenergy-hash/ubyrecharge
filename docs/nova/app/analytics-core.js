@@ -617,6 +617,91 @@
   }
 
   // ------------------------------------------------------------------
+  // Clientes novos (aba "Clientes novos"). Duas entradas diferentes, sempre por carregador:
+  //  - novo na rede: a 1ª recarga válida em qualquer carregador UBY caiu no período;
+  //  - chegou de outro carregador: já usava a rede e, num dia posterior, fez a 1ª recarga
+  //    NESTE carregador dentro do período. Com 2 carregadores "nesta estação" dizia onde;
+  //    com vários, cada carregador conta à parte e a linha diz de onde o cliente veio.
+  // Acompanhamento da 2ª recarga dos novos na rede, contado até a última recarga importada
+  // (asOf), mesmo quando o período é antigo: voltou · aguardando (até waitDays) · chamar
+  // (até coolDays sem voltar: é a hora do contato) · esfriou (passou disso).
+  // ------------------------------------------------------------------
+  const NEW_STAGES = [["chamar", "Chamar"], ["aguardando", "Aguardando 2ª"], ["voltou", "Voltou"], ["esfriou", "Esfriou"]];
+  function newClients(sessions, o) {
+    const c = Object.assign({ site: "", from: "", to: "", lastDays: 0, waitDays: 14, coolDays: 45 }, o || {});
+    const all = sessions.filter(s => s.valid && s.key && s.day).sort((a, b) => a.t - b.t);
+    const sitesAll = [...new Set(all.map(s => s.site).filter(Boolean))].sort((x, y) => x.localeCompare(y, "pt-BR"));
+    const zero = { network: 0, returned: 0, aguardando: 0, chamar: 0, esfriou: 0, mature: 0, returnPct: 0, arrivals: 0, arrivalClients: 0, revenue: 0, firstRevenue: 0, kwh: 0 };
+    if (!all.length) return { asOf: 0, range: { from: "", to: "", days: 0, site: c.site, filtered: false }, sitesAll, stages: NEW_STAGES, settings: { waitDays: c.waitDays, coolDays: c.coolDays }, totals: zero, bySite: [], network: [], arrivals: [] };
+    const pad = n => String(n).padStart(2, "0");
+    const dayStr = t => { const d = new Date(t); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+    const asOf = all[all.length - 1].t, asOfDay = all[all.length - 1].day;
+    const isDay = v => /^\d{4}-\d{2}-\d{2}$/.test(v);
+    const to = isDay(c.to) ? c.to : asOfDay;
+    let from = isDay(c.from) ? c.from : "";
+    if (!from && c.lastDays > 0) from = dayStr(Date.parse(`${to}T12:00:00`) - (c.lastDays - 1) * DAY);
+    const fromEff = from || all[0].day;
+    const inP = d => d >= fromEff && d <= to;
+
+    const cli = new Map();
+    all.forEach(s => {
+      let p = cli.get(s.key);
+      if (!p) { p = { key: s.key, name: s.name || "", email: s.email || "", phone: s.phone || "", first: s.t, firstDay: s.day, firstSite: s.site, firstKwh: 0, firstRevenue: 0,
+        n: 0, revenue: 0, kwh: 0, last: s.t, days: [], sites: new Map() }; cli.set(s.key, p); }
+      if (s.day === p.firstDay && s.site === p.firstSite) { p.firstKwh += num(s.kwh); p.firstRevenue += num(s.revenue); }
+      p.n += 1; p.revenue += num(s.revenue); p.kwh += num(s.kwh); p.last = s.t;
+      if (!p.name && s.name) p.name = s.name;
+      if (!p.email && s.email) p.email = s.email;
+      if (!p.phone && s.phone) p.phone = s.phone;
+      if (p.days[p.days.length - 1] !== s.day) p.days.push(s.day);
+      const st = p.sites.get(s.site);
+      if (!st) p.sites.set(s.site, { first: s.t, day: s.day, n: 1, revenue: num(s.revenue), kwh: num(s.kwh) });
+      else { st.n += 1; st.revenue += num(s.revenue); st.kwh += num(s.kwh); }
+    });
+
+    const stageOf = (returned, age) => returned ? "voltou" : age <= c.waitDays ? "aguardando" : age <= c.coolDays ? "chamar" : "esfriou";
+    const networkAll = [], arrivalsAll = [];
+    cli.forEach(p => {
+      const contact = { key: p.key, name: p.name, email: p.email, phone: p.phone };
+      if (inP(p.firstDay)) {
+        const returned = p.days.length >= 2, age = dayIndex(asOfDay) - dayIndex(p.firstDay);
+        networkAll.push({ ...contact, first: p.first, firstDay: p.firstDay, site: p.firstSite, firstKwh: r2(p.firstKwh), firstRevenue: r2(p.firstRevenue),
+          n: p.n, visits: p.days.length, revenue: r2(p.revenue), kwh: r2(p.kwh), last: p.last, ageDays: age, daysSince: dayIndex(asOfDay) - dayIndex(p.days[p.days.length - 1]),
+          returned, secondDay: returned ? p.days[1] : "", daysToReturn: returned ? dayIndex(p.days[1]) - dayIndex(p.days[0]) : null,
+          sites: [...p.sites.keys()], stage: stageOf(returned, age) });
+      }
+      p.sites.forEach((st, site) => {
+        if (site === p.firstSite || st.day <= p.firstDay || !inP(st.day)) return;
+        const before = [...p.sites.entries()].filter(([x, y]) => x !== site && y.day < st.day).sort((a, b) => a[1].first - b[1].first).map(([x]) => x);
+        arrivalsAll.push({ ...contact, site, first: st.first, firstDay: st.day, from: before, clientSince: p.firstDay, newNetworkToo: inP(p.firstDay),
+          n: st.n, revenue: r2(st.revenue), kwh: r2(st.kwh), totalN: p.n, last: p.last, daysSince: dayIndex(asOfDay) - dayIndex(p.days[p.days.length - 1]) });
+      });
+    });
+
+    // Por carregador: ignora o filtro de carregador para dar a comparação.
+    const bySiteMap = new Map();
+    const row = site => bySiteMap.get(site) || bySiteMap.set(site, { site, network: 0, arrivals: 0, returned: 0, chamar: 0, mature: 0, revenue: 0, origins: {} }).get(site);
+    networkAll.forEach(n => { const x = row(n.site); x.network += 1; x.revenue += n.revenue; if (n.returned) x.returned += 1; if (n.stage === "chamar") x.chamar += 1; if (n.ageDays > c.waitDays) x.mature += 1; });
+    arrivalsAll.forEach(a => { const x = row(a.site); x.arrivals += 1; const o = a.from[a.from.length - 1]; if (o) x.origins[o] = (x.origins[o] || 0) + 1; });
+    const bySite = [...bySiteMap.values()].map(x => ({ site: x.site, network: x.network, arrivals: x.arrivals, total: x.network + x.arrivals, returned: x.returned, chamar: x.chamar,
+      mature: x.mature, revenue: r2(x.revenue), origins: Object.entries(x.origins).sort((a, b) => b[1] - a[1]).map(([site, n]) => ({ site, n })) }))
+      .sort((a, b) => b.total - a.total || a.site.localeCompare(b.site, "pt-BR"));
+
+    const network = networkAll.filter(n => !c.site || n.site === c.site).sort((a, b) => b.first - a.first);
+    const arrivals = arrivalsAll.filter(a => !c.site || a.site === c.site).sort((a, b) => b.first - a.first);
+    const count = id => network.filter(n => n.stage === id).length;
+    const returned = count("voltou");
+    const matureList = network.filter(n => n.ageDays > c.waitDays);
+    const matureBack = matureList.filter(n => n.returned).length;
+    const totals = { network: network.length, returned, aguardando: count("aguardando"), chamar: count("chamar"), esfriou: count("esfriou"),
+      mature: matureList.length, returnPct: matureList.length ? matureBack / matureList.length * 100 : 0, medianReturn: median(network.filter(n => n.returned).map(n => n.daysToReturn)),
+      arrivals: arrivals.length, arrivalClients: new Set(arrivals.map(a => a.key)).size, arrivalsOld: new Set(arrivals.filter(a => !a.newNetworkToo).map(a => a.key)).size,
+      revenue: r2(network.reduce((t, n) => t + n.revenue, 0)), firstRevenue: r2(network.reduce((t, n) => t + n.firstRevenue, 0)), kwh: r2(network.reduce((t, n) => t + n.kwh, 0)) };
+    return { asOf, range: { from: fromEff, to, days: dayIndex(to) - dayIndex(fromEff) + 1, site: c.site, filtered: !!(from || c.to || c.site) }, sitesAll, stages: NEW_STAGES,
+      settings: { waitDays: c.waitDays, coolDays: c.coolDays }, totals, bySite, network, arrivals };
+  }
+
+  // ------------------------------------------------------------------
   // Pacote completo para a tela de Clientes
   // ------------------------------------------------------------------
   function customerWatch(sessions, o) {
@@ -635,5 +720,5 @@
   }
 
   global.UBY_ANALYTICS_CORE = Object.freeze({ DEFAULTS, customerProfiles, customerAlerts, segmentSummary, concentration, keyClients, siteTrend, loadProfile, kwhInHours,
-    priceLadder, listPrice, priceEvents, margin, breakeven, scenario, sweep, segmentScenario, customerWatch, comparePeriods, clientTrends, statusFor, statusLimits });
+    priceLadder, listPrice, priceEvents, margin, breakeven, scenario, sweep, segmentScenario, customerWatch, comparePeriods, clientTrends, newClients, statusFor, statusLimits });
 })(typeof window !== "undefined" ? window : globalThis);

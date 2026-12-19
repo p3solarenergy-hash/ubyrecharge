@@ -2,9 +2,10 @@
 (function () {
   "use strict";
   const { fmt, esc, kpi } = UBY;
-  const TABS = [["visao", "Inteligência"], ["todos", "Todos os clientes"], ["alertas", "Alertas e risco"], ["ranking", "Ranking do período"], ["ausentes", "Recuperação"], ["coortes", "Coortes"], ["cadastro", "Cadastro oficial"]];
+  const TABS = [["visao", "Inteligência"], ["todos", "Todos os clientes"], ["novos", "Clientes novos"], ["alertas", "Alertas e risco"], ["ranking", "Ranking do período"], ["ausentes", "Recuperação"], ["coortes", "Coortes"], ["cadastro", "Cadastro oficial"]];
   const ui = { search: "", sort: "spent", mask: readMask(), rk: { station: "", from: "", to: "" }, al: { level: "", type: "", site: "", q: "" }, dir: { q: "", sort: "revenue", filter: "", site: "" },
-    tr: { site: "", preset: "all", from: "", to: "", status: "", q: "", sort: "revP", only: false, limit: 150 } };
+    tr: { site: "", preset: "all", from: "", to: "", status: "", q: "", sort: "revP", only: false, limit: 150 },
+    nv: { site: "", preset: "30", from: "", to: "", stage: "", q: "", sort: "attention" } };
   let registry = null, registryKey = "";
 
   function readMask() { try { return localStorage.getItem("uby-nova-mask") === "1"; } catch (_) { return false; } }
@@ -37,14 +38,18 @@
   // pelos dias corridos. Ver statusFor em analytics-core.js.
   const STATUS_TIP = { ativo: "até 2× o intervalo dele (mín. 7 dias; máx. 30)", esfriando: "até 3× o intervalo (mín. 10; máx. 60)", risco: "até 8× o intervalo (mín. 30; máx. 90)", perdido: "passou do prazo de risco (máx. 90 dias)" };
 
+  // Mês "AAAA-MM" → { from, to }; vazio (Acumulado) → todo o histórico.
+  function monthRange(mk) {
+    if (!mk) return {};
+    const [y, m] = mk.split("-").map(Number);
+    return { from: `${mk}-01`, to: `${mk}-${String(new Date(y, m, 0).getDate()).padStart(2, "0")}` };
+  }
   const PRESETS = [["all", "Todo o histórico"], ["30", "Últimos 30 dias"], ["90", "Últimos 90 dias"], ["180", "Últimos 6 meses"], ["365", "Últimos 12 meses"], ["month", "Mês do seletor no topo"], ["custom", "Datas (de/até)"]];
   function trendOpts() {
     const f = ui.tr, o = { site: f.site };
     if (/^\d+$/.test(f.preset)) o.lastDays = Number(f.preset);
-    else if (f.preset === "month") {
-      const mk = monthArg();
-      if (mk) { const [y, m] = mk.split("-").map(Number); o.from = `${mk}-01`; o.to = `${mk}-${String(new Date(y, m, 0).getDate()).padStart(2, "0")}`; }
-    } else if (f.preset === "custom") { o.from = f.from; o.to = f.to; }
+    else if (f.preset === "month") Object.assign(o, monthRange(monthArg()));
+    else if (f.preset === "custom") { o.from = f.from; o.to = f.to; }
     return o;
   }
   function trendsData() { try { return UBY.data("clientTrends", trendOpts()); } catch (err) { return { error: err.message }; } }
@@ -52,8 +57,8 @@
   const lastMonths = t => t.months.slice(t.range.filtered ? -24 : -12);
   const fullMonths = t => t.months.filter(m => !m.partial);
 
-  function visao(r, t) {
-    const s = r.summary, g = r.signals;
+  function visao(r, t, nc) {
+    const s = r.summary, g = r.signals, ok = nc && !nc.error;
     const signals = [];
     if (g.latest) signals.push({ cls: g.latest.growthPct >= 0 ? "ok" : "warn", t: "Ritmo mais recente", d: `${fmt.brl(g.latest.revenue)} em ${g.latest.label}; ${g.latest.growthPct >= 0 ? "+" : ""}${fmt.pct1(g.latest.growthPct)} frente ao dia anterior.` });
     signals.push(g.hasPrevWeek ? { cls: g.growth >= 0 ? "ok" : "warn", t: "Tendência de 7 dias", d: `${g.growth >= 0 ? "+" : ""}${fmt.pct1(g.growth)}: ${fmt.brl(g.seven)} nos últimos 7 dias contra ${fmt.brl(g.previous)} no período anterior.` }
@@ -70,8 +75,10 @@
       <section class="section"><div class="section-head"><div><p class="kicker">Aquisição e retenção</p><h2>Clientes no período</h2></div><div class="meta">Chave do cliente: e-mail, telefone ou nome</div></div>
         <div class="grid g6">
           ${kpi("Clientes atendidos", fmt.int(s.clients), `${fmt.int(s.sessions)} recargas válidas`, "", "lead big")}
-          ${kpi("Novos na rede UBY", fmt.int(s.newNetwork), "primeiro uso em toda a rede")}
-          ${kpi("Novos nesta estação", fmt.int(s.newStation), "já eram clientes da rede")}
+          ${ok ? kpi("Novos na rede UBY", fmt.int(nc.totals.network), `1ª recarga na rede · ${fmt.int(nc.totals.returned)} já voltaram · <a href="#/clientes/novos">ver nomes</a>`)
+            : kpi("Novos na rede UBY", fmt.int(s.newNetwork), "primeiro uso em toda a rede")}
+          ${ok ? kpi("Chegaram de outro carregador", fmt.int(nc.totals.arrivalClients), `${arrivalSites(nc) || "já eram clientes da rede"} · <a href="#/clientes/novos">ver nomes</a>`)
+            : kpi("Chegaram de outro carregador", "—", "já eram clientes da rede")}
           ${kpi("Usam mais de uma estação", fmt.int(s.multiStation), "ativos do período")}
           ${kpi("Recorrência histórica", fmt.pct1(s.recurrence.pct), `${s.recurrence.recurring} de ${s.recurrence.total} voltaram`)}
           ${kpi("Recorrentes ausentes", fmt.int(s.absentOfficial), `regra Spott · +${s.absent - s.absentOfficial} só na Move para conferir`, "", s.absentOfficial ? "warn" : "")}
@@ -82,15 +89,125 @@
         <section class="section"><div class="section-head"><div><p class="kicker">Leitura automática</p><h2>Sinais da base</h2><p>Só dados registrados; não inventa previsão nem altera o financeiro. Clique para abrir a aba.</p></div></div>
           <div class="list">${signals.map(x => `<div class="list-row"${x.go ? ` data-go="${x.go}" style="cursor:pointer"` : ""}><span><strong style="color:var(--uby-ink)">${esc(x.t)}</strong><small style="display:block;color:var(--uby-muted);white-space:normal">${esc(x.d)}${x.go ? " <b>Abrir →</b>" : ""}</small></span><span class="badge ${x.cls}">${x.cls === "warn" ? "ação" : "leitura"}</span></div>`).join("")}</div>
         </section>
-        <section class="section"><div class="section-head"><div><p class="kicker">Entradas</p><h2>Novos clientes (${r.newClients.length})</h2><p>Onde começou e por onde já passou.</p></div></div>
-          <div class="table-wrap" style="max-height:340px"><table><thead><tr><th>Cliente</th><th>Tipo</th><th>Trilha</th><th>1ª recarga</th></tr></thead>
-            <tbody>${r.newClients.map(n => `<tr><td><strong>${who(n.name)}</strong><small>${contact(n.phone)}</small></td><td><span class="badge ${n.type === "network" ? "ok" : "neutral"}">${n.type === "network" ? "novo na rede" : "novo na estação"}</span></td>
-              <td style="white-space:normal">${n.type === "network" ? `começou em ${esc(n.startedAt)}` : `já usava ${esc(n.previous.join(" · ") || "a rede")}; começou em ${esc(n.startedAt)}`}<small>usa: ${esc(n.stations.join(" · "))}</small></td><td>${fmt.dt(n.firstDate)}</td></tr>`).join("") || `<tr><td colspan="4" class="empty">Nenhuma entrada no período.</td></tr>`}</tbody></table></div>
-        </section>
+        ${entradasHtml(nc)}
       </div>`;
   }
 
   const br = d => d ? d.split("-").reverse().join("/") : "";
+
+  // ---------------------------------------------------------------------
+  // Clientes novos: quem entrou na rede (com nome, onde começou e se voltou para a
+  // 2ª recarga) e quem já era cliente e estreou outro carregador. Cada carregador conta
+  // à parte (motor: newClients). Antes, com 2 carregadores, "novos nesta estação" bastava.
+  // ---------------------------------------------------------------------
+  const NV_PRESETS = [["7", "Últimos 7 dias"], ["30", "Últimos 30 dias"], ["90", "Últimos 90 dias"], ["month", "Mês do seletor no topo"], ["all", "Todo o histórico"], ["custom", "Datas (de/até)"]];
+  const STAGE = { chamar: ["warn", "Chamar"], aguardando: ["neutral", "Aguardando 2ª"], voltou: ["ok", "Voltou"], esfriou: ["bad", "Esfriou"] };
+  const STAGE_ORDER = { chamar: 0, aguardando: 1, esfriou: 2, voltou: 3 };
+  const NV_SORT = [["attention", "Quem chamar primeiro"], ["recent", "Mais recentes"], ["value", "Maior gasto"]];
+  function nvData(o) { try { return UBY.data("newClients", o); } catch (err) { return { error: err.message }; } }
+  function nvOpts() {
+    const f = ui.nv, o = { site: f.site };
+    if (/^\d+$/.test(f.preset)) o.lastDays = Number(f.preset);
+    else if (f.preset === "month") Object.assign(o, monthRange(monthArg()));
+    else if (f.preset === "custom") { o.from = f.from; o.to = f.to; }
+    return o;
+  }
+  const arrivalSites = nc => nc.bySite.filter(x => x.arrivals).sort((a, b) => b.arrivals - a.arrivals)
+    .map((x, i, l) => i < 3 ? `${esc(x.site)} ${x.arrivals}` : i === 3 ? `+${l.length - 3}` : "").filter(Boolean).join(" · ");
+  const stageBadge = n => `<span class="badge ${STAGE[n.stage][0]}">${STAGE[n.stage][1]}</span>`;
+  const daysTxt = d => d === 0 ? "hoje" : d === 1 ? "há 1 dia" : `há ${fmt.int(d)} dias`;
+  const fichaLink = (key, name) => `<a href="#/clientes/todos/${encodeURIComponent(key)}" style="color:inherit"><strong>${who(name || "Cliente sem nome")}</strong></a>`;
+
+  // Bloco da Inteligência (mês do seletor): novos na rede + chegadas, com carregador.
+  function entradasHtml(nc) {
+    const shell = (n, inner) => `<section class="section"><div class="section-head"><div><p class="kicker">Entradas</p><h2>Novos clientes (${n})</h2><p>Onde cada um começou e de onde veio quem já era cliente. <a href="#/clientes/novos">Lista completa e contato →</a></p></div></div>${inner}</section>`;
+    if (!nc || nc.error) return shell(0, `<div class="note">Não foi possível montar a lista de novos${nc?.error ? `: ${esc(nc.error)}` : ""}.</div>`);
+    const rows = [...nc.network.map(n => ({ ...n, kind: "network" })), ...nc.arrivals.map(a => ({ ...a, kind: "arrival" }))].sort((a, b) => b.first - a.first);
+    return shell(rows.length, `<div class="table-wrap" style="max-height:340px"><table><thead><tr><th>Cliente</th><th>Carregador</th><th>Tipo</th><th>1ª recarga</th></tr></thead>
+      <tbody>${rows.slice(0, 60).map(n => `<tr><td>${fichaLink(n.key, n.name)}<small>${contact(n.phone || n.email)}</small></td><td><strong>${esc(n.site)}</strong>${n.kind === "arrival" ? `<small>veio de ${esc(n.from.join(" · ") || "outro carregador")}</small>` : ""}</td>
+        <td>${n.kind === "network" ? `<span class="badge ok">novo na rede</span> ${stageBadge(n)}` : `<span class="badge neutral">chegou de outro</span>`}</td><td>${fmt.date(n.first)}</td></tr>`).join("") || `<tr><td colspan="4" class="empty">Nenhuma entrada no período.</td></tr>`}</tbody></table></div>
+      ${rows.length > 60 ? `<small>Mostrando 60 de ${rows.length}. <a href="#/clientes/novos">Ver todos →</a></small>` : ""}`);
+  }
+
+  function nvFilters(d) {
+    const f = ui.nv, sites = d && !d.error ? d.sitesAll : [];
+    return `<div class="toolbar" style="box-shadow:none;margin-bottom:12px;flex-wrap:wrap">
+        <select class="select" id="nvSite"><option value="">Todos os carregadores UBY</option>${sites.map(x => `<option value="${esc(x)}" ${x === f.site ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>
+        <select class="select" id="nvPreset">${NV_PRESETS.map(([v, l]) => `<option value="${v}" ${f.preset === v ? "selected" : ""}>${l}</option>`).join("")}</select>
+        ${f.preset === "custom" ? `<label>De <input class="select" type="date" id="nvFrom" value="${esc(f.from)}"></label><label>Até <input class="select" type="date" id="nvTo" value="${esc(f.to)}"></label>` : ""}
+        ${f.site || f.preset !== "30" ? `<button class="btn" type="button" id="nvClear">Limpar filtros</button>` : ""}
+        <span class="spacer"></span>${d && !d.error && d.range.to ? `<small>${esc(f.site || "Rede UBY")} · ${esc(br(d.range.from))} a ${esc(br(d.range.to))} (${fmt.int(d.range.days)} dias) · situação até ${fmt.date(d.asOf)}</small>` : ""}</div>`;
+  }
+
+  function nvList(d) {
+    const f = ui.nv, q = f.q.trim().toLowerCase();
+    const match = n => !q || [n.name, n.email, n.phone, n.site].some(v => String(v || "").toLowerCase().includes(q));
+    const list = d.network.filter(n => (!f.stage || n.stage === f.stage) && match(n));
+    const by = { attention: (a, b) => STAGE_ORDER[a.stage] - STAGE_ORDER[b.stage] || (a.stage === "chamar" ? b.ageDays - a.ageDays : b.first - a.first),
+      recent: (a, b) => b.first - a.first, value: (a, b) => b.revenue - a.revenue };
+    return list.sort(by[f.sort] || by.attention);
+  }
+
+  function novos(d) {
+    const head = `<div class="section-head"><div><p class="kicker">Entradas por carregador</p><h2>Clientes novos</h2><p>Quem fez a 1ª recarga na rede UBY no período, com nome, onde começou e se voltou para a 2ª. E quem já era cliente e estreou outro carregador. Cada carregador conta à parte. Só recargas válidas e pagas.</p></div></div>`;
+    if (!d || d.error) return `<section class="section">${head}${nvFilters(d)}<div class="note">Não foi possível montar a lista de novos${d?.error ? `: ${esc(d.error)}` : ""}.</div></section>`;
+    const T = d.totals, W = d.settings, f = ui.nv, wa = window.UBY_CONTATO?.isAdmin();
+    const list = nvList(d);
+    const q = f.q.trim().toLowerCase();
+    const arr = d.arrivals.filter(a => !q || [a.name, a.email, a.phone, a.site].some(v => String(v || "").toLowerCase().includes(q)));
+    const contato = key => wa ? `<td style="min-width:170px;white-space:normal"><div data-ck="${esc(key)}">${window.UBY_CONTATO.celula(undefined)}</div><button class="btn" type="button" data-wa="${esc(key)}" style="margin-top:4px;padding:3px 9px;font-size:11px">Conversar</button></td>` : "";
+    const stageCount = id => id ? d.network.filter(n => n.stage === id).length : d.network.length;
+    return `
+      <section class="section">${head}${nvFilters(d)}
+        <div class="grid g6">
+          ${kpi("Novos na rede", fmt.int(T.network), `1ª recarga na UBY · ${fmt.brl(T.revenue)} gastos até agora`, "", "lead")}
+          ${kpi("Já voltaram", fmt.int(T.returned), T.mature ? `${fmt.pct1(T.returnPct)} dos que têm ${W.waitDays}+ dias${T.medianReturn == null ? "" : ` · mediana ${fmt.int(T.medianReturn)} dias`}` : `ninguém com ${W.waitDays}+ dias ainda`)}
+          ${kpi("Chamar agora", fmt.int(T.chamar), `${W.waitDays + 1} a ${W.coolDays} dias sem a 2ª recarga`, "", T.chamar ? "warn" : "")}
+          ${kpi("Aguardando a 2ª", fmt.int(T.aguardando), `1ª recarga há até ${W.waitDays} dias`)}
+          ${kpi("Esfriaram", fmt.int(T.esfriou), `mais de ${W.coolDays} dias sem voltar`)}
+          ${kpi("Chegaram de outro carregador", fmt.int(T.arrivalClients), `já usavam a rede · ${f.site ? (d.bySite.find(x => x.site === f.site)?.origins.map(o => `de ${esc(o.site)} ${o.n}`).join(" · ") || "nenhum no período") : arrivalSites(d) || "nenhum no período"}`)}
+        </div>
+      </section>
+      <section class="section"><div class="section-head"><div><p class="kicker">Por carregador</p><h2>Onde os novos entraram</h2><p>"Estrearam na rede aqui": 1ª recarga UBY foi neste carregador. "Chegaram de outro": já eram clientes e passaram a usar este. Clique na linha para filtrar.</p></div></div>
+        <div class="table-wrap"><table><thead><tr><th>Carregador</th><th class="num">Estrearam na rede aqui</th><th class="num">Chegaram de outro</th><th class="num">Total de novos</th><th>Vieram de</th><th class="num">Voltaram</th><th class="num">Chamar</th></tr></thead>
+          <tbody>${d.bySite.map(x => `<tr data-nvsite="${esc(x.site)}" style="cursor:pointer${f.site === x.site ? ";background:var(--uby-surface-soft)" : ""}"><td><strong>${esc(x.site)}</strong></td><td class="num">${fmt.int(x.network)}</td><td class="num">${fmt.int(x.arrivals)}</td><td class="num"><strong>${fmt.int(x.total)}</strong></td>
+            <td style="white-space:normal">${x.origins.map(o => `${esc(o.site)} ${o.n}`).join(" · ") || "—"}</td><td class="num">${x.network ? `${fmt.int(x.returned)} de ${fmt.int(x.network)}` : "—"}</td><td class="num">${x.chamar ? `<span class="badge warn">${fmt.int(x.chamar)}</span>` : "—"}</td></tr>`).join("") || `<tr><td colspan="7" class="empty">Nenhum cliente novo no período.</td></tr>`}</tbody></table></div>
+      </section>
+      <section class="section"><div class="section-head"><div><p class="kicker">Dar atenção</p><h2>Novos na rede (${fmt.int(list.length)})</h2><p>"Chamar": fez a 1ª recarga há ${W.waitDays + 1} a ${W.coolDays} dias e não voltou. É a melhor hora para perguntar se deu tudo certo. Dias contados até a última recarga importada (${fmt.date(d.asOf)}).</p></div></div>
+        <div class="toolbar" style="box-shadow:none;flex-wrap:wrap"><div class="seg" id="nvStage">${[["", "Todos"], ...d.stages].map(([id, l]) => `<button data-stage="${id}" class="${f.stage === id ? "on" : ""}">${l} (${stageCount(id)})</button>`).join("")}</div>
+          <input class="search" id="nvSearch" placeholder="Buscar nome, telefone ou carregador" value="${esc(f.q)}">
+          <select class="select" id="nvSort">${NV_SORT.map(([v, l]) => `<option value="${v}" ${f.sort === v ? "selected" : ""}>${l}</option>`).join("")}</select>
+          <span class="spacer"></span><button class="btn" type="button" id="nvCsv" ${list.length || arr.length ? "" : "disabled"}>Baixar lista (CSV)</button></div>
+        <div class="table-wrap" style="max-height:620px"><table><thead><tr><th>Cliente</th><th>Começou em</th><th>1ª recarga</th><th>Depois disso</th><th>Situação</th>${wa ? "<th>Contato</th>" : ""}</tr></thead>
+          <tbody>${list.slice(0, 200).map(n => `<tr><td>${fichaLink(n.key, n.name)}<small>${contact(n.phone || n.email)}</small></td>
+            <td><strong>${esc(n.site)}</strong><small>${fmt.date(n.first)} · ${daysTxt(n.ageDays)}</small></td>
+            <td>${fmt.kwh(n.firstKwh)}<small>${fmt.brl(n.firstRevenue)}</small></td>
+            <td style="white-space:normal">${n.returned ? `voltou em ${fmt.int(n.daysToReturn)} dia(s) · ${fmt.int(n.visits)} dias com recarga` : "ainda não voltou"}<small>${fmt.int(n.n)} recarga(s) · ${fmt.brl(n.revenue)}${n.sites.length > 1 ? ` · usa ${esc(n.sites.join(" · "))}` : ""}</small></td>
+            <td>${stageBadge(n)}<small>última ${daysTxt(n.daysSince)}</small></td>${contato(n.key)}</tr>`).join("") || `<tr><td colspan="${wa ? 6 : 5}" class="empty">Nenhum cliente novo com esse filtro.</td></tr>`}</tbody></table></div>
+        ${list.length > 200 ? `<small>Mostrando 200 de ${list.length}; o CSV leva a lista inteira.</small>` : ""}
+      </section>
+      <section class="section"><div class="section-head"><div><p class="kicker">Já eram clientes</p><h2>Chegaram de outro carregador (${fmt.int(arr.length)})</h2><p>Primeira recarga neste carregador num dia em que o cliente já usava a rede. Mostra de onde veio.</p></div></div>
+        <div class="table-wrap" style="max-height:520px"><table><thead><tr><th>Cliente</th><th>Estreou em</th><th>Veio de</th><th>Neste carregador</th><th>Última recarga</th>${wa ? "<th>Contato</th>" : ""}</tr></thead>
+          <tbody>${arr.slice(0, 200).map(a => `<tr><td>${fichaLink(a.key, a.name)}<small>${contact(a.phone || a.email)}</small></td>
+            <td><strong>${esc(a.site)}</strong><small>${fmt.date(a.first)}</small></td>
+            <td style="white-space:normal">${esc(a.from.join(" · ") || "—")}<small>cliente desde ${esc(br(a.clientSince))}${a.newNetworkToo ? " (novo no período)" : ""}</small></td>
+            <td>${fmt.int(a.n)} recarga(s)<small>${fmt.brl(a.revenue)} · ${fmt.kwh(a.kwh)}</small></td>
+            <td>${daysTxt(a.daysSince)}</td>${contato(a.key)}</tr>`).join("") || `<tr><td colspan="${wa ? 6 : 5}" class="empty">Ninguém estreou outro carregador no período.</td></tr>`}</tbody></table></div>
+      </section>`;
+  }
+
+  function novosCsv(d) {
+    const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const dt = t => new Date(t).toLocaleDateString("pt-BR");
+    const money = v => Number(v || 0).toFixed(2).replace(".", ",");
+    const head = ["Tipo", "Cliente", "Telefone", "E-mail", "Carregador", "Veio de", "1ª recarga", "Situação", "Voltou em (dias)", "Recargas", "Gasto (R$)", "Dias sem recarga"];
+    const rows = [...nvList(d).map(n => ["novo na rede", n.name, n.phone, n.email, n.site, "", dt(n.first), STAGE[n.stage][1], n.daysToReturn ?? "", n.n, money(n.revenue), n.daysSince]),
+      ...d.arrivals.map(a => ["chegou de outro carregador", a.name, a.phone, a.email, a.site, a.from.join(" + "), dt(a.first), "", "", a.n, money(a.revenue), a.daysSince])];
+    const blob = new Blob(["\ufeff" + [head, ...rows].map(r => r.map(q).join(";")).join("\r\n")], { type: "text/csv;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = `clientes-novos-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
   function trendsFilters(t) {
     const f = ui.tr, sites = t && !t.error ? t.sitesAll : [];
     return `<div class="toolbar" style="box-shadow:none;margin-bottom:12px;flex-wrap:wrap">
@@ -423,7 +540,9 @@
 
   // Situação de contato de cada cliente da lista (WhatsApp e anotações) e o botão Conversar.
   // Lida depois de desenhar a tela, para a lista não esperar a função do WhatsApp.
-  function contatoNaLista(target, list) {
+  // toCli: situação e resumo do cliente na janela de contato (padrão: lista de Alertas e risco).
+  const alertaCli = a => ({ situacao: a.type === "queda" ? "caiu" : "sumiu", resumo: `${a.title} · ${a.site} · última recarga ${fmt.date(a.lastT)} (${a.daysSince} dia(s))` });
+  function contatoNaLista(target, list, toCli = alertaCli) {
     const porKey = new Map(list.map(a => [a.key, a]));
     // A tela pode ser redesenhada enquanto a leitura corre (dados chegando): pinta no que estiver na página agora.
     const pintar = mapa => document.querySelectorAll("[data-ck]").forEach(d => { if (d.dataset.ck in mapa) d.innerHTML = window.UBY_CONTATO.celula(mapa[d.dataset.ck], ui.mask); });
@@ -431,8 +550,7 @@
     ler();
     target.querySelectorAll("[data-wa]").forEach(b => b.onclick = () => {
       const a = porKey.get(b.dataset.wa); if (!a) return;
-      window.UBY_CONTATO.abrir({ key: a.key, name: a.name, email: a.email, phone: a.phone, situacao: a.type === "queda" ? "caiu" : "sumiu",
-        resumo: `${a.title} · ${a.site} · última recarga ${fmt.date(a.lastT)} (${a.daysSince} dia(s))` }, { mask: ui.mask, onChange: ler });
+      window.UBY_CONTATO.abrir({ key: a.key, name: a.name, email: a.email, phone: a.phone, ...toCli(a) }, { mask: ui.mask, onChange: ler });
     });
   }
 
@@ -626,7 +744,9 @@
     if (tab === "todos" && params[1]) { prof = UBY.data("customerProfile", params[1]); body = ficha(prof); }
     else if (tab === "todos") body = todos(UBY.data("customerDirectory"));
     let trends = null;
-    if (tab === "visao") { trends = trendsData(); body = visao(r, trends); }
+    let nv = null;
+    if (tab === "visao") { trends = trendsData(); body = visao(r, trends, nvData(monthRange(monthArg()))); }
+    else if (tab === "novos") { nv = nvData(nvOpts()); body = novos(nv); }
     else if (tab === "alertas") { wd = watchData(); body = alertas(wd); }
     else if (tab === "ranking") body = ranking(UBY.data("clientRanking", monthArg(), ui.rk.from, ui.rk.to, ui.rk.station));
     else if (tab === "ausentes") body = ausentes(r);
@@ -666,6 +786,27 @@
         const s = target.querySelector("#dirSearch");
         s.oninput = () => { ui.dir.q = s.value; clearTimeout(s._t); s._t = setTimeout(() => { render(target, ["todos"]); const el = target.querySelector("#dirSearch"); el.focus(); el.setSelectionRange(el.value.length, el.value.length); }, 250); };
       }
+    }
+    if (tab === "novos") {
+      const nvSet = (k, v) => { ui.nv[k] = v; render(target, ["novos"]); };
+      target.querySelector("#nvSite")?.addEventListener("change", e => nvSet("site", e.target.value));
+      target.querySelector("#nvPreset")?.addEventListener("change", e => nvSet("preset", e.target.value));
+      target.querySelector("#nvFrom")?.addEventListener("change", e => nvSet("from", e.target.value));
+      target.querySelector("#nvTo")?.addEventListener("change", e => nvSet("to", e.target.value));
+      target.querySelector("#nvClear")?.addEventListener("click", () => { Object.assign(ui.nv, { site: "", preset: "30", from: "", to: "" }); render(target, ["novos"]); });
+      target.querySelectorAll("tr[data-nvsite]").forEach(tr => tr.onclick = () => nvSet("site", ui.nv.site === tr.dataset.nvsite ? "" : tr.dataset.nvsite));
+      target.querySelectorAll("#nvStage button").forEach(b => b.onclick = () => nvSet("stage", b.dataset.stage));
+      target.querySelector("#nvSort")?.addEventListener("change", e => nvSet("sort", e.target.value));
+      if (nv && !nv.error) {
+        target.querySelector("#nvCsv")?.addEventListener("click", () => novosCsv(nv));
+        if (window.UBY_CONTATO?.isAdmin()) {
+          const seen = new Set(), lista = [...nvList(nv).slice(0, 200), ...nv.arrivals.slice(0, 200)].filter(x => !seen.has(x.key) && seen.add(x.key));
+          contatoNaLista(target, lista, x => x.stage ? { situacao: "novo", resumo: `Novo na rede · começou em ${x.site} em ${fmt.date(x.first)} · ${STAGE[x.stage][1].toLowerCase()}` }
+            : { situacao: "", resumo: `Estreou em ${x.site} em ${fmt.date(x.first)} · veio de ${x.from.join(" · ") || "outro carregador"}` });
+        }
+      }
+      const s = target.querySelector("#nvSearch");
+      if (s) s.oninput = () => { ui.nv.q = s.value; clearTimeout(s._t); s._t = setTimeout(() => { render(target, ["novos"]); const el = target.querySelector("#nvSearch"); el.focus(); el.setSelectionRange(el.value.length, el.value.length); }, 250); };
     }
     const rk = (k, v) => { ui.rk[k] = v; render(target, ["ranking"]); };
     target.querySelector("#rkStation")?.addEventListener("change", e => rk("station", e.target.value));
