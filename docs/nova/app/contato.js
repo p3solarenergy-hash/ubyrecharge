@@ -19,6 +19,7 @@
   const MODELOS = [
     ["sumiu", "Sentimos sua falta", "Oi, {nome}! Aqui é da UBY Recharge ⚡\nVi que faz um tempinho que você não carrega com a gente. Aconteceu alguma coisa? Teve algum problema no carregador ou no app?\nSe puder me contar, me ajuda muito a melhorar."],
     ["caiu", "Algum problema?", "Oi, {nome}! Aqui é da UBY Recharge ⚡\nPercebi que você tem carregado menos com a gente. Está tudo certo com os carregadores? Se algo não funcionou bem, me conta que eu resolvo."],
+    ["novo", "Primeira recarga", "Oi, {nome}! Aqui é da UBY Recharge ⚡\nVi que você fez sua primeira recarga com a gente. Deu tudo certo com o carregador e com o app?\nSe tiver qualquer dúvida ou sugestão, é só chamar aqui."],
     ["obrigado", "Agradecer", "Oi, {nome}! Aqui é da UBY Recharge ⚡\nObrigado por carregar com a gente! Qualquer coisa que precisar nos carregadores, é só chamar aqui."],
   ];
 
@@ -79,7 +80,7 @@
   const rascunhos = new Map();
 
   // ---------- painel completo de um cliente (ficha e janela) ----------
-  // cli = { key, name, email, phone, situacao: "sumiu" | "caiu" | "" }, opts = { mask, onChange }
+  // cli = { key, name, email, phone, situacao: "sumiu" | "caiu" | "novo" | "" }, opts = { mask, onChange }
   async function painel(el, cli, opts = {}) {
     if (!isAdmin()) { el.innerHTML = `<p class="source-line">O contato pelo WhatsApp é só para administradores.</p>`; return; }
     const rk = cli.key || cli.email || cli.phone || "";
@@ -88,7 +89,7 @@
     const guardar = () => rascunhos.set(rk, { texto: st.texto, nota: st.nota });
     const modelo = id => (MODELOS.find(m => m[0] === id) || MODELOS[0])[2];
     const montar = t => { const n = primeiro(cli.name); return n ? t.replaceAll("{nome}", n) : t.replace(/,?\s*\{nome\}/g, ""); };
-    st.texto = rasc.texto ?? montar(modelo(cli.situacao === "caiu" ? "caiu" : cli.situacao === "sumiu" ? "sumiu" : "obrigado"));
+    st.texto = rasc.texto ?? montar(modelo(["caiu", "sumiu", "novo"].includes(cli.situacao) ? cli.situacao : "obrigado"));
 
     async function carregar() { st.f = await api("ficha_contato", { email: cli.email || "", phone: cli.phone || "" }); }
     function bolha(h) {
