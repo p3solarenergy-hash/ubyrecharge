@@ -48,10 +48,11 @@ Não precisa gerar chave nenhuma: a função cria as chaves sozinha.
 - **Trocou as chaves:** cada aparelho precisa tocar em **Ativar** de novo.
 - **Aparelho que desinstalou o app ou bloqueou as notificações:** sai da lista sozinho no próximo envio.
 
-## Próximos passos
+## Avisos automáticos
 
-Por enquanto só existe o envio de teste. Os avisos de verdade entram como novas ações na mesma função, disparadas por agendamento (`pg_cron`, como o relatório do WhatsApp). Exemplos:
+Ações da mesma função, disparadas por agendamento (`pg_cron`) com o cabeçalho `x-uby-cron` (senha `uby-push` em `uby_cron_keys`):
 
-- resumo do dia;
-- carregador sem recarga;
-- conta vencendo.
+- **`diario`** (`uby-push-resumo-diario`, 8h): contas vencidas, que vencem hoje e nos próximos 3 dias, e avisos urgentes.
+- **`robo`** (`uby-push-robo`, de hora em hora no minuto 37): avisa quando o robô das recargas para (mais de 5 h sem rodada da Spott ou da Raio) ou quando a última rodada teve problema, e avisa de novo quando volta. Só entre 7h e 22h; parado continua parado → repete uma vez por dia. Tabela e agendamento: `supabase/robo_alerta_20261219.sql`. Para ver a mensagem sem enviar: `{"action":"robo","simular":true}`.
+
+Ideias para depois: carregador sem recarga.
