@@ -17,7 +17,8 @@ concurrency:
 
 jobs:
   testes:
-    runs-on: ubuntu-latest
+    # 24.04 fixo: traz o Postgres 16 que scripts/pg_local.js procura (o ubuntu-latest novo não tem mais o pacote 16).
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
