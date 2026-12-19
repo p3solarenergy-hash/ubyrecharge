@@ -2,29 +2,28 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 
+// Navegação do financeiro na Nova plataforma (antes: docs/obra-ev/financeiro.html +
+// recargas_app.js, com as abas internas result/commitments/cash/investors). Na Nova
+// cada visão é uma rota própria do menu, desenhada só quando aberta.
 const root = path.resolve(__dirname, '..');
-const page = fs.readFileSync(path.join(root, 'docs', 'obra-ev', 'financeiro.html'), 'utf8');
-const app = fs.readFileSync(path.join(root, 'docs', 'obra-ev', 'recargas_app.js'), 'utf8');
+const shell = fs.readFileSync(path.join(root, 'docs', 'nova', 'app', 'shell.js'), 'utf8');
+const view = fs.readFileSync(path.join(root, 'docs', 'nova', 'app', 'views', 'financeiro.js'), 'utf8');
 
-// The dedicated financial page must expose independent views. The underlying
-// financial rules remain shared; only their rendering is deferred by view.
-['result', 'commitments', 'cash', 'investors'].forEach(view => {
-  assert(page.includes(`data-finance-view="${view}"`), `missing ${view} navigation`);
-  assert(page.includes(`id="financeView-${view}"`), `missing ${view} workspace`);
+// Visões independentes: resultado, compromissos (contas a pagar), caixa (conciliação) e cotistas.
+[
+  ['financeiro', 'result'],
+  ['#/parametros/contas', 'commitments'],
+  ['#/parametros/pagamentos', 'cash'],
+  ['#/parametros/cotas', 'investors']
+].forEach(([tab, legacyView]) => {
+  assert(shell.includes(`["${tab}", "`), `missing ${legacyView} navigation (${tab})`);
 });
+assert(view.includes('UBY.register("financeiro", { render })'), 'missing finance view controller');
 
-assert(app.includes('function activateFinanceView'), 'missing finance view controller');
-assert(app.includes('function bindFinanceNavigation'), 'missing finance navigation binding');
-assert(app.includes('function renderFinanceView'), 'missing deferred finance view renderer');
-
-// The consolidated DRE must stay compact: investor information belongs in the
-// top KPI strip, while cost composition is rendered as a readable breakdown
-// rather than a large donut chart.
-assert(page.includes('id="costCompositionSummary"'), 'missing cost composition summary');
-assert(!page.includes('id="costCompositionPie"'), 'legacy donut chart is still present');
-assert(app.includes('function renderFinanceCostComposition'), 'missing cost composition renderer');
-assert(app.includes('POOL DOS COTISTAS'), 'missing investor pool KPI');
-assert(!app.includes('Apuração por aporte</span><strong>Mensal</strong>'), 'legacy duplicated DRE sidebar is still present');
-assert(app.includes('finance-cost-share'), 'missing cost share of revenue indicator');
+// A DRE consolidada continua compacta: o pool dos cotistas fica nos KPIs e a composição
+// dos custos é uma lista legível com a participação no faturamento, sem gráfico de rosca.
+assert(view.includes('kpi("Pool dos cotistas"'), 'missing investor pool KPI');
+assert(view.includes('do faturamento</small>'), 'missing cost share of revenue indicator');
+assert(!/doughnut|type:\s*["']pie["']/.test(view), 'legacy donut chart is still present');
 
 console.log('finance navigation shell tests ok');

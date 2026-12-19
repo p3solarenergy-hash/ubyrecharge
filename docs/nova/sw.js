@@ -2,7 +2,7 @@
    Dados sempre vêm da rede (Supabase). Os arquivos da plataforma usam
    "rede primeiro": a versão nova entra na hora; o cache só serve se estiver
    sem internet, para o app abrir e avisar em vez de mostrar erro do navegador. */
-const CACHE = "uby-nova-v6";
+const CACHE = "uby-nova-v7";
 // Arquivos recebidos pelo "Compartilhar" do celular, até serem lançados (tela Lançar boleto).
 const SHARED = "uby-nova-compartilhado";
 // O endereço (github.io) é compartilhado com outros sites: só mexe nos caches deste app.

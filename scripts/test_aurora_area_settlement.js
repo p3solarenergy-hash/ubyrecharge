@@ -20,7 +20,9 @@ for (const [kind, mk, revenue, net] of cases) {
     fv2Month: () => ({ totalRevenue: revenue, energy: 0, areaParticipationCalc: revenue / 2, areaSharePct: 50 }),
     FV2: { rowMonths: new Map(), rows: [row] }, fv2Ensure: () => {}, fmtPctPlain: v => `${v}%`, workPowerById: () => 0, stationAvailabilityFor: () => null,
     monthLabel: v => v, rowFirstMonth: () => mk, isExecutedCharge: () => false,
-    iso: d => d.toISOString().slice(0, 10), fv2EnergyFor: () => null
+    iso: d => d.toISOString().slice(0, 10), fv2EnergyFor: () => null,
+    // withheldTaxPct (imposto retido quando a UBY recebe inteiro) usa a alíquota da rede do mês.
+    taxRateFor: () => 11.33
   });
   vm.runInContext(source.slice(start, end) + '\nresult = areaAccountRow(row); atSource = areaAtSourceIn(cfg, "2026-11");', context);
   const month = context.result.months[0];

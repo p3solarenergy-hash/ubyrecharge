@@ -2,59 +2,89 @@
 (function () {
   "use strict";
 
+  // Ícones da moldura (revisão visual, 19/12/2026): sprite SVG inline, traço 1,75, desenhados à mão no estilo
+  // Lucide (sem biblioteca nem CDN). Um ícone distinto por item do menu; o mesmo ícone para o mesmo destino
+  // no menu e na barra de baixo do celular (app/mobile.js). Uso: UBY.icon("bell").
+  const ICONS = {
+    gauge: '<path d="M4.2 18.5a9 9 0 1 1 15.6 0"/><path d="m12 13.5 4.2-4.2"/><circle cx="12" cy="13.5" r="1.3"/>',
+    zap: '<path d="M13 2.5 4.5 13.5H12l-1 8 8.5-11H12l1-8Z"/>',
+    users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8"/><path d="M18 14.2a6.5 6.5 0 0 1 3.5 5.8"/>',
+    receipt: '<path d="M5 3h14v18l-2.3-1.5-2.4 1.5-2.3-1.5-2.3 1.5-2.4-1.5L5 21Z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
+    chart: '<path d="M3.5 3.5v17h17"/><path d="M8 16v-4M12.5 16V7.5M17 16v-6"/>',
+    sliders: '<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',
+    cone: '<path d="M10 3h4l4.6 16H5.4Z"/><path d="M8.6 9h6.8M7.2 14h9.6M3 21h18"/>',
+    upload: '<path d="M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15"/><path d="M12 15V4"/><path d="m7.5 8.5 4.5-4.5 4.5 4.5"/>',
+    solar: '<path d="M4.5 4h15l1.5 10H3Z"/><path d="M3.8 9h16.4M9.5 4l-.6 10M14.5 4l.6 10M12 14v6M8 20h8"/>',
+    gear: '<path d="M10.2 4.8 10.7 2.5 13.3 2.5 13.8 4.8 15.8 5.7 17.8 4.3 19.7 6.2 18.3 8.2 19.2 10.2 21.5 10.7 21.5 13.3 19.2 13.8 18.3 15.8 19.7 17.8 17.8 19.7 15.8 18.3 13.8 19.2 13.3 21.5 10.7 21.5 10.2 19.2 8.2 18.3 6.2 19.7 4.3 17.8 5.7 15.8 4.8 13.8 2.5 13.3 2.5 10.7 4.8 10.2 5.7 8.2 4.3 6.2 6.2 4.3 8.2 5.7Z"/><circle cx="12" cy="12" r="3"/>',
+    bell: '<path d="M6 9a6 6 0 0 1 12 0c0 5.5 2 7.5 2 7.5H4S6 14.5 6 9"/><path d="M10 20a2.2 2.2 0 0 0 4 0"/>',
+    moon: '<path d="M20.5 13.5A8.5 8.5 0 1 1 10.5 3.5a7 7 0 0 0 10 10Z"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/>',
+    refresh: '<path d="M20 11a8 8 0 0 0-14.3-4.5L4 8.5"/><path d="M4 3.5v5h5"/><path d="M4 13a8 8 0 0 0 14.3 4.5l1.7-2"/><path d="M20 20.5v-5h-5"/>',
+    menu: '<path d="M4 6.5h16M4 12h16M4 17.5h16"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    download: '<path d="M12 4v11"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/><path d="M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15"/>',
+    x: '<path d="M6 6l12 12M18 6 6 18"/>',
+    search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.4-4.4"/>'
+  };
+  const ico = name => (ICONS[name] ? `<svg class="ico" aria-hidden="true" focusable="false"><use href="#i-${name}"/></svg>` : "");
+  (function sprite() {
+    if (!document.body || document.getElementById("ubyIcons")) return;
+    document.body.insertAdjacentHTML("afterbegin", `<svg id="ubyIcons" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden">${Object.entries(ICONS).map(([k, d]) => `<symbol id="i-${k}" viewBox="0 0 24 24">${d}</symbol>`).join("")}</svg>`);
+  })();
+
   // Camadas da plataforma nova (todas as telas são type 'view').
   const GROUPS = [
     { label: "ENTRADA DE DADOS", items: [
-      { id: "lancamentos", icon: "＋", label: "Central de lançamentos", type: "view" },
+      { id: "lancamentos", label: "Central de lançamentos", type: "view" },
       // Única área com gravação liberada: importações (ver supabase_bridge.js).
-      { id: "importar", icon: "⇪", label: "Importar planilhas", type: "view" },
-      { id: "backups", icon: "⛁", label: "Backups e restauração", type: "view" }
+      { id: "importar", label: "Importar planilhas", type: "view" },
+      { id: "backups", label: "Backups e restauração", type: "view" }
     ] },
     { label: "VISÃO E ESTRUTURA", items: [
-      { id: "avisos", icon: "🔔", label: "Avisos e contas a vencer", type: "view" },
-      { id: "resumo", icon: "⌂", label: "Resumo executivo", type: "view", period: true },
-      { id: "modelo", icon: "◇", label: "Modelo operacional", type: "view" }
+      { id: "avisos", label: "Avisos e contas a vencer", type: "view" },
+      { id: "resumo", label: "Resumo executivo", type: "view", period: true },
+      { id: "modelo", label: "Modelo operacional", type: "view" }
     ] },
     { label: "REDE DE RECARGAS", items: [
-      { id: "comando", icon: "▦", label: "Comando da rede", type: "view", period: true },
-      { id: "unidades", icon: "▤", label: "Unidades e carregadores", type: "view", period: true },
-      { id: "locais", icon: "⧉", label: "Shopping Aurora (AC + DC)", type: "view", period: true },
-      { id: "uso", icon: "◔", label: "Análise de uso", type: "view", period: true },
-      { id: "comparar", icon: "⇄", label: "Comparar períodos", type: "view" },
-      { id: "clientes", icon: "◎", label: "Clientes", type: "view", period: true },
-      { id: "precos", icon: "⇅", label: "Estudos de preço", type: "view" },
-      { id: "clube", icon: "✦", label: "Clube UBY", type: "view" },
-      { id: "envios", icon: "✉", label: "Envios WhatsApp", type: "view" },
-      { id: "relacionamento", icon: "♡", label: "Relacionamento", type: "view" }
+      { id: "comando", label: "Comando da rede", type: "view", period: true },
+      { id: "unidades", label: "Unidades e carregadores", type: "view", period: true },
+      { id: "locais", label: "Shopping Aurora (AC + DC)", type: "view", period: true },
+      { id: "uso", label: "Análise de uso", type: "view", period: true },
+      { id: "comparar", label: "Comparar períodos", type: "view" },
+      { id: "clientes", label: "Clientes", type: "view", period: true },
+      { id: "precos", label: "Estudos de preço", type: "view" },
+      { id: "clube", label: "Clube UBY", type: "view" },
+      { id: "envios", label: "Envios WhatsApp", type: "view" },
+      { id: "relacionamento", label: "Relacionamento", type: "view" }
     ] },
     { label: "GESTÃO DE OBRAS", items: [
-      { id: "obras", icon: "⌑", label: "Obras, prazos e pendências", type: "view" },
-      { id: "mapa", icon: "⌖", label: "Mapa de implantação", type: "view" },
-      { id: "engenharia", icon: "⚡", label: "Engenharia e concessionária", type: "view" },
-      { id: "analisadores", icon: "∿", label: "Analisadores de energia", type: "view" },
-      { id: "mercado", icon: "◌", label: "Mercado EV", type: "view" }
+      { id: "obras", label: "Obras, prazos e pendências", type: "view" },
+      { id: "mapa", label: "Mapa de implantação", type: "view" },
+      { id: "engenharia", label: "Engenharia e concessionária", type: "view" },
+      { id: "analisadores", label: "Analisadores de energia", type: "view" },
+      { id: "mercado", label: "Mercado EV", type: "view" }
     ] },
     // Financeiro no modelo de ERP (Conta Azul): contas a pagar, conciliação e o resultado por competência.
     // Itens com href abrem a aba certa de Parâmetros (onde a gravação é liberada).
     { label: "FINANCEIRO", items: [
-      { id: "fin-pagar", icon: "⇣", label: "Contas a pagar e receber", type: "view", href: "#/parametros/contas" },
-      { id: "fin-conciliar", icon: "🏦", label: "Conciliação bancária", type: "view", href: "#/parametros/pagamentos" },
-      { id: "financeiro", icon: "R$", label: "Resultado e fechamento", type: "view", period: true }
+      { id: "fin-pagar", label: "Contas a pagar e receber", type: "view", href: "#/parametros/contas" },
+      { id: "fin-conciliar", label: "Conciliação bancária", type: "view", href: "#/parametros/pagamentos" },
+      { id: "financeiro", label: "Resultado e fechamento", type: "view", period: true }
     ] },
     { label: "GESTÃO E GOVERNANÇA", items: [
-      { id: "relatorios", icon: "▤", label: "Gerador de relatórios", type: "view" },
-      { id: "arquivo", icon: "🗄", label: "Arquivo de fechamentos", type: "view" },
-      { id: "configuracao", icon: "⚙", label: "Configuração da rede", type: "view" },
-      { id: "parametros", icon: "✎", label: "Parâmetros e custos", type: "view" },
-      { id: "auditoria", icon: "✓", label: "Auditoria do motor financeiro", type: "view" },
-      { id: "tarefas", icon: "☰", label: "Tarefas", type: "view" }
+      { id: "relatorios", label: "Gerador de relatórios", type: "view" },
+      { id: "arquivo", label: "Arquivo de fechamentos", type: "view" },
+      { id: "configuracao", label: "Configuração da rede", type: "view" },
+      { id: "parametros", label: "Parâmetros e custos", type: "view" },
+      { id: "auditoria", label: "Auditoria do motor financeiro", type: "view" },
+      { id: "tarefas", label: "Tarefas", type: "view" }
     ] },
     // A P3 é prestadora de serviço da UBY: sempre depois da UBY.
     { label: "P3 · PRESTADORA", items: [
-      { id: "p3", icon: "◈", label: "P3 Solar · gestão", type: "view" }
+      { id: "p3", label: "P3 Solar · gestão", type: "view" }
     ] },
     { label: "AJUSTES", items: [
-      { id: "ajustes", icon: "⚙", label: "Ajustes", type: "view" }
+      { id: "ajustes", label: "Ajustes", type: "view" }
     ] }
   ];
   const ROUTES = Object.fromEntries(GROUPS.flatMap(g => g.items.map(item => [item.id, { ...item, group: g.label }])));
@@ -63,30 +93,30 @@
   // Aba = id de rota ou um caminho "#/..." (ex.: abas de Parâmetros).
   const NAV = [
     { label: "VISÃO GERAL", items: [
-      { icon: "▦", label: "Comando da rede", tabs: [["comando", "Comando da rede"], ["resumo", "Resumo executivo"], ["modelo", "Modelo operacional"], ["avisos", "Avisos e contas a vencer"]] }
+      { icon: "gauge", label: "Comando da rede", tabs: [["comando", "Comando da rede"], ["resumo", "Resumo executivo"], ["modelo", "Modelo operacional"], ["avisos", "Avisos e contas a vencer"]] }
     ] },
     { label: "REDE DE RECARGAS", items: [
-      { icon: "▤", label: "Carregadores e uso", tabs: [["unidades", "Unidades e carregadores"], ["uso", "Análise de uso"], ["comparar", "Comparar períodos"], ["locais", "Shopping Aurora (AC + DC)"], ["precos", "Estudos de preço"]] },
-      { icon: "◎", label: "Clientes e Clube", tabs: [["clientes", "Clientes"], ["clube", "Clube UBY"], ["envios", "Envios WhatsApp"], ["relacionamento", "Relacionamento"]] }
+      { icon: "zap", label: "Carregadores e uso", tabs: [["unidades", "Unidades e carregadores"], ["uso", "Análise de uso"], ["comparar", "Comparar períodos"], ["locais", "Shopping Aurora (AC + DC)"], ["precos", "Estudos de preço"]] },
+      { icon: "users", label: "Clientes e Clube", tabs: [["clientes", "Clientes"], ["clube", "Clube UBY"], ["envios", "Envios WhatsApp"], ["relacionamento", "Relacionamento"]] }
     ] },
     { label: "FINANCEIRO", items: [
-      { icon: "⇣", label: "Contas a pagar e receber", tabs: [["#/parametros/contas", "Contas a pagar"], ["#/parametros/boleto", "Lançar boleto"], ["#/parametros/pagamentos", "Conciliação bancária"]] },
-      { icon: "R$", label: "Resultado e fechamento", tabs: [["financeiro", "Resultado"], ["#/parametros/fechamento", "Fechamento do mês"], ["relatorios", "Relatórios"], ["arquivo", "Documentos publicados"]] },
-      { icon: "✎", label: "Parâmetros e custos", tabs: [["#/parametros/carregador", "Por carregador"], ["#/parametros/matriz", "Custos centrais"], ["#/parametros/documentos", "Documentos"], ["#/parametros/cotas", "Cotas e impostos"], ["auditoria", "Auditoria do motor"]] }
+      { icon: "receipt", label: "Contas a pagar e receber", tabs: [["#/parametros/contas", "Contas a pagar"], ["#/parametros/boleto", "Lançar boleto"], ["#/parametros/pagamentos", "Conciliação bancária"]] },
+      { icon: "chart", label: "Resultado e fechamento", tabs: [["financeiro", "Resultado"], ["#/parametros/fechamento", "Fechamento do mês"], ["relatorios", "Relatórios"], ["arquivo", "Documentos publicados"]] },
+      { icon: "sliders", label: "Parâmetros e custos", tabs: [["#/parametros/carregador", "Por carregador"], ["#/parametros/matriz", "Custos centrais"], ["#/parametros/documentos", "Documentos"], ["#/parametros/cotas", "Cotas e impostos"], ["auditoria", "Auditoria do motor"]] }
     ] },
     { label: "OBRAS", items: [
-      { icon: "⌑", label: "Obras e implantação", tabs: [["obras", "Obras e pendências"], ["tarefas", "Tarefas"], ["mapa", "Mapa de implantação"], ["engenharia", "Engenharia e concessionária"], ["analisadores", "Analisadores de energia"], ["mercado", "Mercado EV"]] }
+      { icon: "cone", label: "Obras e implantação", tabs: [["obras", "Obras e pendências"], ["tarefas", "Tarefas"], ["mapa", "Mapa de implantação"], ["engenharia", "Engenharia e concessionária"], ["analisadores", "Analisadores de energia"], ["mercado", "Mercado EV"]] }
     ] },
     { label: "DADOS", items: [
-      { icon: "⇪", label: "Importar e lançar", tabs: [["importar", "Importar planilhas"], ["lancamentos", "Central de lançamentos"], ["backups", "Backups e restauração"]] }
+      { icon: "upload", label: "Importar e lançar", tabs: [["importar", "Importar planilhas"], ["lancamentos", "Central de lançamentos"], ["backups", "Backups e restauração"]] }
     ] },
     // A P3 é prestadora de serviço da UBY: sempre depois da UBY.
     { label: "P3 · PRESTADORA", items: [
-      { icon: "◈", label: "P3 Solar · gestão", tabs: [["p3", "P3 Solar · gestão"]] }
+      { icon: "solar", label: "P3 Solar · gestão", tabs: [["p3", "P3 Solar · gestão"]] }
     ] },
     // Preferências do aparelho (notificações): no fim do menu, fora do caminho do dia a dia.
     { label: "AJUSTES", items: [
-      { icon: "⚙", label: "Ajustes", tabs: [["ajustes", "Ajustes · notificações no celular"]] }
+      { icon: "gear", label: "Ajustes", tabs: [["ajustes", "Ajustes · notificações no celular"]] }
     ] }
   ];
   const tabHref = t => (t[0].startsWith("#/") ? t[0] : `#/${t[0]}`);
@@ -94,11 +124,11 @@
   function hubOf(id) {
     for (const g of NAV) for (let k = 0; k < g.items.length; k++) {
       const t = g.items[k].tabs.find(x => x[0].startsWith("#/") && location.hash.startsWith(x[0]));
-      if (t) return { hub: g.items[k], tab: t, key: `${g.label}|${k}` };
+      if (t) return { hub: g.items[k], tab: t, key: `${g.label}|${k}`, group: g.label };
     }
     for (const g of NAV) for (let k = 0; k < g.items.length; k++) {
       const t = g.items[k].tabs.find(x => x[0] === id);
-      if (t) return { hub: g.items[k], tab: t, key: `${g.label}|${k}` };
+      if (t) return { hub: g.items[k], tab: t, key: `${g.label}|${k}`, group: g.label };
     }
     return null;
   }
@@ -109,8 +139,18 @@
     const h = hubOf(id);
     if (!h || h.hub.tabs.length < 2) { bar.hidden = true; bar.innerHTML = ""; return h; }
     bar.hidden = false;
-    bar.innerHTML = h.hub.tabs.map(t => `<a href="${tabHref(t)}" class="${t === h.tab ? "on" : ""}">${t[1]}</a>`).join("");
+    bar.innerHTML = h.hub.tabs.map(t => `<a href="${tabHref(t)}" class="${t === h.tab ? "on" : ""}"${t === h.tab ? ' aria-current="page"' : ""}>${t[1]}</a>`).join("");
+    const on = bar.querySelector(".on");
+    // Só rola se a aba ativa estiver cortada à direita (assim a primeira aba continua à vista quando cabe).
+    bar.scrollLeft = on && on.offsetLeft + on.offsetWidth > bar.clientWidth - 24 ? Math.max(0, on.offsetLeft - 32) : 0;
+    hubTabsHint(bar);
+    if (!bar.dataset.hint) { bar.dataset.hint = "1"; bar.addEventListener("scroll", () => hubTabsHint(bar), { passive: true }); window.addEventListener("resize", () => hubTabsHint(bar)); }
     return h;
+  }
+  // Degradê nas bordas só enquanto há abas escondidas para aquele lado.
+  function hubTabsHint(bar) {
+    bar.classList.toggle("more", bar.scrollWidth - bar.scrollLeft - bar.clientWidth > 4);
+    bar.classList.toggle("less", bar.scrollLeft > 4);
   }
   const VIEWS = {};
 
@@ -186,7 +226,7 @@
     if (night) document.documentElement.dataset.theme = "night"; else delete document.documentElement.dataset.theme;
     // Logo: as duas versões oficiais estão na página; o CSS mostra a do tema (app.css · .uby-logo).
     const btn = document.getElementById("themeButton");
-    if (btn) { btn.textContent = night ? "☀" : "☾"; btn.title = night ? "Voltar ao tema claro" : "Ver a versão night (azul escuro)"; }
+    if (btn) { btn.innerHTML = ico(night ? "sun" : "moon"); btn.title = night ? "Voltar ao tema claro" : "Ver a versão night (azul escuro)"; btn.setAttribute("aria-label", btn.title); }
     if (window.Chart) { Chart.defaults.color = night ? "#AEB8C6" : "#666"; Chart.defaults.borderColor = night ? "rgba(138,149,165,.16)" : "rgba(0,0,0,.1)"; }
     if (persist) { try { localStorage.setItem(THEME_KEY, night ? "night" : "light"); } catch (_) {} }
   }
@@ -218,6 +258,7 @@
     const el = $("#dataStatus");
     el.className = `pill hide-sm ${cls}`;
     el.querySelector("span").textContent = text;
+    el.title = text; // em telas médias o selo mostra só o ponto (app.css)
   }
 
   function clone(value) { return value == null ? value : JSON.parse(JSON.stringify(value)); }
@@ -422,7 +463,7 @@
   function renderNav() {
     $("#nav").innerHTML = NAV.map(group => `
       <section class="nav-group"><p class="nav-title">${group.label}</p>
-        ${group.items.map((item, k) => `<a class="nav-item" data-hub="${group.label}|${k}" href="${tabHref(item.tabs[0])}"><i>${item.icon}</i><span>${item.label}</span>${item.tabs.length > 1 ? `<b class="new">${item.tabs.length}</b>` : ""}</a>`).join("")}
+        ${group.items.map((item, k) => `<a class="nav-item" data-hub="${group.label}|${k}" href="${tabHref(item.tabs[0])}"><i>${ico(item.icon)}</i><span>${item.label}</span></a>`).join("")}
       </section>`).join("");
   }
 
@@ -436,9 +477,11 @@
     // Menu: fica ativo o painel da tela atual; as telas irmãs aparecem como abas no topo.
     const hub = renderHubTabs(def.id);
     document.querySelectorAll(".nav-item").forEach(a => a.classList.toggle("active", !!hub && a.dataset.hub === hub.key));
-    $("#crumbGroup").textContent = `UBY Recharge / ${def.group.charAt(0) + def.group.slice(1).toLowerCase()}`;
+    const cap = g => g.charAt(0) + g.slice(1).toLowerCase();
+    $("#crumbGroup").textContent = hub ? (hub.hub.label === def.label ? cap(hub.group) : `${cap(hub.group)} / ${hub.hub.label}`) : cap(def.group);
     $("#crumbTitle").textContent = def.label;
     $("#periodWrap").hidden = !(def.type === "view" && def.period);
+    placePeriod();
     $("#view").hidden = false;
     window.UBY_SCROLL_KEEP?.reset();
     window.scrollTo({ top: 0 });
@@ -458,8 +501,7 @@
     // Recortes grandes (acumulado, detalhe com todas as sessões) levam alguns
     // segundos no motor: mostra o aviso antes de bloquear a tela no cálculo.
     const ticket = (state.renderTicket = (state.renderTicket || 0) + 1);
-    target.style.opacity = ".45";
-    target.insertAdjacentHTML("afterbegin", '<div class="pill warn" id="calcBadge" style="position:fixed;top:78px;right:28px;z-index:30"><i class="dot"></i><span>Calculando…</span></div>');
+    busy(true);
     setTimeout(() => {
       if (ticket !== state.renderTicket) return;
       try {
@@ -471,10 +513,30 @@
         console.error(err);
         renderError(err);
       }
-      target.style.opacity = "";
-      document.getElementById("calcBadge")?.remove();
+      busy(false);
     }, 30);
   }
+  // Indicador discreto de cálculo: barra fina animada embaixo do topo (a animação é só transform,
+  // continua rodando mesmo com o cálculo ocupando a página) e aria-busy na área da tela.
+  function busy(on) {
+    let bar = document.getElementById("calcBar");
+    if (!bar) { bar = document.createElement("i"); bar.id = "calcBar"; bar.className = "calc-bar"; bar.setAttribute("aria-hidden", "true"); document.querySelector("main .topbar")?.appendChild(bar); }
+    bar.classList.toggle("on", on);
+    const view = $("#view");
+    if (on) view.setAttribute("aria-busy", "true"); else view.removeAttribute("aria-busy");
+  }
+
+  // Seletor de período: no topo (computador) ou numa linha própria abaixo do topo (celular, até 860px),
+  // para o título não ser cortado e o mês aparecer inteiro.
+  const mqPhone = window.matchMedia("(max-width: 860px)");
+  function placePeriod() {
+    const wrap = $("#periodWrap"), row = $("#periodBar"), actions = $(".top-actions");
+    if (!wrap || !row || !actions) return;
+    if (mqPhone.matches) { if (wrap.parentElement !== row) row.appendChild(wrap); }
+    else if (wrap.parentElement !== actions) { const sx = actions.querySelector(".sx-btn"); if (sx) sx.after(wrap); else actions.prepend(wrap); }
+    row.hidden = !mqPhone.matches || wrap.hidden;
+  }
+  mqPhone.addEventListener?.("change", placePeriod);
 
   const healTries = {};
   function healView(id, target) {
@@ -502,10 +564,16 @@
   function start() {
     renderNav();
     const chip = document.querySelector(".brand .chip");
-    if (chip) chip.textContent = /^(127\.0\.0\.1|localhost|\[::1\])$/.test(location.hostname) ? "LOCAL" : "NOVA";
+    if (chip) {
+      const local = /^(127\.0\.0\.1|localhost|\[::1\])$/.test(location.hostname);
+      const prod = /(^|\.)ubyrecharge\.net\.br$/.test(location.hostname);
+      chip.textContent = local ? "LOCAL" : "NOVA";
+      chip.hidden = prod;
+    }
     let savedTheme = "light";
     try { savedTheme = localStorage.getItem(THEME_KEY) || "light"; } catch (_) {}
     $("#refreshButton").insertAdjacentHTML("beforebegin", '<button class="btn theme-toggle" id="themeButton" type="button"></button>');
+    placePeriod();
     applyTheme(savedTheme, false);
     $("#themeButton").onclick = () => {
       applyTheme(isNight() ? "light" : "night");
@@ -586,6 +654,6 @@
     return href ? `<a class="edit-link" href="${href}" title="Abrir o centro de custos deste carregador">${esc(label)}<span aria-hidden="true"> ↗</span></a>` : esc(label);
   };
 
-  window.UBY = { nav: NAV, routes: ROUTES, shortStation, start, checkCloudSession, state, fmt, esc, delta, kpi, mini, chart, baseChartOptions, PALETTE, data, periodArg, obras, obrasEdit, sha1, rerender, modelLabel, isUbyModel, stationHref, stationLink,
+  window.UBY = { nav: NAV, routes: ROUTES, icon: ico, shortStation, start, checkCloudSession, state, fmt, esc, delta, kpi, mini, chart, baseChartOptions, PALETTE, data, periodArg, obras, obrasEdit, sha1, rerender, modelLabel, isUbyModel, stationHref, stationLink,
     register: (id, view) => { VIEWS[id] = view; }, go: hash => { location.hash = hash; }, ROUTES };
 })();

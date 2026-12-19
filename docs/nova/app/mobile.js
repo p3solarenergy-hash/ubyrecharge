@@ -4,12 +4,15 @@
 (function () {
   "use strict";
 
+  // Ícones do sprite de app/shell.js (UBY.icon): o mesmo ícone do item do menu que leva à mesma tela.
+  // Relatórios saiu da barra (está em Financeiro › Resultado e fechamento); Clientes entrou (19/12/2026).
   const TABS = [
-    { id: "comando", icon: "▦", label: "Comando" },
-    { id: "unidades", icon: "▤", label: "Unidades" },
-    { id: "financeiro", icon: "R$", label: "Financeiro" },
-    { id: "relatorios", icon: "▧", label: "Relatórios" }
+    { id: "comando", icon: "gauge", label: "Comando" },
+    { id: "unidades", icon: "zap", label: "Unidades" },
+    { id: "financeiro", icon: "chart", label: "Financeiro" },
+    { id: "clientes", icon: "users", label: "Clientes" }
   ];
+  const icon = name => (window.UBY && window.UBY.icon ? window.UBY.icon(name) : "");
   const DISMISS_KEY = "uby-install-dismissed-v1";
 
   const standalone = () => window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
@@ -30,15 +33,19 @@
   const bar = document.createElement("nav");
   bar.className = "tabbar";
   bar.setAttribute("aria-label", "Atalhos");
-  bar.innerHTML = TABS.map(t => `<a href="#/${t.id}" data-tab="${t.id}"><i>${t.icon}</i><span>${t.label}</span></a>`).join("")
-    + `<button type="button" data-tab="menu"><i>☰</i><span>Menu</span></button>`;
+  bar.innerHTML = TABS.map(t => `<a href="#/${t.id}" data-tab="${t.id}"><i>${icon(t.icon)}</i><span>${t.label}</span></a>`).join("")
+    + `<button type="button" data-tab="menu" aria-label="Abrir menu"><i>${icon("menu")}</i><span>Menu</span></button>`;
   bar.querySelector('[data-tab="menu"]').onclick = () => document.body.classList.toggle("menu-open");
   document.body.appendChild(bar);
 
   function markTab() {
     const id = (location.hash.replace(/^#\/?/, "") || "comando").split("/")[0];
     const hit = TABS.some(t => t.id === id);
-    bar.querySelectorAll("[data-tab]").forEach(a => a.classList.toggle("on", hit ? a.dataset.tab === id : a.dataset.tab === "menu"));
+    bar.querySelectorAll("[data-tab]").forEach(a => {
+      const on = hit ? a.dataset.tab === id : a.dataset.tab === "menu";
+      a.classList.toggle("on", on);
+      if (on && a.tagName === "A") a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+    });
   }
   window.addEventListener("hashchange", markTab);
   markTab();
@@ -49,7 +56,7 @@
   const installBtn = document.createElement("button");
   installBtn.type = "button";
   installBtn.className = "btn install-btn";
-  installBtn.textContent = "⬇ Instalar app no aparelho";
+  installBtn.innerHTML = `${icon("download")}<span>Instalar app no aparelho</span>`;
   installBtn.hidden = true;
   if (foot) foot.insertBefore(installBtn, foot.firstChild);
 
@@ -61,7 +68,7 @@
   function dismissed() { try { return localStorage.getItem(DISMISS_KEY) === "1"; } catch (_) { return false; } }
   function showBanner(html) {
     if (standalone() || dismissed() || window.innerWidth > 860) return;
-    banner.innerHTML = `<img src="assets/pwa/icon-192.png" alt=""><div>${html}</div><button type="button" class="btn ghost" aria-label="Fechar">✕</button>`;
+    banner.innerHTML = `<img src="assets/pwa/icon-192.png" alt=""><div>${html}</div><button type="button" class="btn ghost" aria-label="Fechar">${icon("x") || "✕"}</button>`;
     banner.querySelector("button[aria-label]").onclick = () => { banner.hidden = true; try { localStorage.setItem(DISMISS_KEY, "1"); } catch (_) {} };
     const go = banner.querySelector("[data-install]");
     if (go) go.onclick = install;

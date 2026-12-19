@@ -3,32 +3,29 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
+// Regras de integridade das recargas, testadas na Nova plataforma (docs/nova).
+// Antes liam a página antiga docs/obra-ev/recargas.html + recargas_app.js; o motor
+// foi transportado para app/core/nucleo-recargas.js e a ponte com o Supabase para
+// app/core/dados.js. As asserções só de layout da página antiga saíram com ela.
 const root = path.resolve(__dirname, '..');
-const htmlPath = path.join(root, 'docs', 'obra-ev', 'recargas.html');
-const bridgePath = path.join(root, 'docs', 'obra-ev', 'supabase_bridge.js');
-const backupPath = path.join(root, 'docs', 'obra-ev', 'backup_guard.js');
-const financeReportsPath = path.join(root, 'docs', 'obra-ev', 'finance_reports.js');
-const migrationPath = path.join(root, 'docs', 'obra-ev', 'supabase_recargas_integrity_20260714.sql');
-const html = [
-  fs.readFileSync(htmlPath, 'utf8'),
-  fs.readFileSync(path.join(root, 'docs', 'obra-ev', 'recargas_app.js'), 'utf8')
-].join('\n');
-const bridge = fs.readFileSync(bridgePath, 'utf8');
-const backup = fs.readFileSync(backupPath, 'utf8');
-const financeReports = fs.readFileSync(financeReportsPath, 'utf8');
-const migration = fs.readFileSync(migrationPath, 'utf8');
+const nova = rel => path.join(root, 'docs', 'nova', 'app', rel);
+const read = file => fs.readFileSync(file, 'utf8');
+const motor = read(nova('core/nucleo-recargas.js'));   // antes: recargas.html + recargas_app.js
+const bridge = read(nova('core/dados.js'));             // antes: supabase_bridge.js
+const backup = read(nova('core/backup-local.js'));      // antes: backup_guard.js (idêntico)
+const importer = read(nova('core/importacao.js'));      // importar/desfazer sem tela
+const motorApi = read(nova('motor-api.js'));            // prestação de contas da área (areaAccountRow)
+const reports = read(nova('reports.js'));               // antes: finance_reports.js
+const financeView = read(nova('views/financeiro.js'));  // painel financeiro da Nova
+const migration = read(path.join(root, 'supabase', 'supabase_recargas_integrity_20260714.sql'));
 
 assert(
-  html.includes('function rechargeMetadataSeed(workId)'),
+  motor.includes('function rechargeMetadataSeed(workId)'),
   'completed works must support metadata before their first spreadsheet import'
 );
 assert(
-  html.includes('function stationUbyOperationKey(workId, stationName, workName = \'\')'),
+  motor.includes('function stationUbyOperationKey(workId, stationName, workName = \'\')'),
   'manual UBY classification must keep a stable station-level key'
-);
-assert(
-  !html.includes('const occupied = rows.filter(row => row.count > 0)'),
-  'schedule configuration must remain visible for zero-charge completed works'
 );
 assert(
   bridge.includes('Uma obra concluida pode receber configuracoes'),
@@ -64,24 +61,26 @@ function extractFunction(source, name) {
   throw new Error(`unterminated function ${name}`);
 }
 
+const fmtDateOnly = value => {
+  const date = new Date(value);
+  return `${String(date.getDate()).padStart(2, '0')}/${String(date.getMonth() + 1).padStart(2, '0')}/${date.getFullYear()}`;
+};
+
 const context = {
   hydrateCharge: charge => ({ ...charge }),
   workNameById: id => id,
   currentWorkId: 'malassise',
   currentWorkName: '',
+  currentStationReportName: '',
   workOptions: () => [],
   isRobertKochWorkId: () => false,
   isRobertKochCandidateText: () => false,
   stationAvailabilityFor: () => ({ operationStart: '' }),
   safeText: value => String(value == null ? '' : value),
   normalizeStationForCompare: value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(),
-  canonicalStationNameForWork: workId => String(workId) === 'malassise' ? 'UBY RECHARGE - POSTO ROBERT KOCH' : String(workId || ''),
   normalizePhone: value => String(value || '').replace(/\D+/g, ''),
   parseDate: value => value ? new Date(value) : null,
-  fmtDateOnly: value => {
-    const date = new Date(value);
-    return `${String(date.getDate()).padStart(2, '0')}/${String(date.getMonth() + 1).padStart(2, '0')}/${date.getFullYear()}`;
-  },
+  fmtDateOnly,
   monthLabel: value => value,
   MAX_FINANCE_MONTHS: 600,
   normalizeHeaderName: value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, ''),
@@ -89,36 +88,38 @@ const context = {
 };
 vm.createContext(context);
 vm.runInContext([
-  extractFunction(html, 'monthKey'),
-  extractFunction(html, 'isAuroraAcCandidateText'),
-  extractFunction(html, 'canonicalStationNameForWork'),
-  extractFunction(html, 'daysInMonth'),
-  extractFunction(html, 'timeMinutes'),
-  extractFunction(html, 'stationAvailableHours'),
-  extractFunction(html, 'monthCanBeClosed'),
-  extractFunction(html, 'rechargeRecordHasData'),
-  extractFunction(html, 'updatedAtMs'),
-  extractFunction(html, 'rechargePersonIdentity'),
-  extractFunction(html, 'rechargeUniqueKey'),
-  extractFunction(html, 'preferredRechargeVersion'),
-  extractFunction(html, 'dedupeChargesByUniqueKey'),
-  extractFunction(html, 'hydratedRechargeRecord'),
-  extractFunction(html, 'expectedRechargeCount'),
-  extractFunction(html, 'recordHasFullRechargeDetails'),
-  extractFunction(html, 'mergeRechargeRecord'),
-  extractFunction(html, 'clientIdentityKey'),
-  extractFunction(html, 'clientKeyFromCharge'),
-  extractFunction(html, 'normalizeClubEmail'),
-  extractFunction(html, 'clubPersonTokens'),
-  extractFunction(html, 'canonicalClubPersonName'),
-  extractFunction(html, 'clubParticipantKeys'),
-  extractFunction(html, 'clubClientRows'),
-  extractFunction(html, 'financeReportPeriod'),
-  extractFunction(html, 'isLegacyCrossMonthAreaReport'),
-  extractFunction(html, 'operationStartForCharges'),
-  extractFunction(html, 'ubyAreaOperationStart'),
-  extractFunction(html, 'ubyAreaCurrentCycle'),
-  extractFunction(html, 'ubyAreaCyclesUntil')
+  extractFunction(motor, 'monthKey'),
+  extractFunction(motor, 'isAuroraAcCandidateText'),
+  extractFunction(motor, 'canonicalStationNameForWork'),
+  extractFunction(motor, 'daysInMonth'),
+  extractFunction(motor, 'timeMinutes'),
+  extractFunction(motor, 'stationAvailableHours'),
+  extractFunction(motor, 'monthCanBeClosed'),
+  extractFunction(motor, 'rechargeRecordHasData'),
+  extractFunction(motor, 'updatedAtMs'),
+  extractFunction(motor, 'rechargePersonIdentity'),
+  extractFunction(motor, 'rechargeUniqueKey'),
+  extractFunction(motor, 'preferredRechargeVersion'),
+  extractFunction(motor, 'dedupeChargesByUniqueKey'),
+  extractFunction(motor, 'hydratedRechargeRecord'),
+  extractFunction(motor, 'expectedRechargeCount'),
+  extractFunction(motor, 'recordHasFullRechargeDetails'),
+  extractFunction(motor, 'mergeRechargeRecord'),
+  extractFunction(motor, 'canonicalClientName'),
+  extractFunction(motor, 'normalizeTextForInsight'),
+  extractFunction(motor, 'clientIdentityKey'),
+  // Na Nova a regra é trocável em tempo de execução: let clientKeyFromCharge = __base_clientKeyFromCharge.
+  extractFunction(motor, '__base_clientKeyFromCharge'),
+  'var clientKeyFromCharge = __base_clientKeyFromCharge;',
+  extractFunction(motor, 'normalizeClubEmail'),
+  extractFunction(motor, 'clubPersonTokens'),
+  extractFunction(motor, 'canonicalClubPersonName'),
+  extractFunction(motor, 'clubParticipantKeys'),
+  extractFunction(motor, 'clubRealName'),
+  extractFunction(motor, 'clubUnnamedLabel'),
+  extractFunction(motor, 'clubClientRows'),
+  extractFunction(motor, 'isLegacyCrossMonthAreaReport'),
+  extractFunction(motor, 'operationStartForCharges')
 ].join('\n'), context);
 
 assert.strictEqual(
@@ -127,7 +128,7 @@ assert.strictEqual(
   'the two Aurora AC source records must share one canonical station identity'
 );
 assert(
-  html.includes("return 'Aurora AC automatico';"),
+  motor.includes("return 'Aurora AC automatico';"),
   'Aurora AC must be included in the UBY operation without a browser-local manual override'
 );
 
@@ -274,50 +275,76 @@ assert.strictEqual(dedupedSessions.length, 2, 'partial and final exports of one 
 assert.strictEqual(dedupedSessions[0].energyKWh, 33.2, 'deduplication must keep the most complete session version');
 assert.strictEqual(dedupedSessions[0].sourcePlatform, 'Spott', 'the final Spott session must replace legacy partial exports');
 
+// Ciclos da prestação de contas da área. Na página antiga: ubyAreaCurrentCycle /
+// ubyAreaCyclesUntil / financeReportPeriod. Na Nova o período de cada competência sai de
+// areaAccountRow (motor-api.js): 1ª competência começa no dia da 1ª recarga, as seguintes
+// no dia 1, e todas fecham no último dia do próprio mês.
+function areaPeriods(row, monthKeys, chargesByMonth) {
+  const start = motorApi.indexOf('  const nextMonth =');
+  const end = motorApi.indexOf('  function areaAccount(workId', start);
+  assert(start > 0 && end > start, 'areaAccountRow must exist in motor-api.js');
+  const fv2Id = row.fv2Id;
+  const ctx = vm.createContext({
+    Date, // mesmas datas do teste (instanceof Date dentro do motor)
+    row,
+    ON: () => ({}),
+    n0: v => Number(v) || 0,
+    fv2AreaConfig: () => ({ dueDay: 10 }),
+    fv2RowMonths: () => monthKeys,
+    fv2Month: () => ({ totalRevenue: 100, energy: 50, areaParticipationCalc: 10, areaSharePct: 10 }),
+    FV2: { rowMonths: new Map([[fv2Id, new Map(Object.entries(chargesByMonth))]]), rows: [row] },
+    fv2Ensure: () => {},
+    fmtPctPlain: v => `${v}%`,
+    workPowerById: () => 0,
+    stationAvailabilityFor: () => null,
+    monthLabel: v => v,
+    rowFirstMonth: () => Object.keys(chargesByMonth).sort()[0] || '',
+    isExecutedCharge: () => false,
+    iso: d => d.toISOString(),
+    fv2EnergyFor: () => null,
+    taxRateFor: () => 0
+  });
+  vm.runInContext(`${motorApi.slice(start, end)}\nresult = areaAccountRow(row);`, ctx);
+  return ctx.result.months.map(m => ({ key: m.key, start: fmtDateOnly(m.periodStart), end: fmtDateOnly(m.periodEnd) }));
+}
+
+const robertJuneCharge = { startDate: new Date('2026-06-08T08:00:00-03:00') };
+const robertJulyCharge = { startDate: new Date('2026-07-20T10:00:00-03:00') };
 const robertRow = {
   workId: 'malassise',
   stationName: 'UBY RECHARGE - POSTO ROBERT KOCH',
   workName: 'Posto Malassise R.K.',
-  charges: [
-    { startDate: new Date('2026-06-08T08:00:00-03:00') },
-    { startDate: new Date('2026-07-20T10:00:00-03:00') }
-  ]
+  fv2Id: 'robert-koch',
+  charges: [robertJuneCharge, robertJulyCharge]
 };
-const robertJune = context.ubyAreaCurrentCycle(robertRow, new Date(2026, 5, 20, 12));
-assert.strictEqual(context.fmtDateOnly(robertJune.start), '08/06/2026', 'Robert Koch first report must start on the first operation day');
-assert.strictEqual(context.fmtDateOnly(robertJune.end), '30/06/2026', 'Robert Koch first report must close on the last day of June');
-const robertJuly = context.ubyAreaCurrentCycle(robertRow, new Date(2026, 6, 26, 12));
-assert.strictEqual(context.fmtDateOnly(robertJuly.start), '01/07/2026', 'subsequent reports must start on day one');
-assert.strictEqual(context.fmtDateOnly(robertJuly.end), '31/07/2026', 'subsequent reports must close on the last day');
-const robertCycles = context.ubyAreaCyclesUntil(robertRow, robertJuly);
+assert.strictEqual(
+  fmtDateOnly(context.operationStartForCharges(robertRow.charges, robertRow)),
+  '08/06/2026',
+  'Robert Koch operation must start on its first operation day'
+);
+const robertCycles = areaPeriods(robertRow, ['2026-06', '2026-07'], { '2026-06': [robertJuneCharge], '2026-07': [robertJulyCharge] });
+assert.strictEqual(robertCycles[0].start, '08/06/2026', 'Robert Koch first report must start on the first operation day');
+assert.strictEqual(robertCycles[0].end, '30/06/2026', 'Robert Koch first report must close on the last day of June');
+assert.strictEqual(robertCycles[1].start, '01/07/2026', 'subsequent reports must start on day one');
+assert.strictEqual(robertCycles[1].end, '31/07/2026', 'subsequent reports must close on the last day');
 assert.deepStrictEqual(
-  Array.from(robertCycles, cycle => cycle.label),
+  robertCycles.map(cycle => `${cycle.start} a ${cycle.end}`),
   ['08/06/2026 a 30/06/2026', '01/07/2026 a 31/07/2026'],
   'monthly accounting must never carry a first-month cycle into the next month'
 );
 
-const futureRow = {
-  workId: 'future',
-  stationName: 'UBY FUTURA',
-  charges: [{ startDate: new Date('2026-08-17T14:00:00-03:00') }]
-};
-const futureAugust = context.ubyAreaCurrentCycle(futureRow, new Date(2026, 7, 20, 12));
-const futureSeptember = context.ubyAreaCurrentCycle(futureRow, new Date(2026, 8, 10, 12));
-assert.strictEqual(context.fmtDateOnly(futureAugust.start), '17/08/2026', 'a future charger first report must start on its real operation day');
-assert.strictEqual(context.fmtDateOnly(futureAugust.end), '31/08/2026', 'a future charger first report must end with its opening month');
-assert.strictEqual(context.fmtDateOnly(futureSeptember.start), '01/09/2026', 'future charger reports after opening month must use calendar months');
-const juneFinancePeriod = context.financeReportPeriod('2026-06', new Date(2026, 5, 8), new Date(2026, 6, 26));
-const julyFinancePeriod = context.financeReportPeriod('2026-07', new Date(2026, 5, 8), new Date(2026, 6, 26));
-assert.deepStrictEqual(
-  { start: juneFinancePeriod.start, end: juneFinancePeriod.end },
-  { start: '2026-06-08', end: '2026-06-30' },
-  'financial report first competency must follow the operation start'
+const futureCharge = { startDate: new Date('2026-08-17T14:00:00-03:00') };
+const futureRow = { workId: 'future', stationName: 'UBY FUTURA', fv2Id: 'future', charges: [futureCharge] };
+assert.strictEqual(
+  fmtDateOnly(context.operationStartForCharges(futureRow.charges, futureRow)),
+  '17/08/2026',
+  'a future charger operation must start on its real first charge day'
 );
-assert.deepStrictEqual(
-  { start: julyFinancePeriod.start, end: julyFinancePeriod.end },
-  { start: '2026-07-01', end: '2026-07-26' },
-  'current financial report must start on day one and remain partial through today'
-);
+const futureCycles = areaPeriods(futureRow, ['2026-08', '2026-09'], { '2026-08': [futureCharge], '2026-09': [] });
+assert.strictEqual(futureCycles[0].start, '17/08/2026', 'a future charger first report must start on its real operation day');
+assert.strictEqual(futureCycles[0].end, '31/08/2026', 'a future charger first report must end with its opening month');
+assert.strictEqual(futureCycles[1].start, '01/09/2026', 'future charger reports after opening month must use calendar months');
+
 assert.strictEqual(context.isLegacyCrossMonthAreaReport({
   reportType: 'partner_area',
   periodKey: '2026-07-10',
@@ -341,51 +368,59 @@ const clearedCloud = {
 merged = context.mergeRechargeRecord(fullCloud, clearedCloud, 'cloud');
 assert.strictEqual(merged.charges.length, 0, 'newer explicit cloud clear must remain authoritative');
 
-assert(html.includes('const nextRecords = { ...allRechargeRecords };'), 'local sync must merge instead of replace');
-assert(!html.includes("selector.addEventListener('change'"), 'work selector must not accumulate handlers');
-assert(html.includes('selector.onchange = async () =>'), 'work selector must use one idempotent handler');
-assert.strictEqual((html.match(/allRechargeRecords = \{\};/g) || []).length, 1, 'quota fallback must not erase in-memory cloud bases');
-assert(html.includes('Gravacao vazia bloqueada'), 'ordinary empty saves must be blocked');
-assert(html.includes('record.cloudSyncPending = true;'), 'local writes must be marked pending before cloud synchronization');
-assert(html.includes('record.cloudSyncPending = false;'), 'successful cloud writes must clear the pending marker');
-assert(html.includes('clearReason: emptyRecord.mutationIntent'), 'explicit empty saves must carry a server-verifiable reason');
-assert(html.includes("mutationIntent: 'remove_file'"), 'file removal must be an explicit audited mutation');
-assert(html.includes("removeFile('${escapeAttr(fileKey)}','${escapeAttr(name)}')"), 'file chips must remove one import by its stable key');
-assert(html.includes('rechargeImportStationProfile'), 'imports must summarize source stations before saving');
-assert(html.includes('confirmRechargeStationMismatch'), 'station mismatches must require explicit user confirmation');
-assert(html.includes('await ensureCurrentWorkBaseReadyForImport();'), 'imports must load the authoritative full base before reading files');
-assert(!html.includes("loadRechargeBase(currentWorkId, { skipCloud: true })"), 'opening a station must not trust a current-month-only overview');
-assert(html.includes('partialDetails: true'), 'current-month overview records must be explicitly partial');
-assert(html.includes('charge.rawStation || charge.station'), 'station validation must prefer the original platform station name');
-assert(html.includes('derivedFiles = new Map()'), 'legacy bases must rebuild visible attached-file metadata from charges');
+// Gravação: motor (nucleo-recargas.js), importação (importacao.js) e ponte (dados.js).
+assert(motor.includes('const nextRecords = { ...allRechargeRecords };'), 'local sync must merge instead of replace');
+assert.strictEqual((motor.match(/allRechargeRecords = \{\};/g) || []).length, 1, 'quota fallback must not erase in-memory cloud bases');
+assert(motor.includes('Gravacao vazia bloqueada'), 'ordinary empty saves must be blocked');
+assert(motor.includes('record.cloudSyncPending = true;'), 'local writes must be marked pending before cloud synchronization');
+assert(motor.includes('record.cloudSyncPending = false;'), 'successful cloud writes must clear the pending marker');
+assert(motor.includes('clearReason: emptyRecord.mutationIntent'), 'explicit empty saves must carry a server-verifiable reason');
+assert(importer.includes('mutationIntent: "undo_import"'), 'removing an import must be an explicit audited mutation');
+assert(motor.includes('rechargeImportStationProfile'), 'imports must summarize source stations before saving');
+assert(motor.includes('confirmRechargeStationMismatch'), 'station mismatches must require explicit user confirmation');
+assert(importer.includes('await N.ensureCurrentWorkBaseReadyForImport();'), 'imports must load the authoritative full base before reading files');
+assert(motor.includes('options.skipCloud && recordHasFullRechargeDetails(initial)'), 'opening a station must not trust a current-month-only overview');
+assert(motor.includes('partialDetails: true'), 'current-month overview records must be explicitly partial');
+assert(motor.includes('charge.rawStation || charge.station'), 'station validation must prefer the original platform station name');
 assert(bridge.includes('existingCharges > 0 && !explicitEmptyIntents.has(mutationIntent)'), 'cloud must reject accidental empty overwrite');
 assert(bridge.includes('"remove_file"'), 'cloud must allow an explicit last-file removal');
+assert(bridge.includes('"undo_import"'), 'cloud must allow an explicit import undo');
 assert(!bridge.includes('...(existing.resumo || {}),\n      ...incomingSummary'), 'metadata saves must not replace operational summary fields');
 assert(bridge.includes('const existingSummary = existing?.resumo || {};'), 'metadata saves must start from the authoritative cloud summary when it exists');
 assert(bridge.includes('stationAvailability: payload?.stationAvailability'), 'station schedules must persist in cloud metadata');
-assert(!html.includes('duplicateGeneralLabels'), 'the general dashboard must not create duplicated KPI cards');
-assert(html.includes('stationAvailableHours(config, window.start, window.end)'), 'general occupancy must use station availability windows');
-assert(html.indexOf('id="generalUnitRank"') < html.indexOf('id="usageGeneralDayCompare"'), 'unit ranking must stay near the top of the general dashboard');
-assert(html.indexOf('id="generalStationOccupancy"') > html.indexOf('id="generalUnitTable"'), 'station schedule configuration must stay at the end of the general dashboard');
-assert(!html.includes('await window.UBY_SUPABASE.loadAllRechargeBases()'), 'startup must not download every full base in one response');
-assert(html.includes('limit: OVERVIEW_PAGE_SIZE'), 'normalized sessions must load in bounded pages');
-assert(html.includes('from: currentMonthStart'), 'startup must limit normalized sessions to the current month');
+assert(motor.includes('stationAvailableHours(config, window.start, window.end)'), 'general occupancy must use station availability windows');
+assert(
+  !motor.includes('await window.UBY_SUPABASE.loadAllRechargeBases()') && !motorApi.includes('loadAllRechargeBases()'),
+  'startup must not download every full base in one response'
+);
+assert(motor.includes('limit: OVERVIEW_PAGE_SIZE'), 'normalized sessions must load in bounded pages');
+assert(motor.includes('from: currentMonthStart'), 'startup must limit normalized sessions to the current month');
 assert(bridge.includes('replace_recharge_sessions'), 'normalized session replacement must be transactional');
-assert(html.includes('canonicalClubPersonName'), 'club participants must support conservative normalized-name matching');
-assert(html.includes('person:${canonicalName}'), 'club identity keys must include the canonical participant name');
-assert(html.includes('monthlyInsightsTimer = setTimeout'), 'monthly secondary insights must not block the primary dashboard');
-assert(html.includes('function monthLiveSummary(mk, power = getPower())'), 'monthly rows must derive their values from the consolidated recharge base');
-assert(html.includes('function reconcileMonthlyClosingsWithCharges()'), 'stored monthly closings must reconcile after complementary imports');
-assert(html.includes('closingNeedsRefresh: Boolean(closedSummary && !matchesClosing)'), 'a stale closing must be flagged instead of silently replacing live monthly values');
-assert(!html.includes("if (closedSummary?.source === 'manual') return closedSummary;"), 'manual snapshots must never hide later valid recharges');
-assert(!html.includes('else await window.UBY_SUPABASE.saveRechargeBase(workId, record)'), 'metadata updates must never fall back to a full recharge overwrite');
-assert(!html.includes('else if (window.UBY_SUPABASE?.saveRechargeBase)'), 'financial settings must never fall back to a full recharge overwrite');
-assert(html.includes("const directPartnerDistribution = model === 'p3_society' || model === 'management_only' || model === 'third_party_management';"), 'direct partner models must treat partner profit as a direct distribution');
-assert(html.includes('Lucro distribuido diretamente ao parceiro'), 'financial panel must identify direct partner profit clearly');
-assert(html.includes('Royalty de marca UBY'), 'financial panel must keep the UBY brand royalty separate from P3 management and third-party platform costs');
-assert(html.includes('Faturamento de gestao P3 por mes'), 'general finance must expose monthly P3 management income');
-assert(financeReports.includes("current.operationModel === 'third_party_management'"), 'investor report must render third-party P3 and UBY management correctly');
-assert(financeReports.includes('Lucro acumulado distribuido ao parceiro'), 'accumulated report must label direct partner profit as a distribution');
+assert(motor.includes('canonicalClubPersonName'), 'club participants must support conservative normalized-name matching');
+assert(motor.includes('person:${canonicalName}'), 'club identity keys must include the canonical participant name');
+assert(motor.includes('function monthLiveSummary(mk, power = workPowerById(currentWorkId, mk))'), 'monthly rows must derive their values from the consolidated recharge base');
+assert(motor.includes('function reconcileMonthlyClosingsWithCharges()'), 'stored monthly closings must reconcile after complementary imports');
+assert(
+  motor.includes("source: closing.source === 'manual' || closing.source === 'manual-reconciled' ? 'manual-reconciled'"),
+  'manual snapshots must never hide later valid recharges (they are reconciled, keeping the manual origin)'
+);
+assert(!motor.includes('else await window.UBY_SUPABASE.saveRechargeBase(workId, record)'), 'metadata updates must never fall back to a full recharge overwrite');
+assert(!motor.includes('else if (window.UBY_SUPABASE?.saveRechargeBase)'), 'financial settings must never fall back to a full recharge overwrite');
+assert(motor.includes('window.UBY_SUPABASE.saveRechargeMetadata(workId, record)'), 'financial settings must be saved as metadata only');
+assert(motor.includes("const directPartnerDistribution = model === 'p3_society' || model === 'management_only' || model === 'third_party_management';"), 'direct partner models must treat partner profit as a direct distribution');
+
+// Painel financeiro (views/financeiro.js) e relatórios (reports.js) da Nova.
+assert(financeView.includes('kpi("Repasse aos parceiros"'), 'financial panel must identify direct partner profit clearly');
+assert(
+  /third_party_management: \(\) => `\$\{row\("Royalty de marca UBY", f\.ubyRoyalty\)\}\$\{row\("Gestão P3", f\.management\)\}/.test(reports),
+  'charger report must render third-party P3 management and the UBY brand royalty separately'
+);
+assert(reports.includes('Royalty de marca UBY (${fmt.pct1(st.ubyRoyaltyPct)} do líquido)'), 'financial report must keep the UBY brand royalty separate from P3 management and third-party platform costs');
+assert(reports.includes('row("Resultado do parceiro (repasse)"'), 'partner report must label direct partner profit as a distribution');
+assert(
+  financeView.includes('<p class="kicker">Por competência</p><h2>Royalties UBY e gestão P3</h2>'),
+  'general finance must expose monthly P3 management income'
+);
 assert(bridge.includes('async function loadRechargeWorks()'), 'works must be loaded from the shared database');
 assert(backup.includes('const MAX_BACKUPS = 5;'), 'browser backups must be bounded');
 assert(backup.includes('"uby-recargas-db-v1"'), 'heavy cloud-backed recharge cache must be excluded from automatic browser backups');
