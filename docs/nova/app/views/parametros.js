@@ -1126,7 +1126,7 @@
           <button class="btn primary" id="pmPayAdd" type="button" style="margin-top:12px" ${can}>Lançar conta</button></details>`;
       })()}
       <section class="section"><div class="section-head"><div><p class="kicker">Conferência</p><h2>Extrato do banco</h2>
-          <p>Anexe o extrato (Excel, CSV ou OFX; o do PagSeguro em Excel funciona direto). Pode anexar períodos que se sobrepõem: lançamentos repetidos não duplicam. As saídas são casadas com as contas pelo valor e pela data; o que não casar sozinho você vincula abaixo.</p></div></div>
+          <p>Anexe o extrato (Excel, CSV ou OFX; o do PagSeguro em Excel funciona direto; da Stripe, o CSV de Saldo → Exportar). Os saques da Stripe para o banco não contam de novo como recebimento. Pode anexar períodos que se sobrepõem: lançamentos repetidos não duplicam. As saídas são casadas com as contas pelo valor e pela data; o que não casar sozinho você vincula abaixo.</p></div></div>
         <label class="imp-field" style="display:block;border:1.5px dashed var(--uby-line, #c9d6cf);border-radius:10px;padding:10px 12px;margin-bottom:10px;cursor:pointer">
           <span style="font-size:12px;font-weight:800">🏦 Anexar extrato</span><small style="display:block;color:var(--uby-muted)">.xlsx, .xls, .csv ou .ofx</small>
           <input id="pmBankFile" type="file" accept=".xlsx,.xls,.csv,.ofx,.txt" style="margin-top:6px;width:100%" ${can}></label>
