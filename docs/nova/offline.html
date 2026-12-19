@@ -1,13 +1,18 @@
 <!doctype html>
 <html lang="pt-BR">
 <head>
+<script src="app/storage-ns.js"></script>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#173c30">
+  <meta name="theme-color" content="#0A1628">
   <title>UBY Recharge — Sem conexão</title>
   <link rel="stylesheet" href="app/app.css">
+  <script>
+    // Mesmo tema da plataforma (index.html): claro por padrão, night se a pessoa escolheu.
+    try { if (localStorage.getItem("uby-theme-v1") === "night") document.documentElement.dataset.theme = "night"; } catch (e) {}
+  </script>
 </head>
-<body>
+<body class="auth-page">
   <main class="login-page">
     <section class="login-card">
       <span class="uby-logo" role="img" aria-label="UBY Recharge"><img class="uby-logo-light" src="assets/brand.png?v=2" alt="UBY Recharge"><img class="uby-logo-dark" src="assets/brand-night.png?v=2" alt=""></span>

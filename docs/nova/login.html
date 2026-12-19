@@ -4,7 +4,7 @@
 <script src="app/storage-ns.js"></script>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#173c30">
+  <meta name="theme-color" content="#0A1628">
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -13,17 +13,20 @@
   <link rel="apple-touch-icon" href="assets/pwa/icon-180.png">
   <title>UBY Recharge — Entrar</title>
   <link rel="icon" href="assets/app-icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&family=Poppins:wght@500;700&display=swap">
-  <link rel="stylesheet" href="app/app.css?v=36">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&family=Poppins:wght@500;600;700;800&display=swap">
+  <link rel="stylesheet" href="app/app.css?v=40">
+  <script>
+    // Mesmo tema da plataforma (index.html): claro por padrão, night se a pessoa escolheu.
+    try { if (localStorage.getItem("uby-theme-v1") === "night") document.documentElement.dataset.theme = "night"; } catch (e) {}
+  </script>
 </head>
-<body>
+<body class="auth-page">
   <script src="app/splash.js?v=2"></script>
   <main class="login-page">
     <section class="login-card">
       <span class="uby-logo" role="img" aria-label="UBY Recharge"><img class="uby-logo-light" src="assets/brand.png?v=2" alt="UBY Recharge"><img class="uby-logo-dark" src="assets/brand-night.png?v=2" alt=""></span>
-      <p class="eyebrow">Plataforma UBY · versão local</p>
       <h1>Entrar</h1>
-      <p style="margin:0;font-size:12.5px">Use seu e-mail e senha de acesso. Cotistas e áreas parceiras entram direto nos próprios documentos.</p>
+      <p style="margin:0;font-size:13.5px">Use seu e-mail e senha de acesso. Cotistas e áreas parceiras entram direto nos próprios documentos.</p>
       <form id="loginForm">
         <label>E-mail<input id="email" type="email" autocomplete="username" required></label>
         <label>Senha<input id="password" type="password" autocomplete="current-password" required></label>
@@ -31,6 +34,7 @@
         <button class="btn primary" id="loginButton" type="submit">Entrar</button>
       </form>
     </section>
+    <p class="login-foot">Acesso restrito à equipe UBY Recharge e parceiros.</p>
   </main>
   <script src="app/core/config-supabase.js?v=1"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
