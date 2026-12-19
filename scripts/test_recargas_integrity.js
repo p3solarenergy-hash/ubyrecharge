@@ -365,7 +365,10 @@ assert(bridge.includes('const existingSummary = existing?.resumo || {};'), 'meta
 assert(bridge.includes('stationAvailability: payload?.stationAvailability'), 'station schedules must persist in cloud metadata');
 assert(!html.includes('duplicateGeneralLabels'), 'the general dashboard must not create duplicated KPI cards');
 assert(html.includes('stationAvailableHours(config, window.start, window.end)'), 'general occupancy must use station availability windows');
-assert(html.indexOf('id="generalUnitRank"') < html.indexOf('id="usageGeneralDayCompare"'), 'unit ranking must stay near the top of the general dashboard');
+// O comparativo do dia abre o painel (de propósito, 20/11/2026); o ranking vem logo depois dos KPIs,
+// antes da evolução mensal.
+assert(html.indexOf('id="usageGeneralDayCompare"') < html.indexOf('id="kpiGeneral"'), 'daily comparison opens the general dashboard');
+assert(html.indexOf('id="kpiGeneral"') < html.indexOf('id="generalUnitRank"') && html.indexOf('id="generalUnitRank"') < html.indexOf('Evolucao mensal geral'), 'unit ranking must stay near the top of the general dashboard');
 assert(html.indexOf('id="generalStationOccupancy"') > html.indexOf('id="generalUnitTable"'), 'station schedule configuration must stay at the end of the general dashboard');
 assert(!html.includes('await window.UBY_SUPABASE.loadAllRechargeBases()'), 'startup must not download every full base in one response');
 assert(html.includes('limit: OVERVIEW_PAGE_SIZE'), 'normalized sessions must load in bounded pages');
