@@ -1,6 +1,6 @@
 const assert = require('assert');
 
-require('../docs/obra-ev/finance_engine.js');
+require('../docs/nova/app/core/motor-financeiro-base.js');
 
 const engine = globalThis.UBY_FINANCE_ENGINE;
 

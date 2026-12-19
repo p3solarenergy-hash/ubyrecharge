@@ -22,7 +22,7 @@
       try {
         var s = JSON.parse(localStorage.getItem("uby-auth-session-v1") || "null");
         var valid = s && s.email && s.loginAt && (Date.now() - new Date(s.loginAt).getTime()) < 12 * 3600 * 1000;
-        if (!valid) location.replace("login.html" + (/^#\/[\w\/.-]{1,120}$/.test(location.hash) && location.hash !== "#/comando" ? "?voltar=" + encodeURIComponent(location.hash) : ""));
+        if (!valid) location.replace("login.html" + (/^#\/[\w\/.%-]{1,120}$/.test(location.hash) && location.hash !== "#/comando" ? "?voltar=" + encodeURIComponent(location.hash) : ""));
         else if (s.role === "cotista" || s.role === "area") location.replace("portal.html");
       } catch (e) { location.replace("login.html"); }
     })();

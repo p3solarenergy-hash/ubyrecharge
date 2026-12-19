@@ -28,7 +28,7 @@
 
 Opcao 1 - permanente no codigo:
 
-1. Abra `clube_uby_config.js`.
+1. Abra `docs/nova/app/core/config-clube.js` (antes docs/obra-ev/clube_uby_config.js).
 2. Cole a URL `/exec` em `window.UBY_CLUBE_FORM_ENDPOINT`.
 3. Salve, publique no GitHub e abra `Recargas > Clube UBY > Sincronizar formulario`.
 
