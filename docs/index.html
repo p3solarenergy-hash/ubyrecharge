@@ -81,6 +81,7 @@
   .mnav.open{display:block}
   .mnav a{display:block;padding:14px 0;border-bottom:1px solid var(--line);font-weight:600;color:var(--muted2)}
   .mnav .btn{margin-top:18px;width:100%}
+  .mnav a.btn{display:flex;padding:15px 26px;color:var(--bg2);border-bottom:0}
 
   /* hero */
   .hero{position:relative;min-height:100vh;min-height:100svh;display:flex;align-items:center;padding:120px 0 80px;overflow:hidden}
@@ -128,7 +129,7 @@
 
   /* stats strip */
   .strip{border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--bg2)}
-  .strip-in{display:grid;grid-template-columns:repeat(4,1fr)}
+  .strip-in{display:grid;grid-template-columns:repeat(3,1fr)}
   .strip-item{padding:34px 24px;border-left:1px solid var(--line)}
   .strip-item:first-child{border-left:0}
   .strip-item b{display:block;font-family:var(--display);font-size:clamp(30px,3.4vw,42px);font-weight:800;color:var(--white);line-height:1}
@@ -136,17 +137,23 @@
   .strip-item span{display:block;margin-top:8px;font-size:14px;color:var(--muted)}
 
   /* stations */
-  .stations{display:grid;grid-template-columns:repeat(3,1fr);gap:22px}
+  /* 4 cards: 4 colunas (≥1200px), 2×2 (601–1199px) ou 1 coluna: nunca sobra buraco na grade */
+  .stations{display:grid;grid-template-columns:repeat(4,1fr);gap:22px}
   .st{background:var(--bg2);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;display:flex;flex-direction:column;transition:transform .25s,border-color .25s,box-shadow .25s}
   .st:hover{transform:translateY(-6px);border-color:var(--line2);box-shadow:0 30px 60px -30px rgba(0,0,0,.8)}
-  .st-media{position:relative;aspect-ratio:16/10;overflow:hidden;background:
+  /* Sem foto (arquivos da pasta fotos ainda não enviados) a faixa fica baixa; quando a foto carrega, ganha 16/10 (classe com-foto). */
+  .st-media{position:relative;aspect-ratio:16/7;overflow:hidden;background:
     radial-gradient(80% 90% at 70% 20%,rgba(0,255,133,.22),transparent 60%),
     linear-gradient(160deg,#0f2a2a,var(--bg3))}
+  .st-media.com-foto,.stations:has(.com-foto) .st-media{aspect-ratio:16/10}
+  .st-media::before{content:"";position:absolute;inset:0;background-image:radial-gradient(rgba(255,255,255,.09) 1px,transparent 1px);background-size:18px 18px;-webkit-mask-image:radial-gradient(55% 75% at 50% 50%,#000,transparent);mask-image:radial-gradient(55% 75% at 50% 50%,#000,transparent)}
+  .st-media.com-foto::before,.st-media.com-foto .ph{display:none}
   .st-media.soon{background:radial-gradient(80% 90% at 70% 20%,rgba(255,214,0,.18),transparent 60%),linear-gradient(160deg,#2a2610,var(--bg3))}
   .st-media img{width:100%;height:100%;object-fit:cover;transition:transform .6s}
   .st:hover .st-media img{transform:scale(1.05)}
   .st-media .ph{position:absolute;inset:0;display:grid;place-items:center}
-  .st-media .ph svg{width:72px;height:72px;opacity:.9}
+  .st-media .ph::before{content:"";grid-area:1/1;width:120px;height:120px;border-radius:50%;background:radial-gradient(circle,rgba(0,255,133,.22),transparent 68%)}
+  .st-media .ph svg{grid-area:1/1;width:52px;height:52px;filter:drop-shadow(0 0 14px rgba(0,255,133,.55))}
   .st-media .pill{position:absolute;top:14px;left:14px;backdrop-filter:blur(8px);background:rgba(6,16,31,.75)}
   .st-media .pill-on{color:var(--volt)} .st-media .pill-soon{color:var(--solar)}
   .st-body{padding:24px;display:flex;flex-direction:column;gap:16px;flex:1}
@@ -154,8 +161,8 @@
   .st-addr{display:flex;gap:8px;color:var(--muted2);font-size:14px;margin-top:-8px}
   .st-addr svg{width:16px;height:16px;flex-shrink:0;margin-top:3px;color:var(--muted)}
   .specs{display:flex;flex-wrap:wrap;gap:8px}
-  .spec{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;padding:7px 12px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid var(--line)}
-  .spec b{color:var(--volt);font-weight:700}
+  .spec{display:inline-block;font-size:13px;font-weight:600;line-height:1.45;padding:7px 12px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid var(--line)}
+  .spec b{color:var(--volt);font-weight:700;white-space:nowrap}
   .st-body .btn{margin-top:auto}
   .st.is-soon .spec b{color:var(--solar)}
 
@@ -267,12 +274,18 @@
   .vitem{display:flex;gap:14px;align-items:flex-start;padding:14px;border-radius:16px;background:var(--bg3);border:1px solid var(--line)}
   .vitem .av{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;flex-shrink:0;font-family:var(--display);font-weight:800;font-size:17px;color:var(--bg2);background:linear-gradient(135deg,var(--volt),var(--cyan))}
   .vitem b{display:block;color:#fff;font-size:15px;margin-bottom:6px}
+  .vitem>span>span:not(.tags){display:block;line-height:1.5}
   .vitem .tags{display:flex;flex-wrap:wrap;gap:6px}
   .vitem .tag{font-size:12px;font-weight:600;color:var(--volt);background:var(--volt-a);border-radius:8px;padding:4px 9px;white-space:pre-line}
   /* Com alguma logo na lista, todas as caixas (logo ou inicial) têm o mesmo tamanho e o texto fica alinhado. */
   .vlist.com-logo .vitem .av{width:104px;height:48px}
-  .vitem .av.logo{background:#fff;padding:0;overflow:hidden}
-  .vitem .av.logo img{display:block;width:90px;height:42px;object-fit:contain}
+  /* Caixa da logo com fundo único (todas iguais); a cor escolhida no cadastro (logoBg) fica só atrás da própria logo. */
+  .vitem .av.logo{display:flex;align-items:center;justify-content:center;background:var(--bg2);border:1px solid var(--line2);padding:5px;overflow:hidden}
+  .vitem .av.logo img{display:block;max-width:100%;max-height:100%;border-radius:7px}
+  .vitem .tag.bloco{display:block;white-space:normal;padding:8px 10px;line-height:1.45}
+  .vitem .tag.bloco ul{list-style:none;display:grid;gap:3px;margin-top:4px}
+  .vitem .tag.bloco li{position:relative;padding-left:12px}
+  .vitem .tag.bloco li::before{content:"";position:absolute;left:1px;top:.62em;width:4px;height:4px;border-radius:50%;background:currentColor}
   .skel{height:70px;border-radius:16px;background:linear-gradient(90deg,var(--bg3) 0%,#16294a 50%,var(--bg3) 100%);background-size:200% 100%;animation:sk 1.4s linear infinite}
   @keyframes sk{to{background-position:-200% 0}}
   .vempty{padding:22px;border-radius:16px;border:1px dashed var(--line2);text-align:center;color:var(--muted2);font-size:14px}
@@ -363,16 +376,24 @@
   .socials svg{width:18px;height:18px}
   .fb{border-top:1px solid var(--line);padding-top:24px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
 
-  .wa-float{position:fixed;right:20px;bottom:20px;z-index:40;width:58px;height:58px;border-radius:50%;background:#25D366;display:grid;place-items:center;box-shadow:0 12px 30px -6px rgba(37,211,102,.6);transition:transform .2s}
+  .wa-float{position:fixed;right:20px;bottom:20px;z-index:40;width:58px;height:58px;border-radius:50%;background:#25D366;display:grid;place-items:center;box-shadow:0 12px 30px -6px rgba(37,211,102,.6);transition:transform .2s,opacity .2s,visibility .2s}
   .wa-float:hover{transform:scale(1.08)}
   .wa-float svg{width:30px;height:30px;color:#fff}
+  /* some com o menu do celular aberto e quando ficaria por cima de botões (topo, calculadora, avaliação, dúvidas, rodapé) */
+  .wa-float.oculto{opacity:0;visibility:hidden;pointer-events:none}
 
   .rv{opacity:0;transform:translateY(24px);transition:opacity .7s ease,transform .7s ease}
   .rv.in-view{opacity:1;transform:none}
   @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.rv{opacity:1;transform:none}.ring-fg{stroke-dashoffset:150}}
 
-  @media (max-width:1024px){
+  @media (min-width:1200px){
+    .stations .st-body{padding:22px 20px}
+    .stations .st-body h3{font-size:20px}
+  }
+  @media (max-width:1199px){
     .stations{grid-template-columns:1fr 1fr}
+  }
+  @media (max-width:1024px){
     .steps{grid-template-columns:1fr 1fr}
     .spott,.biz{padding:48px;gap:40px}
     .club-top{padding:44px;gap:36px}
@@ -385,9 +406,7 @@
     .hero-grid{grid-template-columns:1fr;gap:56px}
     .charger{max-width:360px}
     .f2{left:-8px}.f1{right:-6px;top:-22px}
-    .strip-in{grid-template-columns:1fr 1fr}
-    .strip-item:nth-child(3){border-left:0}
-    .strip-item:nth-child(n+3){border-top:1px solid var(--line)}
+    .strip-item{padding:30px 20px}
     .map-box{grid-template-columns:1fr}
     .map-tabs{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line)}
     .map-tab{flex:0 0 auto}
@@ -414,6 +433,19 @@
     .ring{width:190px;height:190px}
     .ring-in b{font-size:48px}
     .f2{display:none}
+    .strip-in{grid-template-columns:1fr 1fr}
+    .strip-item{padding:26px 16px}
+    .strip-item:nth-child(3){grid-column:1/-1;border-left:0;border-top:1px solid var(--line)}
+    /* Clube e cashback: menos cartão dentro de cartão, texto com largura para respirar */
+    .vitrine{padding:24px 0 0;background:none;border:0;border-radius:0;border-top:1px solid var(--line)}
+    .vitem{padding:12px}
+    .vitem>:last-child{min-width:0;flex:1 1 auto}
+    .vlist.com-logo .vitem{flex-direction:column;gap:10px}
+    .vlist.com-logo .vitem .av{width:120px;height:48px}
+    /* WhatsApp flutuante menor e afastado da borda; o rodapé ganha espaço para ele não cobrir o fim da página */
+    .wa-float{width:50px;height:50px;right:14px;bottom:calc(14px + env(safe-area-inset-bottom))}
+    .wa-float svg{width:26px;height:26px}
+    footer{padding-bottom:calc(88px + env(safe-area-inset-bottom))}
   }
 </style>
 <script type="application/ld+json">
@@ -530,7 +562,7 @@
     <div class="stations">
       <article class="st rv">
         <div class="st-media">
-          <img src="fotos/robert-koch.jpg" alt="Eletroposto UBY no Posto Robert Koch com carros elétricos carregando" loading="lazy" onerror="this.remove()">
+          <img src="fotos/robert-koch.jpg" alt="Eletroposto UBY no Posto Robert Koch com carros elétricos carregando" loading="lazy" onload="this.parentNode.classList.add('com-foto')" onerror="this.remove()">
           <div class="ph"><svg viewBox="0 0 24 24" style="color:var(--volt)"><use href="#bolt"/></svg></div>
           <span class="pill pill-on"><span class="dot" style="width:6px;height:6px"></span>Ativo 24h</span>
         </div>
@@ -548,7 +580,7 @@
 
       <article class="st rv">
         <div class="st-media">
-          <img src="fotos/central-jk.jpg" alt="Eletroposto UBY no Posto Central da Av. JK com carros elétricos carregando" loading="lazy" onerror="this.remove()">
+          <img src="fotos/central-jk.jpg" alt="Eletroposto UBY no Posto Central da Av. JK com carros elétricos carregando" loading="lazy" onload="this.parentNode.classList.add('com-foto')" onerror="this.remove()">
           <div class="ph"><svg viewBox="0 0 24 24" style="color:var(--volt)"><use href="#bolt"/></svg></div>
           <span class="pill pill-on"><span class="dot" style="width:6px;height:6px"></span>Ativo 24h</span>
         </div>
@@ -566,7 +598,7 @@
 
       <article class="st rv">
         <div class="st-media">
-          <img src="fotos/shopping-aurora.jpg" alt="Eletropostos UBY no estacionamento do Shopping Aurora" loading="lazy" onerror="this.remove()">
+          <img src="fotos/shopping-aurora.jpg" alt="Eletropostos UBY no estacionamento do Shopping Aurora" loading="lazy" onload="this.parentNode.classList.add('com-foto')" onerror="this.remove()">
           <div class="ph"><svg viewBox="0 0 24 24" style="color:var(--volt)"><use href="#bolt"/></svg></div>
           <span class="pill pill-on"><span class="dot" style="width:6px;height:6px"></span>Ativo</span>
         </div>
@@ -984,8 +1016,46 @@
   burger.addEventListener('click', () => {
     const open = mnav.classList.toggle('open');
     burger.setAttribute('aria-expanded', open);
+    atualizaWa();
   });
-  $$('a', mnav).forEach(a => a.addEventListener('click', () => { mnav.classList.remove('open'); burger.setAttribute('aria-expanded', false); }));
+  $$('a', mnav).forEach(a => a.addEventListener('click', () => { mnav.classList.remove('open'); burger.setAttribute('aria-expanded', false); atualizaWa(); }));
+
+  // WhatsApp flutuante: some com o menu aberto e enquanto o canto da tela onde ele fica estiver sobre
+  // áreas com botões (botões do topo e do final, abas do mapa, calculadora, faixa de investidores, avaliação, dúvidas e rodapé).
+  const wa = $('.wa-float');
+  const zonas = $$('.hero-actions, .map-tabs, .calc, .inv-band, .rev, .faq, footer');
+  const sob = new Set();
+  function atualizaWa() { wa.classList.toggle('oculto', mnav.classList.contains('open') || sob.size > 0); }
+  if ('IntersectionObserver' in window) {
+    let obs;
+    const observar = () => {
+      if (obs) obs.disconnect();
+      sob.clear();
+      const r = wa.getBoundingClientRect();
+      const x = Math.max(0, Math.round(r.left) - 8), y = Math.max(0, Math.round(r.top) - 8);
+      // a "tela" observada é só o canto inferior direito, do botão até as bordas
+      obs = new IntersectionObserver(es => {
+        es.forEach(e => e.isIntersecting ? sob.add(e.target) : sob.delete(e.target));
+        atualizaWa();
+      }, { rootMargin: `-${y}px 0px 0px -${x}px` });
+      zonas.forEach(z => obs.observe(z));
+    };
+    observar();
+    addEventListener('resize', observar);
+  } else {
+    const checa = () => {
+      const r = wa.getBoundingClientRect();
+      sob.clear();
+      zonas.forEach(z => {
+        const q = z.getBoundingClientRect();
+        if (q.left < r.right + 8 && q.right > r.left - 8 && q.top < r.bottom + 8 && q.bottom > r.top - 8) sob.add(z);
+      });
+      atualizaWa();
+    };
+    addEventListener('scroll', checa, { passive: true });
+    addEventListener('resize', checa);
+    checa();
+  }
 
   // reveal
   if ('IntersectionObserver' in window) {
@@ -1056,12 +1126,23 @@
       box.replaceChildren(...list.map(v => {
         const el = document.createElement('div'); el.className = 'vitem';
         const av = document.createElement('span'); av.className = 'av';
-        if (v.logo) { const im = document.createElement('img'); im.src = v.logo; im.alt = 'Logo de ' + v.parceiro; av.classList.add('logo'); av.style.background = v.logoBg || '#fff'; av.append(im); }
+        if (v.logo) { const im = document.createElement('img'); im.src = v.logo; im.alt = 'Logo de ' + v.parceiro; im.style.background = v.logoBg || '#fff'; av.classList.add('logo'); av.append(im); }
         else av.textContent = String(v.parceiro || '?').trim().charAt(0).toUpperCase();
         const body = document.createElement('div');
         const b = document.createElement('b'); b.textContent = v.parceiro;
         const tags = document.createElement('div'); tags.className = 'tags';
-        (v.beneficios || []).forEach(x => { const t = document.createElement('span'); t.className = 'tag'; t.textContent = String(x).replace(/R\$\s+/g, 'R$\u00a0'); tags.append(t); });
+        (v.beneficios || []).forEach(x => {
+          // Benefício com várias linhas (ex.: lista de preços) vira lista; o texto é o mesmo do cadastro.
+          const linhas = String(x).replace(/R\$\s+/g, 'R$\u00a0').split('\n').map(l => l.trim()).filter(Boolean);
+          const t = document.createElement(linhas.length > 1 ? 'div' : 'span'); t.className = 'tag';
+          if (linhas.length > 1) {
+            t.classList.add('bloco');
+            const ul = document.createElement('ul');
+            linhas.forEach((l, i) => { if (i === 0 && l.endsWith(':')) t.append(l); else { const li = document.createElement('li'); li.textContent = l; ul.append(li); } });
+            t.append(ul);
+          } else t.textContent = linhas[0] || '';
+          tags.append(t);
+        });
         body.append(b, tags); el.append(av, body); return el;
       }));
     } catch (_) {
