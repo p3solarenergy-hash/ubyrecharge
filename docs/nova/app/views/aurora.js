@@ -2,7 +2,7 @@
    mais o total do ponto e os relatórios (individual de cada lado e conjunto). */
 (function () {
   "use strict";
-  const { fmt, esc, kpi } = UBY;
+  const { fmt, esc, kpi, mini } = UBY;
   const isAurora = s => /aurora/i.test(`${s.station} ${s.workName}`);
 
   function monthArg() { const p = UBY.periodArg(); return p === undefined ? UBY.state.months.at(-1) || "" : p; }
@@ -12,11 +12,11 @@
     const href = `#/unidades/${encodeURIComponent(s.workId)}/${encodeURIComponent(s.station)}`;
     return `<section class="section">
       <div class="section-head"><div><p class="kicker">${label}${s.power ? ` · ${fmt.int(s.power)} kW` : ""}</p><h2>${esc(s.station)}</h2><p>${esc(s.workName)}${s.included ? "" : " · fora da operação UBY"}</p></div>
-        <div><a class="btn link-btn" href="${href}">Detalhe da unidade</a></div></div>
-      <div class="grid g3" style="margin-bottom:12px">
-        ${kpi("Faturamento", fmt.brl(s.revenue), `${fmt.int(s.sessions)} recargas · ${fmt.int(s.clients)} clientes`, "", "lead big")}
-        ${kpi("Energia", fmt.kwh0(s.energy), `ticket ${fmt.brl(s.avgTicket)}`, "", "warn")}
-        ${kpi("Ocupação", fmt.pct1(s.occupancy), `disponibilidade ${s.sessions ? fmt.pct1(s.availability) : "—"}`)}
+        <div><a class="btn link-btn" style="white-space:nowrap" href="${href}">Detalhe da unidade</a></div></div>
+      <div class="grid g3" style="margin-bottom:12px;gap:8px">
+        ${mini("Faturamento", fmt.brl(s.revenue), `${fmt.int(s.sessions)} recargas · ${fmt.int(s.clients)} clientes`)}
+        ${mini("Energia", fmt.kwh0(s.energy), `ticket ${fmt.brl(s.avgTicket)}`)}
+        ${mini("Ocupação", fmt.pct1(s.occupancy), `disponibilidade ${s.sessions ? fmt.pct1(s.availability) : "—"}`)}
       </div>
       <div class="bar ${s.bandClass}"><span style="width:${Math.min(s.occupancy || 0, 100)}%"></span></div>
       <p class="source-line">${s.failures ? `${fmt.int(s.failures)} falha(s) · ` : ""}última recarga ${fmt.date(s.lastDate)}</p>
