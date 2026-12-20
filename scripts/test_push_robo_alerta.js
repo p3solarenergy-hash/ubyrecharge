@@ -9,7 +9,7 @@ src = stripTypeScriptTypes(src, { mode: 'strip' });
 src = src.replace('Deno.serve(', 'globalThis.__handler = (');
 // ---- mocks ----
 const H = 3600000;
-const state = { audit: [], robo: null, subs: [{ id: 's1', endpoint: 'https://push/x', p256dh: 'a', auth: 'b' }], sent: [], hour: 10 };
+const state = { audit: [], robo: null, subs: [{ id: 's1', user_id: 'u1', endpoint: 'https://push/x', p256dh: 'a', auth: 'b' }], sent: [], hour: 10 };
 globalThis.Deno = { env: { get: k => ({ SUPABASE_URL: 'u', SUPABASE_SERVICE_ROLE_KEY: 'k', VAPID_PUBLIC_KEY: 'pub', VAPID_PRIVATE_KEY: 'priv' })[k] } };
 globalThis.webpush = { generateRequestDetails: (s, body) => ({ endpoint: s.endpoint, method: 'POST', headers: {}, body }) };
 globalThis.fetch = async (url, o) => { state.sent.push(JSON.parse(o.body)); return { status: 201, body: { cancel: async () => {} } }; };
@@ -21,6 +21,7 @@ function q(table) {
     if (table === 'uby_cron_keys') return { data: { chave: 'SEG' } };
     if (table === 'uby_robo_alerta') return { data: state.robo };
     if (table === 'uby_push_subscriptions') return { data: state.subs };
+    if (table === 'profiles') return { data: [{ id: 'u1' }] };
     if (table === 'app_audit_log') {
       let rows = state.audit.filter(r => f.filters.every(([op, c, v]) => op === 'eq' ? r[c] === v : r[c] !== v));
       rows.sort((a, b) => b.created_at.localeCompare(a.created_at));
@@ -29,7 +30,7 @@ function q(table) {
     return { data: null };
   };
   const b = {
-    select: () => b, order: () => b, limit: () => b,
+    select: () => b, order: () => b, limit: () => b, in: () => b,
     eq: (c, v) => (f.filters.push(['eq', c, v]), b), neq: (c, v) => (f.filters.push(['neq', c, v]), b),
     maybeSingle: async () => res(), then: (ok) => ok(res()),
     upsert: async (row) => { if (table === 'uby_robo_alerta') state.robo = row; return {}; },
