@@ -108,6 +108,8 @@
     const gdKWh = re => { const l = injected.filter(i => re.test(i.desc)); const te = l.filter(i => /\bTE\b/i.test(i.desc)); return { kwh: Math.round((te.length ? te : l.filter(i => /TUS/i.test(i.desc))).reduce((s, i) => s + Math.abs(i.qty), 0) * 100) / 100, value: Math.round(l.reduce((s, i) => s + Math.abs(i.value), 0) * 100) / 100 }; };
     const gd2 = gdKWh(/GD\s*II/i), gd1 = gdKWh(/GD\s*I(?!I)|GDI-I/i);
     f.gd2KWh = gd2.kwh; f.gd2CreditValue = gd2.value; f.gd1KWh = gd1.kwh;
+    // ECR (REN 1.176/2026) já cobrado pela Copel: o motor não soma de novo (finance-core, ECR).
+    f.ecrInFatura = f.items.some(i => /\bECR\b|ENC(ARGO)?\.?\s*COMPL(EMENTAR)?\s*(DE\s*)?REC/i.test(i.desc));
     const fullItems = f.items.filter(i => /^kWh$/i.test(i.unit) && i.qty > 0 && /ENERGIA/i.test(i.desc) && !/INJ/i.test(i.desc));
     f.fullRate = f.kwh > 0 ? Math.round(fullItems.reduce((s, i) => s + i.value, 0) / f.kwh * 1e6) / 1e6 : 0;
     f.ucFixedAmount = Math.round(f.items.filter(i => !/^kWh$/i.test(i.unit) && i.value > 0).reduce((s, i) => s + i.value, 0) * 100) / 100;

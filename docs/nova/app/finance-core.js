@@ -154,7 +154,34 @@
   // ex.: fatura Ago/2026 = custo de agosto), e é paga no vencimento (mês seguinte). O período de
   // leitura serve para os kWh entregues e a tarifa. Sem ref, vale o mês do último dia lido.
   const invoiceRef = i => /^\d{4}-\d{2}$/.test(i.ref || "") ? i.ref : addDays(i.end, -1).slice(0, 7);
-  function energyInvoiceMonths(invoices, dailyKWh = {}) {
+  // ECR — Encargo Complementar de Recursos (Lei 15.269/2025, REN ANEEL 1.176/2026), a partir de 01/2027 para
+  // GD II/III. Incide sobre o benefício da CDE no kWh compensado: (TUSD − Fio B já pago) × fator ECR, e a
+  // fatura reduz o desconto da TUSD compensada (tributos do crédito: PIS/COFINS). GD I isento na Copel
+  // (mercado ≥ 700 GWh). Tarifas: fatura Copel B3 dez/2026 (TUSD 0,45717; compensada GD II 0,328431 com Fio B
+  // a 60% ⇒ Fio B 0,214565). Regra do usuário (17/12/2026): fica PRONTO e DESLIGADO; só liga quando ele
+  // determinar (trocar enabled e, quando a ANEEL aprovar, o fator). Fatura que já traz o ECR (ecrInFatura)
+  // não recebe de novo.
+  const ECR = Object.freeze({
+    enabled: false,
+    startRef: "2027-01",
+    factor: 0.524,
+    tusd: 0.45717,
+    fioB: 0.214565,
+    grossUp: 1.079947,
+    fioBPaid: Object.freeze({ 2026: 0.60, 2027: 0.75, 2028: 0.90 }),
+    gd1: false
+  });
+  // R$ por kWh compensado (com tributos) na competência "AAAA-MM"; 0 antes do início.
+  function ecrRate(ref, cfg = ECR) {
+    if (!/^\d{4}-\d{2}$/.test(ref || "") || ref < cfg.startRef) return 0;
+    const y = Number(ref.slice(0, 4)), years = Object.keys(cfg.fioBPaid).map(Number).filter(k => k <= y).sort((a, b) => a - b);
+    const paid = years.length ? cfg.fioBPaid[years.at(-1)] : 0;
+    return Math.round(Math.max(0, cfg.tusd - paid * cfg.fioB) * cfg.factor * cfg.grossUp * 1e6) / 1e6;
+  }
+  // kWh da fatura sujeitos ao ECR: GD II (na conta dividida, só os cobertos pelo carregador).
+  const ecrKWh = (inv, cfg) => inv.shared ? (inv.gd2Covered ?? pos(inv.gd2KWh) * (inv.shareRatio || 0)) : pos(inv.gd2KWh) + (cfg.gd1 ? pos(inv.gd1KWh) : 0);
+  function energyInvoiceMonths(invoices, dailyKWh = {}, opts = {}) {
+    const ecr = opts.ecr || ECR;
     const list = (invoices || []).filter(i => /^\d{4}-\d{2}-\d{2}$/.test(i.start || "") && /^\d{4}-\d{2}-\d{2}$/.test(i.end || "") && i.end > i.start)
       .map(i => ({ ...i, ...invoiceTotals(i), ref: invoiceRef(i) })).sort((a, b) => a.start.localeCompare(b.start));
     const months = {};
@@ -189,6 +216,14 @@
         }
         inv.total = inv.copel + inv.lease;
       }
+      inv.ecrAmount = 0;
+      const ecrR = ecr.enabled && !inv.ecrInFatura ? ecrRate(inv.ref, ecr) : 0;
+      if (ecrR > 0) {
+        inv.ecrKWh = ecrKWh(inv, ecr); inv.ecrRate = ecrR;
+        inv.ecrAmount = Math.round(inv.ecrKWh * ecrR * 100) / 100;
+        inv.copel = Math.round((inv.copel + inv.ecrAmount) * 100) / 100;
+        inv.total = inv.copel + inv.lease;
+      }
       inv.ratePerDelivered = delivered > 0 ? inv.total / delivered : 0;
       inv.ratePerMetered = inv.kwh > 0 ? (inv.shared ? inv.totalFull : inv.total) / inv.kwh : 0;
       // Medidor × vendido (usuário, 30/10/2026): a diferença custa o custo médio do kWh medido. Com medidor
@@ -206,8 +241,9 @@
       }
       const m = month(inv.ref);
       const part = { id: inv.id, ref: inv.ref, start: inv.start, end: inv.end, share: 1, kwh: inv.kwh, leaseKWh: inv.leaseKWh, copel: inv.copel, lease: inv.lease, total: inv.total,
-        deliveredKWh: delivered, from: inv.start, to: addDays(inv.end, -1) };
+        deliveredKWh: delivered, from: inv.start, to: addDays(inv.end, -1), ecr: inv.ecrAmount };
       m.parts.push(part);
+      m.ecr = Math.round(((m.ecr || 0) + inv.ecrAmount) * 100) / 100;
       m.kwh += part.kwh; m.leaseKWh += part.leaseKWh; m.copel += part.copel; m.lease += part.lease; m.total += part.total; m.deliveredKWh += part.deliveredKWh;
     });
     // Mês com vendas e sem fatura lançada = estimativa: kWh vendidos NO PRÓPRIO MÊS × custo médio por kWh
@@ -237,6 +273,11 @@
         const m = month(mk);
         m.estimatedDeliveredKWh = kwh;
         m.estimatedCopel = Math.round(kwh * copelRate * 100) / 100;
+        // ECR na estimativa: a fatura de referência anterior ao início não tem o encargo; soma por kWh entregue
+        // na proporção de kWh GD II da referência (mesma base do custo por kWh dela).
+        const ecrR = ecr.enabled && !(ref.ecrAmount > 0) && !ref.ecrInFatura ? ecrRate(mk, ecr) : 0;
+        m.estimatedEcr = ecrR > 0 && refBase > 0 ? Math.round(kwh * ecrR * ecrKWh(ref, ecr) / refBase * 100) / 100 : 0;
+        m.estimatedCopel = Math.round((m.estimatedCopel + m.estimatedEcr) * 100) / 100;
         m.estimatedLease = Math.round(kwh * leaseRate * 100) / 100;
         m.estimatedCost = m.estimatedCopel + m.estimatedLease;
         m.estimatedCopelRate = copelRate; m.estimatedLeaseRate = leaseRate;
@@ -552,5 +593,5 @@
       totals: { preTax: sum("preTax"), taxes: sum("taxes"), taxesTotal: sum("taxesTotal"), taxesApplied: sum("taxesApplied"), taxBase: sum("taxBase"), result: sum("result"), distributable: sum("distributable"), investorPool: sum("investorPool"), founderPool: sum("founderPool"), developerFee: sum("developerFee"), legalReserve: sum("legalReserve"), expansionReserve: sum("expansionReserve"), carryOut: carry } };
   }
 
-  global.UBY_FINANCE_CORE = Object.freeze({ FIXES, FIXES_ON, FIXES_OFF, computeMonth, aggregate, network, allocate, evaluateRules, energyComposition, energyInvoiceMonths, raioChargeFees, raioPayDay, RAIO_RULES, ADDITIVE });
+  global.UBY_FINANCE_CORE = Object.freeze({ FIXES, FIXES_ON, FIXES_OFF, computeMonth, aggregate, network, allocate, evaluateRules, energyComposition, energyInvoiceMonths, ECR, ecrRate, raioChargeFees, raioPayDay, RAIO_RULES, ADDITIVE });
 })(typeof window !== "undefined" ? window : globalThis);
