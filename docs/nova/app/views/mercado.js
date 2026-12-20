@@ -56,7 +56,7 @@
 
   const rich = s => esc(s).replace(/&lt;(\/?)(strong|em|b)&gt;/g, "<$1$2>");
   const richBody = s => rich(String(s).replace(/<(?!\/?(strong|em|b)>)[^>]+>/g, ""));
-  const fmtKpi = k => k.fmt === "p" ? `${fmt.int(k.value)}%` : k.fmt === "r" ? fmt.n1(k.value) : fmt.int(k.value);
+  const fmtKpi = k => k.fmt === "p" ? (Number.isInteger(k.value) ? `${fmt.int(k.value)}%` : fmt.pct1(k.value)) : k.fmt === "r" ? fmt.n1(k.value) : fmt.int(k.value);
   const PAL = ["#187457", "#3d6f8e", "#b98527", "#77637d", "#b75450", "#8fa13a", "#2e8c8c", "#a0663f", "#173c30", "#c6d449"];
   const alertBox = a => `<div class="note" style="margin-bottom:10px"><strong>${esc(a.icon)} ${esc(a.title)}</strong><br>${richBody(a.body)}</div>`;
 
@@ -74,26 +74,28 @@
 
   function statesHtml() {
     const n = data.nacional || {};
-    const states = Object.entries(data.estados || {}).map(([uf, e]) => ({ uf, ...e, bev2025: e.bev?.[2025] || 0 }));
+    const states = Object.entries(data.estados || {}).map(([uf, e]) => ({ uf, ...e, bev2026: e.bev?.[2026] || 0 }));
     const sorted = states.slice().sort((a, b) => ui.sort === "ratio" ? (a.ratio || 1e9) - (b.ratio || 1e9) : (b[ui.sort] || 0) - (a[ui.sort] || 0));
     if (!data.estados?.[ui.uf]) ui.uf = sorted[0]?.uf;
     const e = data.estados?.[ui.uf];
+    // Municípios com recarga por UF: só onde há contagem com fonte (hoje, o PR); nos demais, "—".
+    const hasMun = s => s.municipiosCom != null && s.municipiosTotal;
     return `<div class="split" style="margin-bottom:18px">
-      <section class="section" style="margin:0"><div class="section-head"><div><p class="kicker">Por estado</p><h2>Ranking dos estados</h2><p>Clique num estado para ver os destaques.</p></div>
-          <select class="select" id="mkSort">${[["eletropostos", "Mais eletropostos"], ["bev2025", "Mais BEVs em 2025"], ["eletrif2025", "Mais eletrificados em 2025"], ["ratio", "Menos veículos por carregador"]].map(([v, l]) => `<option value="${v}" ${ui.sort === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
-        <div class="table-wrap" style="max-height:600px"><table><thead><tr><th>Estado</th><th>Região</th><th class="num">Eletropostos</th><th class="num">BEVs 2025</th><th class="num">Eletrificados 2025</th><th class="num">Veíc./carregador</th><th class="num">Municípios</th></tr></thead>
-          <tbody>${sorted.map(s => `<tr class="clickable" data-uf="${esc(s.uf)}" ${s.uf === ui.uf ? 'style="background:var(--uby-green-soft)"' : ""}><td><strong>${esc(s.uf)}</strong> <small>${esc(s.name || "")}</small></td><td>${esc(s.region || "")}</td><td class="num">${fmt.int(s.eletropostos)}</td><td class="num">${fmt.int(s.bev2025)}</td><td class="num">${s.eletrif2025 ? fmt.int(s.eletrif2025) : "—"}</td><td class="num">${s.ratio ? fmt.n1(s.ratio) : "—"}</td><td class="num">${fmt.int(s.municipiosCom)}/${fmt.int(s.municipiosTotal)}</td></tr>`).join("")}</tbody></table></div>
+      <section class="section" style="margin:0"><div class="section-head"><div><p class="kicker">Por estado · vendas até nov/26 · recarga ago/26</p><h2>Ranking dos estados</h2><p>Clique num estado para ver os destaques.</p></div>
+          <select class="select" id="mkSort">${[["eletropostos", "Mais eletropostos"], ["bev2026", "Mais BEVs em 2026 (jan–nov)"], ["eletrif2026", "Mais eletrificados em 2026 (jan–nov)"], ["ratio", "Menos BEVs por ponto de recarga"]].map(([v, l]) => `<option value="${v}" ${ui.sort === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+        <div class="table-wrap" style="max-height:600px"><table><thead><tr><th>Estado</th><th>Região</th><th class="num">Eletropostos</th><th class="num">BEVs 2026</th><th class="num">Eletrif. 2026</th><th class="num">BEVs/ponto</th><th class="num">Municípios</th></tr></thead>
+          <tbody>${sorted.map(s => `<tr class="clickable" data-uf="${esc(s.uf)}" ${s.uf === ui.uf ? 'style="background:var(--uby-green-soft)"' : ""}><td><strong>${esc(s.uf)}</strong> <small>${esc(s.name || "")}</small></td><td>${esc(s.region || "")}</td><td class="num">${fmt.int(s.eletropostos)}</td><td class="num">${fmt.int(s.bev2026)}</td><td class="num">${s.eletrif2026 ? fmt.int(s.eletrif2026) : "—"}</td><td class="num">${s.ratio ? fmt.n1(s.ratio) : "—"}</td><td class="num">${hasMun(s) ? `${fmt.int(s.municipiosCom)}/${fmt.int(s.municipiosTotal)}` : "—"}</td></tr>`).join("")}</tbody></table></div>
       </section>
-      <section class="section" style="margin:0">${e ? `<p class="kicker">${esc(e.region || "")}${e.rankNac ? ` · ${e.rankNac}º no ranking nacional` : ""}</p><h2>${esc(e.flag || "")} ${esc(e.name || ui.uf)}</h2>
+      <section class="section" style="margin:0">${e ? `<p class="kicker">${esc(e.region || "")}${e.rankNac ? ` · ${e.rankNac}º em eletrificados em 2026` : ""}</p><h2>${esc(e.flag || "")} ${esc(e.name || ui.uf)}</h2>
         <div class="grid g2" style="margin:10px 0">
-          ${kpi("Eletropostos", fmt.int(e.eletropostos), e.eletropostos2025 ? `${fmt.int(e.eletropostos2025)} na base anterior` : "")}
-          ${kpi("Veículos por carregador", e.ratio ? fmt.n1(e.ratio) : "—", `nacional ${fmt.n1(n.ratio)}`, "", e.ratio > n.ratio ? "warn" : "")}
-          ${kpi("Municípios com recarga", e.municipiosTotal ? fmt.pct1(e.municipiosCom / e.municipiosTotal * 100) : "—", `${fmt.int(e.municipiosCom)} de ${fmt.int(e.municipiosTotal)}`)}
+          ${kpi("Eletropostos", fmt.int(e.eletropostos), e.dc ? `${fmt.int(e.dc)} DC rápidos (${fmt.pct1(e.dc / e.eletropostos * 100)}) · ago/26` : `base ${esc(n.baseInfra || "")}`)}
+          ${kpi("BEVs por ponto de recarga", e.ratio ? fmt.n1(e.ratio) : "—", `nacional ${fmt.n1(n.ratioBev)} · BEVs 2022–nov/26`, "", e.ratio > n.ratioBev ? "warn" : "")}
+          ${kpi("Municípios com recarga", hasMun(e) ? fmt.pct1(e.municipiosCom / e.municipiosTotal * 100) : "—", hasMun(e) ? `${fmt.int(e.municipiosCom)} de ${fmt.int(e.municipiosTotal)} · ago/26` : `sem contagem por UF · Brasil ${fmt.int(n.municipiosCom)} de ${fmt.int(n.municipiosTotal)}`)}
           ${kpi("Capital", e.capitalEletro ? `${fmt.int(e.capitalEletro)} eletropostos` : "—", esc(e.capital || ""))}
-          ${kpi("Eletrificados 2025", e.eletrif2025 ? fmt.int(e.eletrif2025) : "—", "vendas totais no estado")}
-          ${kpi("Jan–jun 2026", e.janjun2026 ? fmt.int(e.janjun2026) : "—", "referência parcial")}
+          ${kpi("Eletrificados 2025", e.eletrif2025 ? fmt.int(e.eletrif2025) : "—", "vendas no ano (ABVE Data)")}
+          ${kpi("Jan–nov 2026", e.eletrif2026 ? fmt.int(e.eletrif2026) : "—", e.eletrif2026 && e.eletrif2025 ? `${fmt.n1(e.eletrif2026 / e.eletrif2025)}× o ano de 2025` : "eletrificados")}
         </div>
-        <p class="kicker">BEVs emplacados por ano</p><div class="chart-box sm"><canvas id="mkState"></canvas></div>
+        <p class="kicker">BEVs emplacados por ano (2026 até novembro)</p><div class="chart-box sm"><canvas id="mkState"></canvas></div>
         <div class="list" style="margin-top:12px">${(e.destaques || []).map(x => `<div class="list-row" style="display:block;white-space:normal">${esc(x.icon || "")} ${rich(x.text || "")}</div>`).join("")}</div>` : `<div class="note">Escolha um estado.</div>`}
       </section>
     </div>`;
@@ -192,7 +194,7 @@
       ${page.insights.length ? `<div class="grid g3" style="margin-bottom:18px">${page.insights.map(x => `<div class="mini"><span class="k">${esc(x.icon)} ${esc(x.label)}</span><strong class="v">${esc(x.value)}</strong><span class="s">${esc(x.note)}</span></div>`).join("")}</div>` : ""}
       ${isState ? statesHtml() : `<div class="grid g2" style="gap:16px;margin-bottom:18px">${page.cards.map(cardHtml).join("")}</div>`}
       ${page.sources.map(s => `<p class="source-line">${esc(s)}</p>`).join("")}
-      <p class="source-line">Fonte: dados do Mercado EV (app/data/mercado.json), os mesmos do painel original.</p>`}`;
+      <p class="source-line">Fonte: app/data/mercado.json, atualizado com dados públicos da ABVE Data, ABVE/Tupi e JATO Dynamics (${esc(data.updated || "")}).</p>`}`;
 
     if (isFrota && frota.data) {
       target.querySelector("#mkFUf").onchange = ev => { ui.fUf = ev.target.value; render(target); };

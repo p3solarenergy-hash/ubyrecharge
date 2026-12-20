@@ -4,33 +4,33 @@
 
 No Supabase, abra `SQL Editor` e rode o arquivo:
 
-`docs/obra-ev/supabase_schema.sql`
+`supabase/legado/supabase_schema.sql`
 
 Esse arquivo agora tambem cria as tabelas `operational_tasks`, `obra_atividade`, `obra_mensagens` e `obra_recargas_base`. Elas fazem tarefas, historico, mensagens e planilhas de recargas por obra virarem banco real.
 
 Se voce ja rodou o schema antigo e quer aplicar apenas a mudanca nova, rode:
 
-`docs/obra-ev/supabase_operational_tasks_patch.sql`
+`supabase/legado/supabase_operational_tasks_patch.sql`
 
 Depois rode tambem:
 
-`docs/obra-ev/supabase_activity_messages_patch.sql`
+`supabase/legado/supabase_activity_messages_patch.sql`
 
 Para liberar upload real de documentos da obra, rode tambem:
 
-`docs/obra-ev/supabase_storage_patch.sql`
+`supabase/legado/supabase_storage_patch.sql`
 
 Para ativar a nova pagina de Mercado com banco real, rode tambem:
 
-`docs/obra-ev/supabase_market_patch.sql`
+`supabase/legado/supabase_market_patch.sql`
 
 Para salvar a ultima planilha de recargas por obra/projeto, rode tambem:
 
-`docs/obra-ev/supabase_recargas_patch.sql`
+`supabase/legado/supabase_recargas_patch.sql`
 
 Para garantir que a base principal apareca igual para todos os perfis, rode:
 
-`docs/obra-ev/supabase_seed_core_works.sql`
+`supabase/legado/supabase_seed_core_works.sql`
 
 Esse seed fixa as 4 obras principais no banco: Rio Beach EV, Posto Robert Koch R.K., Posto Duim e Posto Araguaia.
 
@@ -42,7 +42,7 @@ A senha fica somente no Supabase Auth. Nao coloque senha em arquivo do projeto.
 
 Depois volte ao `SQL Editor`, edite os e-mails no arquivo abaixo e rode:
 
-`docs/obra-ev/supabase_profiles_setup_template.sql`
+`supabase/legado/supabase_profiles_setup_template.sql`
 
 Se quiser criar apenas um admin rapido, rode:
 
@@ -56,7 +56,7 @@ on conflict (id) do update set perfil = 'admin', updated_at = now();
 
 ## 3. Configurar o site
 
-No arquivo `docs/obra-ev/supabase_config.js`, preencher:
+No arquivo `docs/nova/app/core/config-supabase.js` (antes docs/obra-ev/supabase_config.js), preencher:
 
 ```js
 window.UBY_SUPABASE_CONFIG = {

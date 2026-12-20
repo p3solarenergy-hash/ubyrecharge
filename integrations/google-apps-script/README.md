@@ -17,6 +17,6 @@ Este conector transforma o prototipo em um fluxo com banco real:
 6. Execute como: `Eu`.
 7. Quem pode acessar: `Qualquer pessoa`. A autorizacao do usuario e conferida pelo token de sessao UBY no proprio conector; nao use uma URL publica sem essa versao do `Code.gs`.
 8. Copie a URL do aplicativo da Web.
-9. Cole essa URL em `docs/obra-ev/drive_config.js`, no campo `APPS_SCRIPT_URL`.
+9. Cole essa URL em `docs/nova/app/core/config-drive.js`, no campo `APPS_SCRIPT_URL`.
 
 Depois disso, o upload de arquivos na tela da obra passa a enviar os arquivos para a pasta correta no Google Drive.

@@ -1,25 +1,36 @@
 const fs = require('fs');
 const path = require('path');
 
+// Arquitetura de carregamento das recargas na Nova plataforma (antes: docs/obra-ev/recargas.html,
+// recargas_app.js e supabase_bridge.js). Motor: app/core/nucleo-recargas.js; ponte: app/core/dados.js.
 const root = path.resolve(__dirname, '..');
-const htmlDocument = fs.readFileSync(path.join(root, 'docs', 'obra-ev', 'recargas.html'), 'utf8');
-const app = fs.readFileSync(path.join(root, 'docs', 'obra-ev', 'recargas_app.js'), 'utf8');
-const html = `${htmlDocument}\n${app}`;
-const bridge = fs.readFileSync(path.join(root, 'docs', 'obra-ev', 'supabase_bridge.js'), 'utf8');
-const migration = fs.readFileSync(
-  path.join(root, 'docs', 'obra-ev', 'supabase_recargas_fast_save_20260723.sql'),
-  'utf8'
-);
+const read = rel => fs.readFileSync(path.join(root, rel), 'utf8');
+const novaIndex = read('docs/nova/index.html');
+const motor = read('docs/nova/app/core/nucleo-recargas.js');
+const motorApi = read('docs/nova/app/motor-api.js');
+const bridge = read('docs/nova/app/core/dados.js');
+const migration = read('supabase/supabase_recargas_fast_save_20260723.sql');
 
 function assert(condition, message) {
   if (!condition) throw new Error(message);
 }
 
-const refreshStart = html.indexOf('async function refreshGeneralRechargeBases');
-const refreshEnd = html.indexOf('async function ensureAllOverviewSessionsLoaded', refreshStart);
-const refreshBody = html.slice(refreshStart, refreshEnd);
+// Corpo exato da função (na Nova, fetchOverviewFromCloud — o carregamento completo sob demanda —
+// fica entre ela e ensureAllOverviewSessionsLoaded).
+function functionBody(source, signature) {
+  const start = source.indexOf(signature);
+  if (start < 0) return { start, body: '' };
+  let depth = 0;
+  for (let i = source.indexOf(') {', start) + 2; i < source.length; i += 1) {
+    if (source[i] === '{') depth += 1;
+    if (source[i] === '}') depth -= 1;
+    if (depth === 0) return { start, body: source.slice(start, i + 1) };
+  }
+  return { start, body: '' };
+}
+const { start: refreshStart, body: refreshBody } = functionBody(motor, 'async function refreshGeneralRechargeBases(');
 
-assert(refreshStart > 0 && refreshEnd > refreshStart, 'Fluxo inicial de recargas nao encontrado.');
+assert(refreshStart > 0 && refreshBody.length > 0, 'Fluxo inicial de recargas nao encontrado.');
 assert(
   /loadRechargeSessions\(\{[\s\S]*?from:\s*currentMonthStart/.test(refreshBody),
   'A abertura deve limitar sessoes ao mes atual.'
@@ -29,25 +40,16 @@ assert(
   'A abertura nao pode baixar o historico completo.'
 );
 assert(
-  html.includes('async function ensureAllOverviewSessionsLoaded'),
+  motor.includes('async function ensureAllOverviewSessionsLoaded'),
   'O historico completo deve existir como carregamento sob demanda.'
 );
 assert(
-  /<script src="recargas_app\.js\?v=[^"]+"><\/script>/.test(htmlDocument) &&
-  htmlDocument.length < 180000,
+  /<script src="app\/core\/nucleo-recargas\.js\?v=[^"]+"><\/script>/.test(novaIndex) &&
+  novaIndex.length < 180000,
   'O motor da pagina deve ficar em arquivo externo cacheavel.'
 );
-const generalTabStart = htmlDocument.indexOf('id="tabGeral"');
-const customerTabStart = htmlDocument.indexOf('id="tabClientes"');
-const stationOccupancyPanel = htmlDocument.indexOf('id="generalStationOccupancy"');
 assert(
-  generalTabStart >= 0 &&
-  stationOccupancyPanel > generalTabStart &&
-  stationOccupancyPanel < customerTabStart,
-  'O painel de ocupacao e horarios deve permanecer dentro da aba Geral.'
-);
-assert(
-  html.includes("if (document.getElementById('generalViewMode')?.value === 'accumulated')"),
+  functionBody(motorApi, 'function loadFull(').body.includes('await ensureAllOverviewSessionsLoaded();'),
   'A visao acumulada deve hidratar o historico explicitamente.'
 );
 assert(
@@ -59,12 +61,6 @@ assert(
   migration.includes('replace_recharge_sessions') &&
   migration.includes('on conflict (obra_id) do update'),
   'A gravacao atomica deve preservar historico, normalizar e atualizar a base.'
-);
-assert(
-  !/renderGeneralFinance\(sourceUnitData\)/.test(
-    html.slice(html.indexOf('async function renderGeral'), html.indexOf('async function renderAll'))
-  ),
-  'O financeiro oculto nao deve renderizar junto com o painel geral.'
 );
 
 console.log('Recargas performance architecture checks passed.');

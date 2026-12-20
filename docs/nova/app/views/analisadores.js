@@ -2,7 +2,6 @@
 (function () {
   "use strict";
   const { fmt, esc, kpi } = UBY;
-  const BASE = "documentos/analisadores/";
   const ui = { search: "" };
   let data = null, error = null, loading = false;
 
@@ -18,7 +17,7 @@
       if (!loading) {
         loading = true;
         // Lista dos analisadores: dados próprios da plataforma (app/data/analisadores.json).
-        fetch("app/data/analisadores.json?v=1", { cache: "no-cache" }).then(r => { if (!r.ok) throw new Error("Lista dos analisadores não encontrada."); return r.json(); })
+        fetch("app/data/analisadores.json?v=2", { cache: "no-cache" }).then(r => { if (!r.ok) throw new Error("Lista dos analisadores não encontrada."); return r.json(); })
           .then(d => { data = d; }).catch(err => { error = err.message; })
           .finally(() => { loading = false; if (location.hash.startsWith("#/analisadores")) render(target); });
       }
@@ -30,12 +29,11 @@
     const list = data.filter(r => !q || [r.title, r.cliente, r.cidade, ...(r.flags || [])].join(" ").toLowerCase().includes(q));
     const best = data.reduce((b, r) => Math.max(b, r.fp || 0), 0);
     const attention = data.filter(needsAttention);
-    const link = (file, label) => file ? `<a class="btn link-btn" href="${BASE}${esc(file)}" target="_blank" rel="noopener">${label} ↗</a>` : "";
 
     target.innerHTML = `
       <div class="hero"><div><p class="eyebrow">Gestão de obras · engenharia</p><h1>Analisadores de energia</h1>
         <p class="lead">Medições de carga de cada local antes da instalação: pico, fator de potência, demanda, consumo, padrão de entrada atual e proposto e a potência de EV pretendida.</p></div>
-        <div class="callout"><strong>${data.length} relatório(s) de análise de carga</strong><small>Cada cartão abre os relatórios completos (carga, elétrico, carregador e resumo técnico).</small></div></div>
+        <div class="callout"><strong>${data.length} relatório(s) de análise de carga</strong><small>Resumo das medições de cada local. Os relatórios completos saíram do site em 07/12/2026 por segurança (dados técnicos dos clientes).</small></div></div>
       <section class="section"><div class="grid g4">
         ${kpi("Locais analisados", fmt.int(data.length), "relatórios de carga", "", "lead")}
         ${kpi("Relatórios completos", fmt.int(data.filter(isComplete).length), "sem dados parciais ou estimados")}
@@ -47,7 +45,7 @@
         <section class="section" style="margin:0"><div class="section-head"><div><p class="kicker">Leitura geral</p><h2>Fator de potência medido</h2><p>Linha tracejada: mínimo recomendado de 92%.</p></div></div><div class="chart-box"><canvas id="chAnalFp"></canvas></div></section>
       </div>
       <div class="toolbar"><input class="search" id="anSearch" placeholder="Buscar local, cliente, cidade ou alerta" value="${esc(ui.search)}"><button class="btn" id="anNew" type="button">＋ Nova análise</button></div>
-      <div class="note" id="anNewHelp" hidden style="margin-bottom:14px"><strong>Para gerar um novo relatório:</strong> anexe o PDF do analisador na conversa do Claude e informe o nome do cliente e a potência do EV. São gerados 3 arquivos — Completo (uso interno), Elétrico (para o dono do imóvel) e Carregador (para o cliente do EV) — e esta tela passa a mostrar o novo local.</div>
+      <div class="note" id="anNewHelp" hidden style="margin-bottom:14px"><strong>Para gerar um novo relatório:</strong> anexe o PDF do analisador na conversa do Claude e informe o nome do cliente e a potência do EV. São gerados 3 relatórios — Completo (uso interno), Elétrico (para o dono do imóvel) e Carregador (para o cliente do EV) — que ficam fora do site; o resumo entra em app/data/analisadores.json e esta tela passa a mostrar o novo local.</div>
       <div class="grid g2" style="gap:16px">
         ${list.map(r => `<article class="panel ${r.status === "ok" ? "dc" : r.status === "danger" ? "partner" : "consolidated"}">
           <div class="panel-head"><div><p class="kicker">${esc(r.cidade)} · ${esc(r.data)}</p><h2>${esc(r.title)}</h2><p>${esc(r.cliente)}</p></div><span class="badge ${r.status === "ok" ? "ok" : r.status === "danger" ? "bad" : "warn"}">${esc(r.statusLabel || r.status)}</span></div>
@@ -60,10 +58,9 @@
             <div class="mini"><span class="k">Carga com EV</span><strong class="v">${fmt.int((r.pico_kw || 0) + (r.ev_kw || 0))} kW</strong><span class="s">pico atual + EV</span></div>
           </div>
           <div style="display:flex;flex-wrap:wrap;gap:4px;margin:10px 0">${(r.flags || []).map(f => `<span class="badge ${flagCls(f)}">${esc(f)}</span>`).join("")}</div>
-          <div style="display:flex;flex-wrap:wrap;gap:6px">${link(r.arquivo, "Completo")}${link(r.arquivo_eletrico, "Elétrico")}${link(r.arquivo_carregador, "Carregador")}${link(r.arquivo_resumo, "Diagnóstico PDF")}</div>
         </article>`).join("") || `<div class="note">Nenhum relatório no filtro.</div>`}
       </div>
-      <p class="source-line">Fonte: relatórios dos analisadores (app/data/analisadores.json). Relatórios completos em documentos/analisadores/.</p>`;
+      <p class="source-line">Fonte: resumo dos relatórios dos analisadores (app/data/analisadores.json).</p>`;
 
     const s = target.querySelector("#anSearch");
     s.oninput = () => { ui.search = s.value; clearTimeout(s._t); s._t = setTimeout(() => { render(target); const el = target.querySelector("#anSearch"); el.focus(); el.setSelectionRange(el.value.length, el.value.length); }, 250); };

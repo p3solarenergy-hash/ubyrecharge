@@ -1,0 +1,55 @@
+name: Testes
+
+# Roda todos os scripts/test_*.js a cada pull request e a cada push na master.
+# Um teste que falha deixa o PR com X vermelho (e mostra qual falhou no resumo da rodada).
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testes-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  testes:
+    # 24.04 fixo: traz o Postgres 16 que scripts/pg_local.js procura (o ubuntu-latest novo não tem mais o pacote 16).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # test_relacionamento_sql.js sobe um Postgres 16 temporário (scripts/pg_local.js).
+      - name: Postgres 16 (para os testes de SQL)
+        run: |
+          if [ ! -x /usr/lib/postgresql/16/bin/initdb ]; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-16
+          fi
+
+      - name: Rodar os testes
+        run: |
+          falhas=()
+          for t in scripts/test_*.js; do
+            echo "::group::$t"
+            if timeout 300 node --no-warnings "$t"; then
+              echo "ok"
+            else
+              falhas+=("$t")
+              echo "::error file=$t::teste falhou"
+            fi
+            echo "::endgroup::"
+          done
+          total=$(ls scripts/test_*.js | wc -l)
+          {
+            echo "## Testes: $((total - ${#falhas[@]})) de $total passaram"
+            for f in "${falhas[@]}"; do echo "- ❌ \`$f\`"; done
+          } >> "$GITHUB_STEP_SUMMARY"
+          [ ${#falhas[@]} -eq 0 ]

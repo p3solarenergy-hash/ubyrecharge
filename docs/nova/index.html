@@ -4,7 +4,7 @@
 <script src="app/storage-ns.js?v=2"></script>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#173c30">
+  <meta name="theme-color" content="#0A1628">
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -15,26 +15,32 @@
   <link rel="icon" href="assets/app-icon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&family=Poppins:wght@500;600;700;800&display=swap">
-  <link rel="stylesheet" href="app/app.css?v=39">
+  <link rel="stylesheet" href="app/app.css?v=40">
   <script>
     // Sem sessao, vai direto para o login novo.
     (function () {
       try {
         var s = JSON.parse(localStorage.getItem("uby-auth-session-v1") || "null");
         var valid = s && s.email && s.loginAt && (Date.now() - new Date(s.loginAt).getTime()) < 12 * 3600 * 1000;
-        if (!valid) location.replace("login.html" + (/^#\/[\w\/.-]{1,120}$/.test(location.hash) && location.hash !== "#/comando" ? "?voltar=" + encodeURIComponent(location.hash) : ""));
+        if (!valid) location.replace("login.html" + (/^#\/[\w\/.%-]{1,120}$/.test(location.hash) && location.hash !== "#/comando" ? "?voltar=" + encodeURIComponent(location.hash) : ""));
         else if (s.role === "cotista" || s.role === "area") location.replace("portal.html");
       } catch (e) { location.replace("login.html"); }
     })();
     // Tema escolhido (claro ou night) antes de pintar a tela.
     try { if (localStorage.getItem("uby-theme-v1") === "night") document.documentElement.dataset.theme = "night"; } catch (e) {}
+    // Efeitos no modo leve (sem fundo animado, brilhos e pings) por padrão no celular/tablet (até 860px).
+    // Escolha explícita, se houver, vale mais: "uby-fx-v1" = "full" liga tudo, "lite" deixa leve em qualquer tela.
+    try {
+      var fx = localStorage.getItem("uby-fx-v1");
+      if (fx === "lite" || (fx !== "full" && window.matchMedia("(max-width: 860px)").matches)) document.documentElement.classList.add("fx-lite");
+    } catch (e) {}
   </script>
 </head>
 <body>
   <script src="app/splash.js?v=2" data-wait="data"></script>
   <div class="app-shell">
     <aside class="sidebar" id="sidebar">
-      <div class="brand"><span class="uby-logo" role="img" aria-label="UBY Recharge"><img class="uby-logo-light" src="assets/brand.png?v=2" alt="UBY Recharge"><img class="uby-logo-dark" src="assets/brand-night.png?v=2" alt=""></span><span class="chip">LOCAL</span></div>
+      <div class="brand"><span class="uby-logo" role="img" aria-label="UBY Recharge"><img class="uby-logo-light" src="assets/brand.png?v=2" alt="UBY Recharge"><img class="uby-logo-dark" src="assets/brand-night.png?v=2" alt=""></span><span class="chip" hidden></span></div>
       <nav class="nav" id="nav" aria-label="Navegação principal"></nav>
       <div class="sidebar-foot">
         <div class="who"><span class="avatar" id="userAvatar">U</span><div><strong id="userName">—</strong><small id="userRole">—</small></div></div>
@@ -44,16 +50,17 @@
 
     <main>
       <header class="topbar">
-        <button class="btn menu-button" id="menuButton" aria-label="Abrir menu">☰</button>
+        <button class="btn menu-button" id="menuButton" type="button" aria-label="Abrir menu"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-menu"/></svg></button>
         <div class="crumb"><span id="crumbGroup">UBY Recharge</span><strong id="crumbTitle">Carregando…</strong></div>
         <div class="top-actions">
           <label id="periodWrap" hidden><select class="select" id="periodSelect" aria-label="Período" autocomplete="off"></select></label>
-          <a class="btn primary hide-sm link-btn" href="#/lancamentos">＋ Lançar</a>
-          <a class="btn alert-bell" id="alertBell" href="#/avisos" title="Avisos e contas a vencer" aria-label="Avisos e contas a vencer">🔔<b hidden>0</b></a>
+          <a class="btn primary hide-sm link-btn" href="#/lancamentos" title="Lançar (central de lançamentos)"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg><span>Lançar</span></a>
+          <a class="btn alert-bell" id="alertBell" href="#/avisos" title="Avisos e contas a vencer" aria-label="Avisos e contas a vencer"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-bell"/></svg><b hidden>0</b></a>
           <span class="pill warn hide-sm" id="dataStatus"><i class="dot"></i><span>Conectando…</span></span>
-          <button class="btn" id="refreshButton" type="button" title="Recarregar dados do Supabase">↻</button>
+          <button class="btn" id="refreshButton" type="button" title="Recarregar dados do Supabase" aria-label="Recarregar dados do Supabase"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg></button>
         </div>
       </header>
+      <div class="period-bar" id="periodBar" hidden></div>
 
       <section class="content" id="view" aria-live="polite"></section>
 
@@ -88,7 +95,7 @@
   <script src="app/bank.js?v=8"></script>
   <script src="app/fx.js?v=8"></script>
   <script src="app/scroll-keep.js?v=1"></script>
-  <script src="app/shell.js?v=46"></script>
+  <script src="app/shell.js?v=47"></script>
   <script src="app/search.js?v=5"></script>
   <script src="app/views/resumo.js?v=3"></script>
   <script src="app/views/modelo.js?v=1"></script>
@@ -112,8 +119,8 @@
   <script src="app/views/avisos.js?v=7"></script>
   <script src="app/views/mapa.js?v=3"></script>
   <script src="app/views/importar.js?v=13"></script>
-  <script src="app/views/analisadores.js?v=4"></script>
-  <script src="app/views/mercado.js?v=5"></script>
+  <script src="app/views/analisadores.js?v=5"></script>
+  <script src="app/views/mercado.js?v=6"></script>
   <script src="app/views/auditoria.js?v=1"></script>
   <script src="app/copel-reader.js?v=4"></script>
   <script src="app/boleto-reader.js?v=4"></script>
@@ -124,7 +131,7 @@
   <script src="app/views/p3.js?v=2"></script>
   <script src="app/views/backups.js?v=2"></script>
   <script src="app/views/ajustes.js?v=1"></script>
-  <script src="app/mobile.js?v=2"></script>
+  <script src="app/mobile.js?v=3"></script>
   <script src="app/push.js?v=3"></script>
   <script>UBY.start();</script>
 </body>

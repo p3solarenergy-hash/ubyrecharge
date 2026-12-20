@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-const source = fs.readFileSync(path.join(__dirname, '..', 'docs', 'obra-ev', 'recargas_app.js'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '..', 'docs', 'nova', 'app', 'core', 'nucleo-recargas.js'), 'utf8');
 
 function extractFunction(name) {
   const start = source.indexOf(`function ${name}(`);

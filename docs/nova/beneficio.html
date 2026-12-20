@@ -8,14 +8,17 @@
 <title>Clube UBY · Benefício</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <script src="app/uby-logo.js?v=1"></script>
 <style>
   /* Identidade UBY Recharge: azul-marinho, verde e raio em degradê verde → turquesa. */
   :root{--navy:#0a1628;--navy2:#111f38;--linha:#22324f;--verde:#00ff85;--turquesa:#00e5c8;--texto:#ffffff;--suave:#9fb0c8;--erro:#ff6b6b}
   *{box-sizing:border-box}
   html,body{background:var(--navy)}
-  body{margin:0;color:var(--texto);font:16px/1.45 Poppins,system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh}
+  /* Texto corrido em Inter (como o site); títulos, selos e números de destaque em Poppins. */
+  body{margin:0;color:var(--texto);font:16px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh;-webkit-font-smoothing:antialiased}
+  h1,h2,.selo,.destaque,.usar,.ok-marca,.ok-parceiro,.ok-desc,.codigo,#vitrine>strong{font-family:Poppins,system-ui,-apple-system,"Segoe UI",sans-serif}
+  #vitrine>strong{display:block;font-size:17px;font-weight:700}
   .wrap{max-width:460px;margin:0 auto;padding:18px 16px 40px}
   .topo{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
   .logo{height:42px;display:block}
@@ -36,12 +39,17 @@
   .msg{font-weight:600;margin-top:12px}
   .erro{color:var(--erro)}
   .hide{display:none!important}
-  .lista div{border-top:1px solid var(--linha);padding:12px 0;font-size:14px;color:var(--suave)}
-  .lista strong{display:block;color:var(--texto);font-size:16px}
-  /* Caixa branca de tamanho fixo: toda logo ocupa o mesmo espaço, centralizada. */
-  .logo-parceiro{display:block;width:200px;height:80px;object-fit:contain;background:#fff;border-radius:14px;padding:6px 12px;margin:0 0 12px}
-  .lista .logo-parceiro{width:120px;height:48px;padding:4px 8px;border-radius:10px;margin:0 0 6px}
-  #ok .logo-parceiro{width:180px;height:72px;margin:18px auto 0}
+  .lista>div{border-top:1px solid var(--linha);padding:14px 0;font-size:14px;color:var(--suave)}
+  .lista strong{display:block;color:var(--texto);font-size:16px;margin-bottom:2px}
+  .ben ul{margin:4px 0 0;padding:0;list-style:none}
+  .ben li{position:relative;padding-left:14px;margin:2px 0}
+  .ben li::before{content:"";position:absolute;left:2px;top:.62em;width:5px;height:5px;border-radius:50%;background:var(--verde)}
+  /* Caixa de tamanho e fundo fixos (iguais para todos): a logo fica centralizada; a cor do cadastro (logoBg) fica só atrás da própria logo. */
+  .logo-caixa{display:flex;align-items:center;justify-content:center;width:200px;height:80px;padding:8px;background:var(--navy);border:1px solid var(--linha);border-radius:16px;margin:0 0 12px}
+  .logo-caixa img{display:block;max-width:100%;max-height:100%;border-radius:9px}
+  .lista .logo-caixa{width:132px;height:56px;padding:6px;border-radius:12px;margin:0 0 8px}
+  .lista .logo-caixa img{border-radius:7px}
+  #ok .logo-caixa{width:180px;height:72px;margin:18px auto 0}
   .passos{margin:12px 0 0;padding:0;list-style:none;counter-reset:p}
   .passos li{counter-increment:p;display:flex;gap:10px;align-items:center;color:var(--suave);font-size:14px;margin:6px 0}
   .passos li::before{content:counter(p);flex:0 0 24px;height:24px;border-radius:50%;background:#00ff851f;color:var(--verde);font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:center}
@@ -69,7 +77,7 @@
   .ok-parceiro{font-size:17px;font-weight:600;margin-top:20px}
   .ok-desc{font-size:32px;font-weight:800;line-height:1.1;white-space:pre-line;margin:8px 0}
   .ok-nome{font-size:18px;font-weight:500}
-  .relogio{font-size:58px;font-weight:800;font-variant-numeric:tabular-nums;margin:14px 0 0;letter-spacing:.02em}
+  .relogio{font-size:58px;font-weight:800;font-variant-numeric:tabular-nums;margin:14px 0 0;letter-spacing:.01em}
   .codigo{font-size:20px;font-weight:700;background:var(--navy);color:var(--verde);border-radius:12px;padding:6px 18px;margin-top:8px}
   #ok.expirado .codigo{background:#00000033;color:#fff}
   .validade{margin-top:14px;font-size:14px;font-weight:500}
@@ -82,7 +90,7 @@
     <canvas id="logo" class="logo" role="img" aria-label="UBY Recharge"></canvas>
     <span class="selo">CLUBE UBY</span>
   </div>
-  <img id="logoParceiro" class="logo-parceiro hide" alt="">
+  <span class="logo-caixa hide"><img id="logoParceiro" alt=""></span>
   <h1 id="titulo">Benefícios UBY</h1>
   <p class="sub" id="subtitulo">Carregando…</p>
 
@@ -143,7 +151,7 @@
   <div class="faixa topo"></div>
   <div class="ok-marca">CLUBE UBY · BENEFÍCIO CONFIRMADO</div>
   <div class="raio-ok"><svg viewBox="142 99 95 181"><path d="M215 99L142 203L186 203L165 280L237 177L197 177Z" fill="#00ff85"/></svg></div>
-  <img id="okLogo" class="logo-parceiro hide" alt="">
+  <span class="logo-caixa hide"><img id="okLogo" alt=""></span>
   <div class="ok-parceiro" id="okParceiro"></div>
   <div class="ok-desc" id="okDesc"></div>
   <div class="ok-nome" id="okNome"></div>
@@ -176,7 +184,16 @@
   function textoBeneficio(el, t){ el.textContent = String(t || '').replace(/R\$\s+/g, 'R$\u00a0'); }
   function ajustarTextos(){ Object.keys(TAMANHO).forEach(id => caber($(id))); }
   addEventListener('resize', ajustarTextos);
-  function mostrarLogo(img, src, nome, fundo){ img.classList.toggle('hide', !src); if (src){ img.src = src; img.alt = 'Logo de ' + nome; img.style.background = fundo || '#fff'; } }
+  function mostrarLogo(img, src, nome, fundo){ img.parentNode.classList.toggle('hide', !src); if (src){ img.src = src; img.alt = 'Logo de ' + nome; img.style.background = fundo || '#fff'; } }
+  // Benefício da vitrine: texto com várias linhas (ex.: lista de preços) vira lista; o conteúdo é o mesmo do cadastro.
+  function blocoBeneficio(t){
+    const linhas = String(t || '').replace(/R\$\s+/g, 'R$\u00a0').split('\n').map(l => l.trim()).filter(Boolean);
+    const b = document.createElement('div'); b.className = 'ben';
+    if (linhas.length < 2){ b.textContent = linhas[0] || ''; return b; }
+    const ul = document.createElement('ul');
+    linhas.forEach((l, i) => { if (i === 0 && l.endsWith(':')) b.append(l); else { const li = document.createElement('li'); li.textContent = l; ul.append(li); } });
+    b.append(ul); return b;
+  }
 
   function ler(k){ try { return localStorage.getItem(k) || ''; } catch(e){ return ''; } }
   function gravar(k,v){ try { v ? localStorage.setItem(k,v) : localStorage.removeItem(k); } catch(e){} }
@@ -204,8 +221,8 @@
       const lista = $('vitrineLista'); lista.replaceChildren();
       if (!r.vitrine.length) lista.textContent = 'Em breve, novos parceiros.';
       r.vitrine.forEach(v => { const d = document.createElement('div'); const s = document.createElement('strong'); s.textContent = v.parceiro;
-        if (v.logo){ const im = document.createElement('img'); im.className = 'logo-parceiro'; im.src = v.logo; im.alt = 'Logo de ' + v.parceiro; im.style.background = v.logoBg || '#fff'; d.append(im); }
-        d.append(s, v.beneficios.join(' · ')); lista.append(d); });
+        if (v.logo){ const cx = document.createElement('span'); cx.className = 'logo-caixa'; const im = document.createElement('img'); im.src = v.logo; im.alt = 'Logo de ' + v.parceiro; im.style.background = v.logoBg || '#fff'; cx.append(im); d.append(cx); }
+        d.append(s); (v.beneficios || []).forEach(b => d.append(blocoBeneficio(b))); lista.append(d); });
       return mostrar('vitrine');
     }
     parceiro = r.parceiro; logo = r.logo || ''; logoBg = r.logoBg || '';
