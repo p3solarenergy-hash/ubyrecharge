@@ -5,10 +5,12 @@ import webpush from "npm:web-push@3.6.7";
 // - Plataforma (sessão do usuário, functions.invoke): config, subscribe, unsubscribe, test
 //   e "agenda" (a tela guarda as contas a vencer e os avisos urgentes calculados pelo motor).
 // - Agendamento (pg_cron, cabeçalho x-uby-cron = uby_cron_keys 'uby-push'):
-//   "diario" manda o resumo do dia (vencidas, hoje, próximos 3 dias e urgentes) a todos os aparelhos;
+//   "diario" manda o resumo do dia (vencidas, hoje, próximos 3 dias e urgentes) aos aparelhos da equipe interna;
 //   "robo" avisa quando o robô das recargas (Spott/Raio) parou ou deu erro, e quando voltou.
 // v5 (26/11/2026): agenda + resumo diário. Antes só havia o teste.
 // v6 (19/12/2026): aviso do robô parado.
+// v7 (20/12/2026): só a equipe interna (perfil admin ou engenharia) se inscreve, grava a agenda
+//   e recebe o resumo e o aviso do robô; o perfil é conferido de novo na hora de cada envio.
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "content-type, authorization, apikey, x-client-info", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 const DEFAULT_SUBJECT = "https://ubyrecharge.net.br/nova/";
 const TABLE = "uby_push_subscriptions";
@@ -17,6 +19,10 @@ const AGENDA = "uby_push_agenda";
 const ROBO = "uby_robo_alerta";
 const HOME = "./index.html#/avisos";
 const IMPORTAR = "./index.html#/importar";
+// Mesma regra de private.can_access_obra_app(): cotista e área parceira só veem os próprios documentos.
+const PERFIS_INTERNOS = ["admin", "engenharia"];
+// Ações da sessão que gravam ou mandam avisos: só para a equipe interna.
+const SO_INTERNOS = new Set(["subscribe", "agenda", "test"]);
 // Nos 14 dias até 19/12/2026 o maior intervalo entre rodadas foi 4,2 h (madrugada). Acima disso é parada.
 const ROBO_LIMITE_H = 5;
 // Parado continua parado: repete o aviso uma vez por dia, não a cada hora.
@@ -55,6 +61,26 @@ async function vapid(supabase: SupabaseClient): Promise<Vapid> {
   const created = await load();
   if (!created) throw new Error("Não foi possível gravar as chaves das notificações.");
   return created;
+}
+
+// Perfil atual da pessoa na tabela profiles (sem perfil = de fora).
+async function interno(supabase: SupabaseClient, userId: string) {
+  const { data, error } = await supabase.from("profiles").select("perfil").eq("id", userId).maybeSingle();
+  if (error) throw error;
+  return PERFIS_INTERNOS.includes(text(data?.perfil));
+}
+
+// Aparelhos que podem receber o resumo e o aviso do robô: o perfil é conferido agora,
+// então inscrição antiga de cotista/área ou de quem perdeu o acesso fica de fora.
+async function destinatarios(supabase: SupabaseClient) {
+  const { data: subs, error } = await supabase.from(TABLE).select("id,user_id,endpoint,p256dh,auth,device_label");
+  if (error) throw error;
+  const ids = [...new Set((subs || []).map((s: any) => text(s.user_id)).filter(Boolean))];
+  if (!ids.length) return [];
+  const { data: perfis, error: pErr } = await supabase.from("profiles").select("id").in("id", ids).in("perfil", PERFIS_INTERNOS);
+  if (pErr) throw pErr;
+  const ok = new Set((perfis || []).map((p: any) => text(p.id)));
+  return (subs || []).filter((s: any) => ok.has(text(s.user_id)));
 }
 
 // O web-push só monta o pedido criptografado; o envio vai pelo fetch do Deno
@@ -181,9 +207,8 @@ async function roboAviso(supabase: SupabaseClient, body: Record<string, unknown>
   const hora = hourSP();
   if (!body.force && (hora < ROBO_HORARIO.de || hora >= ROBO_HORARIO.ate)) return { ok: true, situacao: situacao.chave, motivo: `fora do horário (${hora}h): avisa a partir das ${ROBO_HORARIO.de}h` };
 
-  const { data: subs, error: subErr } = await supabase.from(TABLE).select("id,endpoint,p256dh,auth,device_label");
-  if (subErr) throw subErr;
-  if (!subs?.length) return { ok: true, situacao: situacao.chave, motivo: "nenhum aparelho inscrito" };
+  const subs = await destinatarios(supabase);
+  if (!subs.length) return { ok: true, situacao: situacao.chave, motivo: "nenhum aparelho inscrito" };
   const r = await sendAll(supabase, subs as any, msg, await vapid(supabase));
   if (r.sent) {
     const { error: upErr } = await supabase.from(ROBO).upsert({ id: 1, chave: situacao.chave, enviado_em: new Date().toISOString() }, { onConflict: "id" });
@@ -215,9 +240,8 @@ Deno.serve(async (request) => {
       if (ag.last_digest_day === today && !body.force) return reply({ ok: true, motivo: "resumo de hoje já enviado" });
       const msg = digest(ag.payload || {}, text(ag.updated_at), today);
       if (!msg) return reply({ ok: true, motivo: "nada a avisar hoje" });
-      const { data: subs, error } = await supabase.from(TABLE).select("id,endpoint,p256dh,auth,device_label");
-      if (error) throw error;
-      if (!subs?.length) return reply({ ok: true, motivo: "nenhum aparelho inscrito" });
+      const subs = await destinatarios(supabase);
+      if (!subs.length) return reply({ ok: true, motivo: "nenhum aparelho inscrito" });
       const keys = await vapid(supabase);
       const r = await sendAll(supabase, subs as any, msg, keys);
       if (r.sent) await supabase.from(AGENDA).update({ last_digest_day: today, last_digest_at: new Date().toISOString() }).eq("id", 1);
@@ -228,6 +252,7 @@ Deno.serve(async (request) => {
     const { data: auth } = token ? await supabase.auth.getUser(token) : { data: { user: null } };
     const user = auth?.user;
     if (!user) return reply({ ok: false, error: "Entre na plataforma para usar as notificações." }, 401);
+    if (SO_INTERNOS.has(action) && !(await interno(supabase, user.id))) return reply({ ok: false, error: "As notificações são só para a equipe interna." }, 403);
 
     const keys = await vapid(supabase);
 
