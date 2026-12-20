@@ -726,7 +726,7 @@
     return `#/parametros/matriz/-/${encodeURIComponent(`cost:${b.billId}`)}/${b.monthKey}`;
   };
   // Categoria (plano de contas simplificado) e centro de custo de cada conta.
-  const billCategory = b => b.kind === "energia" ? "Energia" : b.kind === "area" ? "Repasse à área" : /impost|tribut/i.test(`${b.category} ${b.name}`) ? "Impostos" : (b.category || "Outros custos");
+  const billCategory = b => b.kind === "energia" ? "Energia" : b.kind === "area" ? "Repasse à área" : /impost|tribut|pis\/cofins|irpj|csll/i.test(`${b.category} ${b.name}`) ? "Impostos" : (b.category || "Outros custos");
   const billCenter = b => b.station ? String(b.station).replace(/^UBY RECHARGE\s*-\s*/i, "") : "Rede UBY · central";
 
   // ---------- contas a pagar (estilo ERP) ----------
