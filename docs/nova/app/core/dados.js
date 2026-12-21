@@ -105,6 +105,14 @@
     tables: { uby_financial_matrix: ["upsert"], app_audit_log: ["insert"] },
     rpcs: ["restore_recharge_snapshot_atomic"]
   };
+  // Seguros e garantias (UBY e P3): tabela própria, sem apagar; renovação pela RPC atômica;
+  // documento (apólice/termo) no bucket privado uby-seguros. Gravação só pela tela #/seguros.
+  const SEGUROS_SCOPE = {
+    name: "seguros",
+    tables: { uby_seguros: ["insert", "update"], app_audit_log: ["insert"] },
+    rpcs: ["uby_seguro_renovar"],
+    storage: { "uby-seguros": ["upload"] }
+  };
   // Escopo de gravação pela tela aberta na janela principal (antes: por moldura escondida).
   // Mesmas tabelas/operações permitidas em cada tela; fora delas, somente leitura.
   const SCOPE_BY_ROUTE = [
@@ -112,7 +120,8 @@
     [/^#\/parametros(\/|$)/, PARAMS_SCOPE],
     [/^#\/(obras|tarefas|mapa|engenharia)(\/|$)/, OBRAS_SCOPE],
     [/^#\/backups(\/|$)/, BACKUPS_SCOPE],
-    [/^#\/clube(\/|$)/, CLUB_SCOPE]
+    [/^#\/clube(\/|$)/, CLUB_SCOPE],
+    [/^#\/seguros(\/|$)/, SEGUROS_SCOPE]
   ];
   // FASE 3 (13/11/2026): na janela principal roda o motor, que tem sincronizações automáticas
   // (relatórios, cadastro de clientes). Na moldura antiga ele era SOMENTE LEITURA; aqui também,
@@ -881,6 +890,84 @@
     await insertAuditLog(sb, user, { modulo: "clube", entidadeTipo: "club_partner_uses", entidadeId: id, acao: "cancel_partner_use", resumo: {} });
   }
 
+  // Seguros e garantias. As funções de gravação não abrem o escopo sozinhas:
+  // a tela chama UBY_SUPABASE.comGravacao("seguros", ...).
+  const SEGUROS_CAMPOS_PROIBIDOS = ["id", "criado_em", "criado_por", "atualizado_em", "renovado_por", "substitui_id", "ultimo_marco", "ultimo_aviso_dia"];
+  const SEGUROS_TIPOS_DOC = ["application/pdf", "image/jpeg", "image/png"];
+
+  async function segurosCliente(msgLogin) {
+    const sb = client();
+    if (!sb) throw new Error("Supabase ainda nao configurado.");
+    const user = await currentUser();
+    if (!user) throw new Error(msgLogin);
+    return { sb, user };
+  }
+
+  async function listSeguros() {
+    const { sb } = await segurosCliente("Entre na plataforma para ver os seguros e garantias.");
+    const { data, error } = await sb.from("uby_seguros").select("*").order("vence");
+    if (error) throw error;
+    return data || [];
+  }
+
+  async function salvarSeguro(row) {
+    const { sb, user } = await segurosCliente("Entre na plataforma antes de salvar o seguro ou garantia.");
+    const id = row && row.id;
+    const payload = {};
+    Object.keys(row || {}).forEach(k => { if (!SEGUROS_CAMPOS_PROIBIDOS.includes(k)) payload[k] = row[k]; });
+    const query = id ? sb.from("uby_seguros").update(payload).eq("id", id) : sb.from("uby_seguros").insert(payload);
+    const { data, error } = await query.select().single();
+    if (error) throw error;
+    await insertAuditLog(sb, user, {
+      modulo: "seguros", entidadeTipo: "uby_seguros", entidadeId: data.id, acao: id ? "update" : "insert",
+      resumo: { descricao: data.descricao, vence: data.vence }
+    });
+    return data;
+  }
+
+  async function renovarSeguro(antigoId, novo) {
+    const { sb, user } = await segurosCliente("Entre na plataforma antes de renovar o seguro ou garantia.");
+    const { data, error } = await sb.rpc("uby_seguro_renovar", { p_antigo: antigoId, p_novo: novo || {} });
+    if (error) throw error;
+    await insertAuditLog(sb, user, {
+      modulo: "seguros", entidadeTipo: "uby_seguros", entidadeId: data, acao: "renovar",
+      resumo: { descricao: (novo || {}).descricao || "", vence: (novo || {}).vence || "", substitui: antigoId }
+    });
+    return data;
+  }
+
+  async function encerrarSeguro(id, motivo) {
+    const { sb, user } = await segurosCliente("Entre na plataforma antes de encerrar o seguro ou garantia.");
+    const { data, error } = await sb.from("uby_seguros")
+      .update({ encerrado_em: new Date().toISOString(), encerrado_motivo: motivo || null })
+      .eq("id", id).select().single();
+    if (error) throw error;
+    await insertAuditLog(sb, user, {
+      modulo: "seguros", entidadeTipo: "uby_seguros", entidadeId: id, acao: "encerrar",
+      resumo: { descricao: data.descricao, vence: data.vence, motivo: motivo || "" }
+    });
+  }
+
+  async function enviarDocumentoSeguro(file) {
+    if (!file) throw new Error("Escolha um arquivo para anexar.");
+    if (!SEGUROS_TIPOS_DOC.includes(file.type)) throw new Error("Envie o documento em PDF, JPG ou PNG.");
+    if (Number(file.size || 0) > 10 * 1024 * 1024) throw new Error("O arquivo deve ter no máximo 10 MB.");
+    const { sb } = await segurosCliente("Entre na plataforma antes de enviar o documento.");
+    const uuid = window.crypto?.randomUUID ? window.crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    const nome = String(file.name || "documento");
+    const caminho = `${new Date().getFullYear()}/${uuid}-${safePathPart(nome)}`;
+    const { error } = await sb.storage.from("uby-seguros").upload(caminho, file, { contentType: file.type, upsert: false });
+    if (error) throw error;
+    return { path: caminho, nome };
+  }
+
+  async function linkDocumentoSeguro(caminho) {
+    const { sb } = await segurosCliente("Entre na plataforma para abrir o documento.");
+    const { data, error } = await sb.storage.from("uby-seguros").createSignedUrl(caminho, 60);
+    if (error) throw error;
+    return data.signedUrl;
+  }
+
   // Extratos bancários e conferência (linha própria "bank-uby"; gravada só pela tela
   // Parâmetros · Pagamentos, dentro do PARAMS_SCOPE). Mesmo padrão do Clube: relê antes de gravar.
   const BANK_DOC_ID = "bank-uby";
@@ -1566,7 +1653,7 @@
   }
 
   // Grava com o escopo da tela (ex.: "parametros"). Recusa se a tela aberta não for a dona do escopo.
-  const SCOPES_BY_NAME = { importacao: IMPORT_SCOPE, parametros: PARAMS_SCOPE, obras: OBRAS_SCOPE, backups: BACKUPS_SCOPE, clube: CLUB_SCOPE };
+  const SCOPES_BY_NAME = { importacao: IMPORT_SCOPE, parametros: PARAMS_SCOPE, obras: OBRAS_SCOPE, backups: BACKUPS_SCOPE, clube: CLUB_SCOPE, seguros: SEGUROS_SCOPE };
   let gravacaoFila = Promise.resolve();
   // Licença de segundo plano (19/11/2026): a importação começada NA tela de importação continua
   // gravando quando o usuário vai para outra tela. Só a própria tela pode pedir a licença, e ela
@@ -1630,6 +1717,12 @@
     saveClubData,
     loadClubPartnerUses,
     cancelClubPartnerUse,
+    listSeguros,
+    salvarSeguro,
+    renovarSeguro,
+    encerrarSeguro,
+    enviarDocumentoSeguro,
+    linkDocumentoSeguro,
     loadBankData,
     saveBankData,
     saveRechargeBase,
