@@ -20,7 +20,7 @@ export type Summary = {
 
 const TZ = "America/Sao_Paulo";
 
-// O leitor do PC soma todos os carregadores (Rede UBY, parceiros, Rio Beach e os que
+// O resumo soma todos os carregadores (Rede UBY, parceiros, Rio Beach e os que
 // entrarem depois), menos os dos Mercados Santarém.
 const EXCLUDED_WORK_PREFIX = "mercado-santarem";
 export const countsInWidget = (obraId: string) => !obraId.startsWith(EXCLUDED_WORK_PREFIX);
