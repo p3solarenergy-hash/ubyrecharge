@@ -3562,7 +3562,7 @@
     return { list: out, total: out.reduce((s, p) => s + p.amount, 0) };
   }
 
-  window.UBY_MOTOR_API = { energyReimbursement, recarregar, onHistoryUpdated, withUntil, alerts, paidBills, allBills, places, placeView, revenuePerKw, stationRevenuePerKw, waitForReady, energyInvoices, areaAccount, clubData, clubParseSheet, clubSyncForm, loadFull, status, months, monthName, command, companyResults, dayTracking, stations, stationDetail, works, usage, networkConfig,
+  window.UBY_MOTOR_API = { energyReimbursement, energyReceivables, recarregar, onHistoryUpdated, withUntil, alerts, paidBills, allBills, places, placeView, revenuePerKw, stationRevenuePerKw, waitForReady, energyInvoices, areaAccount, clubData, clubParseSheet, clubSyncForm, loadFull, status, months, monthName, command, companyResults, dayTracking, stations, stationDetail, works, usage, networkConfig,
     financeStations, stationFinance, destinations, financeReports,
     finance, financeMonths, investorDistribution, matrix, payments, financeDocuments, openFinanceDocument,
     customerRegistry, clientIntelligence, clientRanking, customerWatch, clientTrends, newClients, customerDirectory, customerProfile, compare, compareOptions, pricingBase, club, financeV2, financeV2Parity, financeV2Impact,

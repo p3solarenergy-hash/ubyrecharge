@@ -815,8 +815,11 @@
     })();
     // Agenda dos próximos 30 dias: calendário, o que falta agendar no banco, saídas por semana e por categoria.
     // Clicar num dia ou categoria filtra a lista abaixo.
+    // Reembolso de energia de quem usa o medidor do carregador (ex.: Lava Car no Central JK), lançado em
+    // Parâmetros → carregador → Energia. Em aberto até marcar recebido; vencido fica em vermelho, como conta a pagar.
+    const rbList = (() => { try { return UBY.state.api?.energyReceivables?.(new Date(`${today}T12:00:00`)) || []; } catch (_) { return []; } })();
     const receivePanel = () => {
-      if (!rcv.length) return "";
+      if (!rcv.length && !rbList.length) return "";
       const mName = m => UBY.state.api?.monthName?.(m) || m;
       const open = rcv.filter(r => r.open && !r.current), cur = rcv.find(r => r.current);
       const next = [...open].sort((a, b) => a.due.localeCompare(b.due))[0] || cur;
@@ -824,21 +827,34 @@
       const inMonth = rcv.filter(r => r.nx === curMk && r.ubyGot != null);
       const diffs = rcv.filter(r => r.ubyGot != null && Math.abs(r.ubyDiff) > TOL);
       const rows = rcv.slice().reverse().slice(0, 6);
+      const rbLate = rbList.filter(r => r.overdue), nLate = late.length + diffs.length + rbLate.length;
+      const rate = v => `R$ ${Number(v).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 6 })}/kWh`;
       return `<section class="section" id="cfReceber"><div class="section-head"><div><p class="kicker">Financeiro</p><h2>Contas a receber</h2>
-          <p>Repasse da Spott à UBY: o fechamento de cada mês cai no dia 10 do mês seguinte. Previsto = faturamento − Spott − P3 − área paga na origem + royalties (a mesma conta do Fechamento), conferido com a entrada da Spott no extrato.</p></div>
+          <p>Repasse da Spott à UBY: o fechamento de cada mês cai no dia 10 do mês seguinte. Previsto = faturamento − Spott − P3 − área paga na origem + royalties (a mesma conta do Fechamento), conferido com a entrada da Spott no extrato. E o reembolso de energia de quem usa o medidor do carregador (ex.: lava car).</p></div>
           <div style="display:flex;gap:6px;flex-wrap:wrap"><a class="btn" href="#/parametros/fechamento">Fechamento</a><a class="btn" href="#/parametros/pagamentos">🏦 Extrato</a></div></div>
         <div class="grid g4" style="margin-bottom:12px">
-          ${kpi("A receber", fmt.brl(open.reduce((s, r) => s + r.uby, 0)), `${fmt.int(open.length)} competência(s) fechada(s)`, "", "lead")}
+          ${kpi("A receber", fmt.brl(open.reduce((s, r) => s + r.uby, 0) + rbList.reduce((s, r) => s + r.amount, 0)), [open.length || !rbList.length ? `${fmt.int(open.length)} competência(s) fechada(s)` : "", rbList.length ? `${fmt.int(rbList.length)} reembolso(s) de energia` : ""].filter(Boolean).join(" + "), "", "lead")}
           ${kpi("Próximo recebimento", next ? fmt.brl(next.current ? next.projected : next.uby) : "—", next ? `${esc(fmtDay(next.due))} · ${esc(mName(next.mk))}${next.current ? " (projeção)" : ""}` : "")}
           ${kpi(`Recebido em ${esc(mName(curMk))}`, fmt.brl(inMonth.reduce((s, r) => s + r.ubyGot, 0)), inMonth.length ? "conferido no extrato" : "ainda nada no extrato")}
-          ${kpi("Atrasado ou com diferença", fmt.int(late.length + diffs.length), late.length + diffs.length ? "veja na tabela" : "tudo em dia", "", late.length + diffs.length ? "bad" : "")}
+          ${kpi("Atrasado ou com diferença", fmt.int(nLate), nLate ? "veja na tabela" : "tudo em dia", "", nLate ? "bad" : "")}
         </div>
-        <div class="table-wrap"><table><thead><tr><th>Competência</th><th>Vencimento</th><th class="num">Previsto</th><th class="num">Recebido</th><th>Situação</th></tr></thead><tbody>
+        ${rbList.length ? `<h3 style="margin:4px 0 8px;font-size:13px">Reembolso de energia ${rbLate.length ? `<span class="badge bad">${fmt.int(rbLate.length)} vencido(s) · ${fmt.brl(rbLate.reduce((s, r) => s + r.amount, 0))}</span>` : ""}</h3>
+        <div class="table-wrap" style="margin-bottom:14px"><table><thead><tr><th>Vencimento</th><th>Conta</th><th>Centro de custo</th><th class="num">Valor</th><th>Situação</th><th></th></tr></thead><tbody>
+          ${rbList.map(r => `<tr${r.overdue ? ' style="background:rgba(183,84,80,.06)"' : ""}>
+            <td><strong>${r.dueDate ? fmtDay(r.dueDate) : "—"}</strong>${r.overdue ? `<small style="color:var(--uby-red)">há ${fmt.int(-r.days)} dia(s)</small>` : ""}</td>
+            <td style="white-space:normal"><a class="edit-link" href="#/parametros/carregador/${encodeURIComponent(`${r.workId}|${r.station}`)}/sec:energia/${esc(r.competence)}" title="Abrir onde o reembolso é lançado"><strong>Reembolso de energia de ${esc(mName(r.competence))}</strong><span aria-hidden="true"> ✎</span></a>
+              <small>${esc(r.payer)} · ${fmt.kwh(r.kwh)}${r.rate ? ` × ${esc(rate(r.rate))}` : " · aguarda a fatura da Copel do mês"}${r.note ? ` · ${esc(r.note)}` : ""}</small></td>
+            <td>${UBY.stationLink ? UBY.stationLink(r.workId, r.station) : esc(r.station)}</td>
+            <td class="num"><strong>${r.amount ? fmt.brl(r.amount) : "—"}</strong></td>
+            <td><span class="badge ${r.overdue ? "bad" : r.days === 0 ? "warn" : "neutral"}">${r.overdue ? "Vencida" : r.days === 0 ? "Vence hoje" : "A receber"}</span></td>
+            <td><button class="btn primary" type="button" data-rb-recv="${esc(r.id)}" ${can}>Marcar recebido</button></td></tr>`).join("")}
+        </tbody></table></div>` : ""}
+        ${rows.length ? `${rbList.length ? `<h3 style="margin:4px 0 8px;font-size:13px">Repasse da Spott</h3>` : ""}<div class="table-wrap"><table><thead><tr><th>Competência</th><th>Vencimento</th><th class="num">Previsto</th><th class="num">Recebido</th><th>Situação</th></tr></thead><tbody>
           ${rows.map(r => `<tr${r.st[0] === "bad" ? ' style="background:rgba(183,84,80,.06)"' : ""}><td><strong>${esc(mName(r.mk))}</strong><small>Spott · repasse UBY</small></td><td>${esc(fmtDay(r.due))}</td>
             <td class="num"><strong>${fmt.brl(r.current ? r.projected : r.uby)}</strong>${r.current ? `<small>${fmt.brl(r.uby)} em ${fmt.int(r.elapsed)} dia(s) · projeção pelo ritmo</small>` : ""}</td>
             <td class="num">${r.ubyGot == null ? "—" : `${fmt.brl(r.ubyGot)}<small>${r.ubyManual ? "informado" : `extrato · ${esc(mName(r.nx))}`}</small>`}</td>
             <td><span class="badge ${r.st[0]}">${esc(r.st[1])}</span></td></tr>`).join("")}
-        </tbody></table></div>
+        </tbody></table></div>` : ""}
         <p class="source-line">A projeção do mês em andamento segue o ritmo até hoje e muda a cada importação de recargas. Diferença de até ${fmt.brl(TOL)} é arredondamento. Se a Spott pagar a menos, confira em Fechamento › Recebidos.</p>
       </section>`;
     };
@@ -2476,6 +2492,22 @@
       const bill = cBill(btn.dataset.cUnpay); if (!bill) return;
       if (!confirm(`Desfazer o pagamento de "${bill.name}"?`)) return;
       run(target, w, `${bill.name} reaberto`, () => setBillPaid(w, bill, ""));
+    });
+    // Contas a receber · reembolso de energia (lava car etc.): baixa com a data do recebimento.
+    target.querySelectorAll("[data-rb-recv]").forEach(btn => btn.onclick = () => {
+      let r = null;
+      try { r = (UBY.state.api.energyReceivables(new Date()) || []).find(x => x.id === btn.dataset.rbRecv); } catch (_) {}
+      if (!r) return;
+      const d = prompt(`Data em que ${r.payer} pagou o reembolso de ${r.competence} (AAAA-MM-DD):`, new Date().toISOString().slice(0, 10)) || "";
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
+      run(target, w, `Reembolso de energia ${r.competence} recebido · ${r.payer}`, async () => {
+        await saveChargerField(w, r.workId, r.station, r.workName, "energyReimb", cur => {
+          const months = { ...(cur?.months || {}) };
+          if (months[r.competence]) months[r.competence] = { ...months[r.competence], paidAt: d };
+          return { ...(cur || {}), months };
+        });
+        return `recebido em ${fmtDay(d)}`;
+      });
     });
     if ($("#pmBankFile")) $("#pmBankFile").onchange = async e => {
       const file = e.target.files?.[0]; if (!file) return;
