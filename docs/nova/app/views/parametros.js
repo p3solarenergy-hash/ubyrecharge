@@ -452,7 +452,9 @@
           <p class="source-line" style="margin:8px 0">Com créditos de usina na conta do posto: lance a fatura da Copel da UC (inteira), os kWh compensados com a tarifa do contrato da usina e a Copel da UC da usina. O reembolso ao local passa a ser a parte do carregador, pelo consumo dele, a partir do mês da primeira fatura rateada; os meses anteriores não mudam.</p>
           ${energyTab(w, data, true, { shared: true })}</details>`
         : energyTab(w, data, true));
-    return `${window.UBY_SEGUROS ? UBY_SEGUROS.carimboHtml({ workId: c.workId, station: c.station, model: c.model }) : ""}${p.toolbar}
+    // Fora da operação UBY o modelo vem vazio e viraria "UBY": usa o modelo P3 da obra ou "fora_da_operacao" (sem seguro da rede inteira).
+    const seloModel = c.included ? c.model : (m => ["management_only", "p3_society"].includes(m) ? m : "fora_da_operacao")((UBY.data("financeStations").find(x => String(x.workId) === String(c.workId)) || {}).model);
+    return `${window.UBY_SEGUROS ? UBY_SEGUROS.carimboHtml({ workId: c.workId, station: c.station, model: seloModel }) : ""}${p.toolbar}
       <nav class="cc-jump" aria-label="Ir para">${CC_SECTIONS.map(([id, l]) => `<button type="button" data-jump="cc-${id}">${l}</button>`).join("")}</nav>
       ${head("resultado", "Resultado", `${esc(c.station)} · ${esc(UBY.state.api?.monthName?.(ui.month) || ui.month)}`, "", `<a class="btn ghost link-btn" href="#/financeiro/estacao/${encodeURIComponent(c.workId)}">DRE completo do carregador →</a>`)}
       ${p.cards}

@@ -11,4 +11,5 @@ const idx = ler('index.html');
 const pos = s => idx.indexOf(s);
 assert(pos('app/core/seguros-regras.js') > -1 && pos('app/core/seguros-regras.js') < pos('app/seguros.js') && pos('app/seguros.js') < pos('app/views/seguros.js'));
 for (const s of ['avisos.js?v=9', 'p3.js?v=3', 'unidades.js?v=16', 'financeiro.js?v=28', 'parametros.js?v=105']) assert(idx.includes(s), s);
+const pa = ler('app/views/parametros.js'); const ci = pa.indexOf('UBY_SEGUROS.carimboHtml('); assert(pa.slice(ci - 700, ci + 200).includes('fora_da_operacao'));
 console.log('seguros_integracao: ok');
