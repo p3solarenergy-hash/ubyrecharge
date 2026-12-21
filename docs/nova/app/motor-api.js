@@ -3066,6 +3066,29 @@
     return JSON.parse(JSON.stringify({ workId: row.workId, workName: row.workName, station: row.stationName || row.station, payer: cfg.payer || "Lava Car", payerDoc: cfg.payerDoc || "", months,
       totals: { kwh: months.reduce((a, m) => a + m.kwh, 0), amount: months.reduce((a, m) => a + m.amount, 0), paid: months.filter(m => m.paidAt).reduce((a, m) => a + m.amount, 0) } }));
   }
+  // Contas a receber (20/12/2026): reembolso de energia cobrado e ainda não recebido (usuário: "o cara do Lava
+  // Rápido não pagou ainda os 240 … tem que aparecer na plataforma"). Sai da lista ao marcar recebido.
+  function energyReceivables(today) {
+    fv2Ensure();
+    const DAY = 86400000, seen = new Set(), list = [];
+    const t0 = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 12);
+    FV2.rows.filter(r => r.included).forEach(row => {
+      const cfg = fv2EnergyReimbConfig(row);
+      Object.keys(cfg?.months || {}).filter(isPlausibleMonthKey).forEach(mk => {
+        const m = cfg.months[mk] || {}, station = row.stationName || row.station || "";
+        if (m.paidAt || !(n0(m.kwh) > 0)) return;
+        const key = `${row.workId}|${normalizeStationForCompare(station)}|${mk}`;
+        if (seen.has(key)) return;
+        seen.add(key);
+        const r = fv2EnergyReimbFor(row, mk);
+        const due = /^\d{4}-\d{2}-\d{2}$/.test(m.dueDate || "") ? m.dueDate : "";
+        const days = due ? Math.round((new Date(`${due}T12:00:00`) - t0) / DAY) : null;
+        list.push({ id: `reimb-${row.workId}-${mk}`, kind: "energyReimb", payer: cfg.payer || "Lava Car", workId: row.workId, workName: row.workName || "", station,
+          competence: mk, kwh: n0(m.kwh), rate: r ? r.rate : 0, amount: r ? r.amount : 0, dueDate: due, days, overdue: days !== null && days < 0, note: m.note || "" });
+      });
+    });
+    return list.sort((a, b) => (a.dueDate || "9999").localeCompare(b.dueDate || "9999") || a.competence.localeCompare(b.competence));
+  }
   const fmtPctPlain = v => `${String(Math.round(n0(v) * 100) / 100).replace(".", ",")}%`;
   // Repasses à área de todos os meses, por mês de vencimento. Calcular uma vez e filtrar por mês: refazer a
   // conta de área de todos os carregadores para cada mês deixava Contas a pagar ~1 s mais lenta.
@@ -3172,6 +3195,10 @@
     bills.forEach(b => { totals[b.bucket].count += 1; totals[b.bucket].amount += b.amount; });
     const nextBill = bills.find(b => b.days >= 0) || null;
 
+    // 1b) Contas a receber: reembolso de energia (lava car etc.) cobrado e não recebido.
+    let receivables = [];
+    try { receivables = energyReceivables(today); } catch (err) { console.warn("[contas a receber]", err.message); }
+
     // 2) Distribuição aos cotistas: aprovada e ainda não paga; meses sem imposto lançado.
     let inv = null;
     try { inv = investorDistribution(); } catch (_) {}
@@ -3238,7 +3265,8 @@
     const counts = { critico: 0, atencao: 0, info: 0 };
     bills.forEach(b => { counts[billLevel(b)] += 1; });
     items.forEach(i => { counts[i.level] += 1; });
-    return { generatedAt: now.toISOString(), today: ymd(today), bills, totals, nextBill, items, counts, lastRecharge: newest ? new Date(newest).toISOString() : null };
+    receivables.forEach(r => { if (r.days !== null && r.days <= 0) counts.critico += 1; else if (r.days !== null && r.days <= 7) counts.atencao += 1; });
+    return { generatedAt: now.toISOString(), today: ymd(today), bills, totals, nextBill, items, counts, receivables, lastRecharge: newest ? new Date(newest).toISOString() : null };
   }
 
   // Contas pagas (controle): tudo o que foi marcado como pago — custos da matriz e pagamentos
@@ -3534,7 +3562,7 @@
     return { list: out, total: out.reduce((s, p) => s + p.amount, 0) };
   }
 
-  window.UBY_MOTOR_API = { energyReimbursement, recarregar, onHistoryUpdated, withUntil, alerts, paidBills, allBills, places, placeView, revenuePerKw, stationRevenuePerKw, waitForReady, energyInvoices, areaAccount, clubData, clubParseSheet, clubSyncForm, loadFull, status, months, monthName, command, companyResults, dayTracking, stations, stationDetail, works, usage, networkConfig,
+  window.UBY_MOTOR_API = { energyReimbursement, energyReceivables, recarregar, onHistoryUpdated, withUntil, alerts, paidBills, allBills, places, placeView, revenuePerKw, stationRevenuePerKw, waitForReady, energyInvoices, areaAccount, clubData, clubParseSheet, clubSyncForm, loadFull, status, months, monthName, command, companyResults, dayTracking, stations, stationDetail, works, usage, networkConfig,
     financeStations, stationFinance, destinations, financeReports,
     finance, financeMonths, investorDistribution, matrix, payments, financeDocuments, openFinanceDocument,
     customerRegistry, clientIntelligence, clientRanking, customerWatch, clientTrends, newClients, customerDirectory, customerProfile, compare, compareOptions, pricingBase, club, financeV2, financeV2Parity, financeV2Impact,
