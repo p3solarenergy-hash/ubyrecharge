@@ -6,18 +6,22 @@ import webpush from "npm:web-push@3.6.7";
 //   e "agenda" (a tela guarda as contas a vencer e os avisos urgentes calculados pelo motor).
 // - Agendamento (pg_cron, cabeçalho x-uby-cron = uby_cron_keys 'uby-push'):
 //   "diario" manda o resumo do dia (vencidas, hoje, próximos 3 dias e urgentes) aos aparelhos da equipe interna;
-//   "robo" avisa quando o robô das recargas (Spott/Raio) parou ou deu erro, e quando voltou.
+//   "robo" avisa quando o robô das recargas (Spott/Raio) parou ou deu erro, e quando voltou;
+//   "vencimentos" avisa uma vez por dia os seguros e garantias que vencem (tabela uby_seguros).
 // v5 (26/11/2026): agenda + resumo diário. Antes só havia o teste.
 // v6 (19/12/2026): aviso do robô parado.
 // v7 (20/12/2026): só a equipe interna (perfil admin ou engenharia) se inscreve, grava a agenda
 //   e recebe o resumo e o aviso do robô; o perfil é conferido de novo na hora de cada envio.
+// v8 (21/12/2026): ação "vencimentos" (seguros e garantias a vencer, 8h05 de Brasília).
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "content-type, authorization, apikey, x-client-info", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 const DEFAULT_SUBJECT = "https://ubyrecharge.net.br/nova/";
 const TABLE = "uby_push_subscriptions";
 const VAPID_TABLE = "uby_push_vapid";
 const AGENDA = "uby_push_agenda";
 const ROBO = "uby_robo_alerta";
+const SEGUROS = "uby_seguros";
 const HOME = "./index.html#/avisos";
+const SEGUROS_URL = "./index.html#/seguros";
 const IMPORTAR = "./index.html#/importar";
 // Mesma regra de private.can_access_obra_app(): cotista e área parceira só veem os próprios documentos.
 const PERFIS_INTERNOS = ["admin", "engenharia"];
@@ -217,6 +221,72 @@ async function roboAviso(supabase: SupabaseClient, body: Record<string, unknown>
   return { ok: r.sent > 0, situacao: situacao.chave, ...r };
 }
 
+type Seguro = { id: string; tipo: string; descricao: string; garante: string; coberto: string; vence: string; renovado_por?: string | null; encerrado_em?: string | null; ultimo_marco?: string | null; ultimo_aviso_dia?: string | null };
+
+// Marco do item hoje. Seguro: 30, 7, 0 dias e vencido; garantia: só o último mês. Renovado, encerrado ou
+// garantia dada a cliente (coberto diferente de UBY/P3) nunca avisa. Cadastrado já dentro de um marco recebe só o dele.
+function marcoSeguro(s: Seguro, today: string): "30" | "7" | "0" | "vencido" | null {
+  if (s.renovado_por || s.encerrado_em || !["UBY", "P3"].includes(text(s.coberto))) return null;
+  const d = daysUntil(s.vence, today);
+  if (s.tipo === "seguro") return d < 0 ? "vencido" : d === 0 ? "0" : d <= 7 ? "7" : d <= 30 ? "30" : null;
+  return d >= 0 && d <= 30 ? "30" : null;
+}
+
+// Vencido repete toda segunda-feira (uma vez por dia); os demais marcos avisam uma única vez.
+function deveAvisar(s: Seguro, marco: string | null, today: string): boolean {
+  if (!marco) return false;
+  if (marco === "vencido") return new Date(`${today}T12:00:00Z`).getUTCDay() === 1 && s.ultimo_aviso_dia !== today;
+  return marco !== s.ultimo_marco;
+}
+
+const dataBR = (iso: string) => iso.slice(0, 10).split("-").reverse().join("/");
+
+function mensagemSeguros(lista: Array<{ s: Seguro; marco: string }>, today: string) {
+  const linha = ({ s, marco }: { s: Seguro; marco: string }) => {
+    const nome = `${s.descricao}${s.coberto === "P3" ? " (P3)" : ""}`;
+    const d = daysUntil(s.vence, today);
+    if (s.tipo !== "seguro") return `${nome}: último mês para acionar ${s.garante} (vence ${dataBR(s.vence)})`;
+    if (marco === "vencido") return `${nome} venceu há ${-d} dias, sem renovação`;
+    if (marco === "0") return `${nome} vence hoje`;
+    return `${nome} vence em ${d} dias (${dataBR(s.vence)})`;
+  };
+  let title = `UBY · ${lista.length} vencimentos`;
+  if (lista.length === 1) {
+    const { s, marco } = lista[0];
+    const d = daysUntil(s.vence, today);
+    title = s.tipo !== "seguro" ? `UBY · garantia acaba em ${d} dias` : marco === "vencido" ? "UBY · seguro vencido" : marco === "0" ? "UBY · seguro vence hoje" : `UBY · seguro vence em ${d} dias`;
+  }
+  return { title, body: lista.map(linha).join("\n"), url: SEGUROS_URL, tag: "uby-seguros" };
+}
+
+// Aviso diário de seguros e garantias. As marcas (ultimo_marco / ultimo_aviso_dia) só são gravadas depois de um envio de verdade.
+async function segurosAviso(supabase: SupabaseClient, body: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const today = todaySP();
+  const { data, error } = await supabase.from(SEGUROS)
+    .select("id,tipo,descricao,garante,coberto,vence,renovado_por,encerrado_em,ultimo_marco,ultimo_aviso_dia")
+    .is("renovado_por", null).is("encerrado_em", null).in("coberto", ["UBY", "P3"]);
+  if (error) throw error;
+  const lista: Array<{ s: Seguro; marco: string }> = [];
+  for (const s of (data || []) as Seguro[]) {
+    const marco = marcoSeguro(s, today);
+    if (marco && deveAvisar(s, marco, today)) lista.push({ s, marco });
+  }
+  if (!lista.length) return { ok: true, motivo: "nada a avisar hoje" };
+  lista.sort((a, b) => a.s.vence.localeCompare(b.s.vence));
+  const msg = mensagemSeguros(lista, today);
+  if (body.simular) return { ok: true, simulado: true, mensagem: msg, itens: lista.length };
+  const subs = await destinatarios(supabase);
+  if (!subs.length) return { ok: true, motivo: "nenhum aparelho inscrito" };
+  const r = await sendAll(supabase, subs as any, msg, await vapid(supabase));
+  if (r.sent) {
+    for (const { s, marco } of lista) {
+      const { error: upErr } = await supabase.from(SEGUROS).update({ ultimo_marco: marco, ultimo_aviso_dia: today }).eq("id", s.id);
+      if (upErr) throw upErr;
+    }
+  }
+  return { ok: r.sent > 0, ...r, itens: lista.length };
+}
+
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (request.method !== "POST") return reply({ ok: false, error: "Use POST." }, 405);
@@ -232,6 +302,7 @@ Deno.serve(async (request) => {
       const { data: senha } = await supabase.from("uby_cron_keys").select("chave").eq("nome", "uby-push").maybeSingle();
       if (!senha?.chave || cronHeader !== senha.chave) return reply({ ok: false, error: "não autorizado" }, 403);
       if (action === "robo") return reply(await roboAviso(supabase, body));
+      if (action === "vencimentos") return reply(await segurosAviso(supabase, body));
       if (action !== "diario") return reply({ ok: false, error: "Ação desconhecida." }, 400);
       const today = todaySP();
       const { data: ag, error: agErr } = await supabase.from(AGENDA).select("payload,updated_at,last_digest_day").eq("id", 1).maybeSingle();
