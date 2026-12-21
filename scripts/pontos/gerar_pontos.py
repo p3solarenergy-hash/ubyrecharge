@@ -37,6 +37,7 @@ PONTOS = [
         ],
         "maps": "https://maps.app.goo.gl/BziUxpxHEzAvSBHGA",
         "resumo": "Recarga rápida 60 kW DC (CCS2), 24 horas.",
+        "desc": "Av. Robert Koch, 10, Londrina/PR. Recarga rápida 60 kW DC (CCS2), 24 horas. Pague pelo app SPOTT.",
     },
     {
         "slug": "central-jk",
@@ -54,6 +55,7 @@ PONTOS = [
         "maps": "https://www.google.com/maps/search/?api=1&query="
         + urllib.parse.quote_plus("Posto Central, Av. Juscelino Kubitschek, 1395, Londrina - PR"),
         "resumo": "Recarga rápida 80 kW DC (CCS2) e 22 kW AC (Tipo 2), 24 horas.",
+        "desc": "Av. Juscelino Kubitschek, 1395, Londrina/PR. 80 kW DC (CCS2) e 22 kW AC (Tipo 2), 24 horas. App SPOTT.",
     },
     {
         "slug": "shopping-aurora",
@@ -72,6 +74,7 @@ PONTOS = [
         "maps": "https://www.google.com/maps/search/?api=1&query="
         + urllib.parse.quote_plus("Aurora Shopping, Av. Ayrton Senna da Silva, 400, Londrina - PR"),
         "resumo": "5 carregadores DC de 30 kW e 2 AC de 22 kW no 1º subsolo, no horário do shopping.",
+        "desc": "Av. Ayrton Senna da Silva, 400, 1º subsolo, Londrina/PR. 5 DC de 30 kW e 2 AC de 22 kW. App SPOTT.",
     },
 ]
 
@@ -83,7 +86,7 @@ def titulo(p):
 
 
 def descricao(p):
-    return f"{p['endereco']}, {p['cidade']}. {p['resumo']} Carregue e pague pelo app SPOTT."
+    return p["desc"]
 
 
 # ---------------------------------------------------------------- arte Open Graph
