@@ -1,6 +1,7 @@
 # Seguros e garantias (vencimentos) — desenho
 
-Data: 21/12/2026 · Status: rascunho, aguardando aprovação do usuário
+Data: 21/12/2026 · Status: aprovado pelo usuário em 21/12 (depois de ver a prévia das telas)
+Prévia das telas (dados de exemplo): https://claude.ai/artifact/FsipVbPbrZX5yjLpzdMZzs
 
 ## Por quê
 
@@ -140,7 +141,8 @@ Linha no topo: "Em garantia até dd/mm/aaaa · <quem garante> · <contato>" e "S
 dd/mm/aaaa". Vale o item que cobre aquele carregador por qualquer caminho da abrangência (o próprio
 carregador, a obra inteira ou toda a rede). A cobertura é lida **pelas datas** (a vigência inclui
 hoje), não pela situação: um seguro renovado antes da hora continua mostrando a apólice que está valendo.
-Sem nada vigente: "Sem garantia nem seguro cadastrados", com link para cadastrar.
+Seguro que venceu sem renovar: cartão vermelho "Seguro vencido em dd/mm/aaaa · <seguradora> · renovar" (aprovado na prévia).
+Sem nada cadastrado: "Sem garantia nem seguro cadastrados", com link para cadastrar.
 Aparece nas duas páginas do carregador: `#/parametros/carregador/…` e `#/financeiro/estacao/…`
 (a que `UBY.stationHref` abre).
 
