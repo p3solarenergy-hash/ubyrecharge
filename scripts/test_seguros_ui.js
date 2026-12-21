@@ -34,6 +34,8 @@ assert(/<span class="seg-emp">UBY<\/span>[^]*DC 60 kW/.test(central), 'empresa n
 const p3 = S.p3BlocoHtml();
 assert(p3.includes('Instalação Jardins') && !p3.includes('Seguro Aurora') && p3.includes('Mais 1 item'));
 assert.deepStrictEqual(['uby', 'hybrid', 'management_only', 'p3_society', 'third_party_management'].map(S.donoDoModelo), ['UBY', 'UBY', 'P3', 'P3', '']);
+assert.strictEqual(S.donoDoModelo(undefined), 'UBY');
+assert.strictEqual(S.donoDoModelo(''), 'UBY');
 // texto de usuário escapado
 S._definir([{ id: 'x', tipo: 'garantia_equipamento', descricao: '<b>x</b>', garante: '<i>y</i>', contato: '<u>z</u>', coberto: 'UBY', locais: [{ work_id: '1', station: '' }], inicio: '2026-01-01', vence: '2026-12-25' }]);
 const esc = S.carimboHtml({ workId: '1', station: 'A', model: 'uby' }) + S.centralHtml();

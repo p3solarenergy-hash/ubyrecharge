@@ -43,7 +43,7 @@
   function _definir(r) { rows = r || []; erro = null; pendente = Promise.resolve(rows); }
 
   function donoDoModelo(model) {
-    if (model === "uby" || model === "hybrid") return "UBY";
+    if (!model || model === "uby" || model === "hybrid") return "UBY";
     if (model === "management_only" || model === "p3_society") return "P3";
     return "";
   }
