@@ -876,3 +876,19 @@ html[data-theme="night"] .sx-panel{background:#0F1F38}
 
 /* Contato com o cliente (app/contato.js): histórico e mensagem lado a lado; empilha no celular */
 @media (max-width:760px){.contato-grid{grid-template-columns:1fr !important}}
+
+/* Seguros e garantias (app/seguros.js): carimbo do carregador, Central de avisos e bloco da P3 */
+.seg-card{display:block;margin:6px 0;padding:9px 12px;border-radius:10px;border:1px solid var(--uby-line);font-size:var(--fs-sm,13px);font-weight:700;text-decoration:none}
+.seg-card.ok{color:var(--uby-green);background:var(--uby-green-soft);border-color:var(--uby-green-soft)}
+.seg-card.bad{color:var(--uby-red);background:var(--uby-red-soft);border-color:var(--uby-red-soft)}
+.seg-card.neutral{color:var(--uby-muted);background:var(--uby-surface,#fff)}
+.seg-grupo h3{margin:12px 0 6px;font-size:13px}
+.seg-row{display:flex;align-items:center;gap:12px;margin:5px 0;padding:9px 12px;border-radius:10px;border-left:4px solid var(--uby-line);text-decoration:none;color:var(--uby-ink)}
+.seg-row.bad{background:var(--uby-red-soft);border-left-color:var(--uby-red)}
+.seg-row.warn{background:var(--uby-amber-soft);border-left-color:var(--uby-amber)}
+.seg-row.info{background:var(--uby-green-soft);border-left-color:var(--uby-blue)}
+.seg-row small{display:block;font-weight:400;color:var(--uby-ink);opacity:.8}
+.seg-main{flex:1;min-width:0}
+.seg-quando{text-align:right;font-weight:700;white-space:nowrap}
+.seg-emp{min-width:58px;padding:2px 7px;border-radius:999px;background:#fff;color:var(--uby-ink);font-size:var(--fs-xs,11px);font-weight:800;text-align:center}
+.seg-mais{margin:8px 0 0;color:var(--uby-muted);font-size:12.5px}
