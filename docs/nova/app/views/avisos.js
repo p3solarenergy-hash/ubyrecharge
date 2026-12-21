@@ -64,6 +64,29 @@
     </section>`;
   }
 
+  // Contas a receber: reembolso de energia cobrado (ex.: lava car no medidor) e ainda não recebido; vencidas em vermelho.
+  function receivablesSection(list) {
+    if (!list.length) return "";
+    const late = list.filter(r => r.overdue);
+    const sum = l => l.reduce((s, r) => s + r.amount, 0);
+    const rate = v => `R$ ${Number(v).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 6 })}/kWh`;
+    const link = r => `#/parametros/carregador/${encodeURIComponent(`${r.workId}|${r.station}`)}/sec:energia/${r.competence}`;
+    return `<section class="section"><div class="section-head"><div><p class="kicker">Contas a receber</p><h2>Em aberto para recebimento</h2>
+        <p>Reembolsos de energia cobrados de quem usa o medidor do carregador e ainda não recebidos. Saem daqui quando marcados como recebidos (Parâmetros → carregador → Energia).</p></div></div>
+      <div class="grid g3">
+        ${kpi("Vencido, sem pagamento", fmt.brl(sum(late)), `${fmt.int(late.length)} cobrança(s)`, "", late.length ? "bad" : "")}
+        ${kpi("Total em aberto", fmt.brl(sum(list)), `${fmt.int(list.length)} cobrança(s)`)}
+      </div>
+      <div class="table-wrap" style="margin-top:10px"><table><thead><tr><th>Vencimento</th><th>Quem deve</th><th>Referente a</th><th>Carregador</th><th class="num">Valor</th><th></th></tr></thead><tbody>
+        ${list.map(r => `<tr><td><strong>${r.dueDate ? esc(fmtDay(r.dueDate)) : "—"}</strong><br>${r.overdue ? `<span class="badge bad">${esc(when(r.days))}</span>` : `<small>${r.dueDate ? esc(when(r.days)) : "sem vencimento"}</small>`}</td>
+          <td><strong>${esc(r.payer)}</strong>${r.note ? `<br><small>${esc(r.note)}</small>` : ""}</td>
+          <td>Reembolso de energia de ${esc(monthName(r.competence))}<br><small>${fmt.kwh(r.kwh)}${r.rate ? ` × ${esc(rate(r.rate))}` : " · aguarda a fatura da Copel do mês"}</small></td>
+          <td>${esc(r.station)}${r.workName ? `<br><small>${esc(r.workName)}</small>` : ""}</td>
+          <td class="num"><strong>${r.amount ? fmt.brl(r.amount) : "—"}</strong></td>
+          <td><a class="btn" href="${esc(link(r))}">Marcar recebido →</a></td></tr>`).join("")}
+      </tbody></table></div></section>`;
+  }
+
   function render(target) {
     const a = UBY.data("alerts");
     const t = a.totals;
@@ -76,7 +99,7 @@
 
     target.innerHTML = `
       <div class="hero"><div><p class="eyebrow">Central de avisos · atualizada ${esc(fmt.dt(a.generatedAt))}</p><h1>Avisos e contas a vencer</h1>
-        <p class="lead">Tudo o que precisa de ação: contas vencidas e a vencer, repasses, faturas de energia, pagamento aos cotistas, fechamentos e carregadores sem recarga.</p></div>
+        <p class="lead">Tudo o que precisa de ação: contas vencidas e a vencer, valores a receber, repasses, faturas de energia, pagamento aos cotistas, fechamentos e carregadores sem recarga.</p></div>
         <div class="callout"><strong>${a.nextBill ? `Próxima conta: ${esc(fmtDay(a.nextBill.dueDate))}` : "Nenhuma conta a vencer"}</strong><small>${a.nextBill ? `${esc(a.nextBill.name)} · ${fmt.brl(a.nextBill.amount)}` : "Contas marcadas como pagas saem desta lista."}</small></div></div>
 
       <section class="section"><div class="section-head"><div><p class="kicker">Contas a pagar</p><h2>Por prazo</h2>
@@ -103,6 +126,8 @@
         : `<div class="note" style="margin-top:12px">Nenhuma conta ${ui.bucket ? "neste prazo" : "em aberto"}.</div>`}
         <p class="source-line">Para pagar, agendar no banco ou anexar o boleto: Contas a pagar (botão 📎 em cada conta). Conta agendada não conta como vencida. Contas de até 3 meses atrás não pagas continuam aparecendo como vencidas.</p>
       </section>
+
+      ${receivablesSection(a.receivables || [])}
 
       ${paidSection()}
 
