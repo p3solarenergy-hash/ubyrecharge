@@ -20,6 +20,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 88 88'%3E%3Crect width='88' height='88' rx='17' fill='%2300FF85'/%3E%3Cpath d='M53 8 45.5 38.5 62 39.5 34 79.5 41.5 49 24.5 49Z' fill='%230A1628'/%3E%3C/svg%3E">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
+<link rel="stylesheet" href="/assets/pontos/compartilhar.css?v=6d29b552">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -140,6 +141,9 @@
   /* 4 cards: 4 colunas (≥1200px), 2×2 (601–1199px) ou 1 coluna: nunca sobra buraco na grade */
   .stations{display:grid;grid-template-columns:repeat(4,1fr);gap:22px}
   .st{background:var(--bg2);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;display:flex;flex-direction:column;transition:transform .25s,border-color .25s,box-shadow .25s}
+  .st-acts{display:flex;gap:10px;align-items:center;margin-top:auto}
+  .st-acts .btn{flex:1}
+  .st h3 a:hover{color:var(--volt)}
   .st:hover{transform:translateY(-6px);border-color:var(--line2);box-shadow:0 30px 60px -30px rgba(0,0,0,.8)}
   /* Sem foto (arquivos da pasta fotos ainda não enviados) a faixa fica baixa; quando a foto carrega, ganha 16/10 (classe com-foto). */
   .st-media{position:relative;aspect-ratio:16/7;overflow:hidden;background:
@@ -560,57 +564,57 @@
     </div>
 
     <div class="stations">
-      <article class="st rv">
+      <article class="st rv" id="robert-koch">
         <div class="st-media">
           <img src="fotos/robert-koch.jpg" alt="Eletroposto UBY no Posto Robert Koch com carros elétricos carregando" loading="lazy" onload="this.parentNode.classList.add('com-foto')" onerror="this.remove()">
           <div class="ph"><svg viewBox="0 0 24 24" style="color:var(--volt)"><use href="#bolt"/></svg></div>
           <span class="pill pill-on"><span class="dot" style="width:6px;height:6px"></span>Ativo 24h</span>
         </div>
         <div class="st-body">
-          <h3>Posto Robert Koch</h3>
-          <div class="st-addr"><svg><use href="#pin"/></svg>Robert Koch, 10 · Londrina, PR</div>
+          <h3><a href="/pontos/robert-koch">Posto Robert Koch</a></h3>
+          <div class="st-addr"><svg><use href="#pin"/></svg>Av. Robert Koch, 10 · Londrina, PR</div>
           <div class="specs">
             <span class="spec"><b>60 kW</b> DC · CCS2</span>
             <span class="spec">2 conectores</span>
             <span class="spec">24h</span>
           </div>
-          <a class="btn btn-ghost" href="https://maps.app.goo.gl/BziUxpxHEzAvSBHGA" target="_blank" rel="noopener">Como chegar<svg><use href="#arrow"/></svg></a>
+          <div class="st-acts"><a class="btn btn-ghost" href="https://maps.app.goo.gl/BziUxpxHEzAvSBHGA" target="_blank" rel="noopener">Como chegar<svg><use href="#arrow"/></svg></a><button type="button" class="st-share" data-compartilhar="robert-koch" aria-label="Compartilhar Posto Robert Koch"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></g></svg></button></div>
         </div>
       </article>
 
-      <article class="st rv">
+      <article class="st rv" id="central-jk">
         <div class="st-media">
           <img src="fotos/central-jk.jpg" alt="Eletroposto UBY no Posto Central da Av. JK com carros elétricos carregando" loading="lazy" onload="this.parentNode.classList.add('com-foto')" onerror="this.remove()">
           <div class="ph"><svg viewBox="0 0 24 24" style="color:var(--volt)"><use href="#bolt"/></svg></div>
           <span class="pill pill-on"><span class="dot" style="width:6px;height:6px"></span>Ativo 24h</span>
         </div>
         <div class="st-body">
-          <h3>Posto Central · Av. JK</h3>
-          <div class="st-addr"><svg><use href="#pin"/></svg>Av. Juscelino Kubitschek · Londrina, PR</div>
+          <h3><a href="/pontos/central-jk">Posto Central · Av. JK</a></h3>
+          <div class="st-addr"><svg><use href="#pin"/></svg>Av. Juscelino Kubitschek, 1395 · Londrina, PR</div>
           <div class="specs">
             <span class="spec"><b>80 kW</b> DC · CCS2 · 2 conectores</span>
             <span class="spec"><b>22 kW</b> AC · Tipo 2</span>
             <span class="spec">24h</span>
           </div>
-          <a class="btn btn-ghost" href="https://www.google.com/maps/search/?api=1&query=Posto+Central+Av.+Juscelino+Kubitschek+Londrina+PR" target="_blank" rel="noopener">Como chegar<svg><use href="#arrow"/></svg></a>
+          <div class="st-acts"><a class="btn btn-ghost" href="https://www.google.com/maps/search/?api=1&query=Posto+Central+Av.+Juscelino+Kubitschek+Londrina+PR" target="_blank" rel="noopener">Como chegar<svg><use href="#arrow"/></svg></a><button type="button" class="st-share" data-compartilhar="central-jk" aria-label="Compartilhar Posto Central JK"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></g></svg></button></div>
         </div>
       </article>
 
-      <article class="st rv">
+      <article class="st rv" id="shopping-aurora">
         <div class="st-media">
           <img src="fotos/shopping-aurora.jpg" alt="Eletropostos UBY no estacionamento do Shopping Aurora" loading="lazy" onload="this.parentNode.classList.add('com-foto')" onerror="this.remove()">
           <div class="ph"><svg viewBox="0 0 24 24" style="color:var(--volt)"><use href="#bolt"/></svg></div>
           <span class="pill pill-on"><span class="dot" style="width:6px;height:6px"></span>Ativo</span>
         </div>
         <div class="st-body">
-          <h3>Shopping Aurora</h3>
-          <div class="st-addr"><svg><use href="#pin"/></svg>Aurora Shopping · Londrina, PR</div>
+          <h3><a href="/pontos/shopping-aurora">Shopping Aurora</a></h3>
+          <div class="st-addr"><svg><use href="#pin"/></svg>Av. Ayrton Senna da Silva, 400 · 1º subsolo · Londrina, PR</div>
           <div class="specs">
             <span class="spec"><b>5 × 30 kW</b> DC · CCS2</span>
             <span class="spec"><b>22 kW</b> AC · Tipo 2 · 2 conectores</span>
             <span class="spec">Horário do shopping</span>
           </div>
-          <a class="btn btn-ghost" href="https://www.google.com/maps/search/?api=1&query=Aurora+Shopping+Londrina+PR" target="_blank" rel="noopener">Como chegar<svg><use href="#arrow"/></svg></a>
+          <div class="st-acts"><a class="btn btn-ghost" href="https://www.google.com/maps/search/?api=1&query=Aurora+Shopping+Londrina+PR" target="_blank" rel="noopener">Como chegar<svg><use href="#arrow"/></svg></a><button type="button" class="st-share" data-compartilhar="shopping-aurora" aria-label="Compartilhar Shopping Aurora"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></g></svg></button></div>
         </div>
       </article>
 
@@ -992,7 +996,7 @@
           <a href="https://maps.app.goo.gl/BziUxpxHEzAvSBHGA" target="_blank" rel="noopener" aria-label="Google Maps"><svg><use href="#pin"/></svg></a>
         </div>
       </div>
-      <div><h4>Pontos</h4><ul><li><a href="#pontos">Posto Robert Koch</a></li><li><a href="#pontos">Posto Central · JK</a></li><li><a href="#pontos">Shopping Aurora</a></li></ul></div>
+      <div><h4>Pontos</h4><ul><li><a href="/pontos/robert-koch">Posto Robert Koch</a></li><li><a href="/pontos/central-jk">Posto Central · JK</a></li><li><a href="/pontos/shopping-aurora">Shopping Aurora</a></li></ul></div>
       <div><h4>Recarga</h4><ul><li><a href="#como-funciona">Como funciona</a></li><li><a href="#tempo">Tempo de recarga</a></li><li><a href="#app">App SPOTT</a></li><li><a href="#cashback">Cashback de dezembro</a></li><li><a href="#clube">Clube UBY</a></li><li><a href="#faq">Dúvidas</a></li></ul></div>
       <div><h4>Contato</h4><ul><li><a href="https://wa.me/5543988281585" target="_blank" rel="noopener">WhatsApp</a></li><li><a href="https://www.instagram.com/uby.recharge" target="_blank" rel="noopener">Instagram</a></li><li><a href="#empresas">Para empresas</a></li><li><a href="investidores.html">Seja investidor</a></li></ul></div>
     </div>
@@ -1170,5 +1174,7 @@
   });
 })();
 </script>
+<script src="/assets/pontos/dados.js?v=6d29b552"></script>
+<script src="/assets/pontos/compartilhar.js?v=6d29b552" defer></script>
 </body>
 </html>
