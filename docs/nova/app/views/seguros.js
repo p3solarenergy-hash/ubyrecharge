@@ -28,7 +28,9 @@
     (itens || []).forEach(i => { const s = R().situacao(i, hoje); if (s in k) k[s]++; });
     return k;
   }
-  window.UBY_SEGUROS_VIEW = { filtrar, kpis };
+  // Só o cadastro novo não depende da lista: nele nunca se re-renderiza (apagaria o que está sendo digitado).
+  const esperaLista = acao => acao !== "novo";
+  window.UBY_SEGUROS_VIEW = { filtrar, kpis, esperaLista };
 
   // ---------- apoio ----------
   function estacoes() {
@@ -162,8 +164,9 @@
   function lerForm(q, id) {
     const v = s => q(s).value.trim(), opt = s => v(s) || null;
     const cob = q("#sgCob").value;
+    const p3 = q("#sgP3").checked;
     const row = {
-      tipo: q("#sgTipo").value, descricao: v("#sgDesc"), garante: v("#sgGarante"), garante_p3: q("#sgP3").checked,
+      tipo: q("#sgTipo").value, descricao: v("#sgDesc"), garante: v("#sgGarante") || (p3 ? "P3" : ""), garante_p3: q("#sgP3").checked,
       coberto: cob, cliente: cob === "cliente" ? v("#sgCliente") : null, toda_rede: q("#sgRede").checked,
       locais: [...document.querySelectorAll("#sgLocais [data-loc]:checked")].map(c => ({ work_id: String(c.dataset.w), station: c.dataset.s || "" })),
       contato: opt("#sgContato"), numero: opt("#sgNum"), inicio: q("#sgIni").value, vence: q("#sgVence").value,
@@ -291,7 +294,7 @@
   // ---------- rota ----------
   function render(target, params) {
     const p = params || window.UBY.state.params || [], [acao, id] = p;
-    if (S().lista() === null) {
+    if (S().lista() === null && esperaLista(acao)) {
       S().carregar().then(() => { if (location.hash.startsWith("#/seguros")) window.UBY.rerender(); });
     }
     const pronto = S().lista() !== null, erroLeitura = S().erro && S().erro();

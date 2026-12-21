@@ -27,6 +27,8 @@ assert.deepStrictEqual(ids(V.filtrar(itens, 'uby', {}, H)), ['a', 'c']);
 assert.deepStrictEqual(ids(V.filtrar(itens, 'todas', { mostrarFechados: true }, H)), ['r', 'd', 'a', 'b', 'c']);
 assert.deepStrictEqual(ids(V.filtrar(itens, 'todas', { tipo: 'seguro' }, H)), ['a']);
 assert.deepStrictEqual(V.kpis(V.filtrar(itens, 'todas', {}, H), H), { vencido: 1, ate7: 1, ate30: 0, ate90: 1, vigente: 0 });
+assert.strictEqual(V.esperaLista('novo'), false);
+assert(V.esperaLista('editar') && V.esperaLista('item') && V.esperaLista(undefined));
 const shell = fs.readFileSync(path.join(__dirname, '../docs/nova/app/shell.js'), 'utf8');
 assert(shell.includes('{ id: "seguros", label: "Seguros e garantias", type: "view" }') && shell.includes('["#/seguros/p3", "Seguros e garantias"]'));
 console.log('seguros_view: ok');
