@@ -61,8 +61,9 @@ insert into cron.job values ('uby-push-resumo-diario', '0 11 * * *', 'select net
     // sem delete: encerrar em vez de apagar
     assert.throws(() => comoUsuario(ENG, `delete from uby_seguros`));
     assert.strictEqual(q(`select count(*) from uby_seguros`), '1');
-    // atualizado_em muda no update
-    q(`update uby_seguros set atualizado_em = '2020-01-01'`);
+    // atualizado_em muda no update (sentinela gravada com o gatilho desligado)
+    q(`alter table uby_seguros disable trigger uby_seguros_atualizado; update uby_seguros set atualizado_em = '2020-01-01'; alter table uby_seguros enable trigger uby_seguros_atualizado`);
+    assert.strictEqual(q(`select atualizado_em < '2021-01-01' from uby_seguros`), 't');
     comoUsuario(ENG, `update uby_seguros set observacao = 'ok'`);
     assert.strictEqual(q(`select atualizado_em > '2021-01-01' from uby_seguros`), 't');
     // regras da tabela
@@ -87,6 +88,15 @@ insert into cron.job values ('uby-push-resumo-diario', '0 11 * * *', 'select net
     assert.strictEqual(q(`select schedule from cron.job where jobname = 'uby-push-seguros'`), '5 11 * * *');
     assert(q(`select command from cron.job where jobname = 'uby-push-seguros'`).includes('{"action":"vencimentos"}'));
     assert.strictEqual(q(`select count(*) from cron.job`), '2');
+    assert(!q(`select command from cron.job where jobname = 'uby-push-seguros'`).includes('diario'));
+    // comando diario com outra formatacao: nao agenda (senao mandaria o resumo diario duas vezes)
+    const cmdOk = q(`select command from cron.job where jobname = 'uby-push-resumo-diario'`);
+    q(`delete from cron.job where jobname = 'uby-push-seguros'; update cron.job set command = replace(command, '{"action":"diario"}', '{"action": "diario"}') where jobname = 'uby-push-resumo-diario'`);
+    q(arquivo);
+    assert.strictEqual(q(`select count(*) from cron.job where jobname = 'uby-push-seguros'`), '0');
+    q(`update cron.job set command = '${cmdOk.replace(/'/g, "''")}' where jobname = 'uby-push-resumo-diario'`);
+    q(arquivo);
+    assert.strictEqual(q(`select count(*) from cron.job where jobname = 'uby-push-seguros'`), '1');
     // helper fechado para anon
     assert.strictEqual(q(`select has_function_privilege('anon', 'private.uby_equipe_interna()', 'execute')`), 'f');
     assert.strictEqual(q(`select has_function_privilege('authenticated', 'private.uby_equipe_interna()', 'execute')`), 't');

@@ -136,15 +136,21 @@ begin
 end $$;
 
 -- Mesmo cabeçalho do resumo diário (uby-push-resumo-diario); só muda a ação.
+-- Só agenda se o comando do resumo diário trouxer exatamente {"action":"diario"}: com outra
+-- formatação o replace não trocaria nada e o resumo diário sairia duas vezes por dia.
 do $$
+declare
+  cmd text;
 begin
   if exists (select 1 from pg_namespace where nspname = 'cron') then
-    if exists (select 1 from cron.job where jobname = 'uby-push-resumo-diario') then
-      perform cron.unschedule('uby-push-seguros') where exists (select 1 from cron.job where jobname = 'uby-push-seguros');
-      perform cron.schedule('uby-push-seguros', '5 11 * * *',
-        (select replace(command, '{"action":"diario"}', '{"action":"vencimentos"}') from cron.job where jobname = 'uby-push-resumo-diario'));
-    else
+    select command into cmd from cron.job where jobname = 'uby-push-resumo-diario';
+    if cmd is null then
       raise notice 'Job uby-push-resumo-diario não existe: crie o resumo diário antes e rode este arquivo de novo para agendar uby-push-seguros.';
+    elsif position('{"action":"diario"}' in cmd) = 0 then
+      raise notice 'O comando de uby-push-resumo-diario não traz {"action":"diario"} exatamente assim: uby-push-seguros NÃO foi agendado. Agende à mão trocando a ação por vencimentos.';
+    else
+      perform cron.unschedule('uby-push-seguros') where exists (select 1 from cron.job where jobname = 'uby-push-seguros');
+      perform cron.schedule('uby-push-seguros', '5 11 * * *', replace(cmd, '{"action":"diario"}', '{"action":"vencimentos"}'));
     end if;
   end if;
 end $$;
