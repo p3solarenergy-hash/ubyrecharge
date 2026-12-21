@@ -125,5 +125,5 @@
 
   function p3BlocoHtml() { return marcador("p3", "", ligado() ? p3Inner() : ""); }
 
-  global.UBY_SEGUROS = { carregar, lista, invalidar, donoDoModelo, carimboHtml, centralHtml, p3BlocoHtml, _definir };
+  global.UBY_SEGUROS = { carregar, lista, invalidar, donoDoModelo, carimboHtml, centralHtml, p3BlocoHtml, erro: () => erro, _definir };
 })(typeof window !== "undefined" ? window : globalThis);
