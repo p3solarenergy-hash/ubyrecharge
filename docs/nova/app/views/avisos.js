@@ -127,6 +127,8 @@
         <p class="source-line">Para pagar, agendar no banco ou anexar o boleto: Contas a pagar (botão 📎 em cada conta). Conta agendada não conta como vencida. Contas de até 3 meses atrás não pagas continuam aparecendo como vencidas.</p>
       </section>
 
+      ${window.UBY_SEGUROS ? UBY_SEGUROS.centralHtml() : ""}
+
       ${receivablesSection(a.receivables || [])}
 
       ${paidSection()}
