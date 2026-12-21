@@ -3,3 +3,8 @@
 # metrics or makes any outbound request.
 [functions.uby-whatsapp-daily-report]
 verify_jwt = false
+
+# Leitor do PC (pílula na tela): sem login; confere o token (segredo WIDGET_TOKEN)
+# dentro da função antes de ler qualquer dado.
+[functions.uby-widget]
+verify_jwt = false
