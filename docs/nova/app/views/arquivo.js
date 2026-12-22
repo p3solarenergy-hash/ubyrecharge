@@ -47,7 +47,7 @@
     target.querySelectorAll("[data-open]").forEach(b => b.onclick = async () => {
       b.disabled = true;
       try { const d = await bridge().documentHtml(b.dataset.open); UBY.reports.open(d.html); }
-      catch (err) { alert(err.message); }
+      catch (err) { UBY.toast(err.message, "err"); }
       b.disabled = false;
     });
   }

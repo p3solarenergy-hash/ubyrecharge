@@ -560,7 +560,7 @@
     target.querySelectorAll("[data-doc]").forEach(btn => btn.onclick = async () => {
       const win = window.open("", "_blank");
       try { const r = await UBY.state.api.openFinanceDocument(btn.dataset.doc); if (win) win.location.href = r.url; }
-      catch (err) { if (win) win.close(); alert(err.message); }
+      catch (err) { if (win) win.close(); UBY.toast(err.message, "err"); }
     });
 
     const stSel = target.querySelector("#finStation"); if (stSel) stSel.onchange = e => { ui.station = e.target.value; render(target, ["estacao"]); };

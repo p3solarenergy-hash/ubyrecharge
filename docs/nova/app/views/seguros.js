@@ -285,7 +285,7 @@
     };
     const enc2 = target.querySelector("#sgEncerrar");
     if (enc2) enc2.onclick = async () => {
-      const motivo = window.prompt("Por que não vai renovar? (opcional)");
+      const motivo = await UBY.prompt({ title: "Não renovar este seguro?", text: "Por quê? (opcional)", ok: "Encerrar" });
       if (motivo === null) return;
       enc2.disabled = true;
       try {

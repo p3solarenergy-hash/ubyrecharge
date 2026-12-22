@@ -139,9 +139,9 @@
     const sel = target.querySelector("#bkWork"); if (sel) sel.onchange = () => { ui.work = sel.value; render(target); };
     const retry = target.querySelector("#bkRetry");
     if (retry) retry.onclick = () => { if (ui.tab === "matriz") cache.matrix = null; else if (ui.tab === "diario") cache.snaps = null; else cache.history.delete(ui.work); render(target); };
-    target.querySelectorAll("[data-restore]").forEach(b => b.onclick = () => {
+    target.querySelectorAll("[data-restore]").forEach(b => b.onclick = async () => {
       const obra = works().find(w => w.id === ui.work)?.name || "esta obra";
-      if (!confirm(`RESTAURAR A BASE DE RECARGAS\n\nObra: ${obra}\nVoltar para a versão de: ${b.dataset.when} (${b.dataset.n} recargas)\n\nO que acontece: as recargas desta obra voltam a ser exatamente as daquela versão. O que foi importado depois dela sai da base.\n\nA versão atual é guardada antes e pode ser restaurada depois, nesta mesma lista.\n\nConfirma?`)) return;
+      if (!await UBY.confirm({ title: "Restaurar a base de recargas?", text: `${obra} volta para a versão de ${b.dataset.when} (${b.dataset.n} recargas).\nO que foi importado depois dela sai da base.\nA versão atual é guardada antes e pode ser restaurada nesta mesma lista.`, ok: "Restaurar", danger: true })) return;
       act(target, "Restauração da base", async () => {
         const w = await writer();
         const res = await w.restoreRechargeHistorySnapshot(ui.work, b.dataset.restore);
@@ -150,8 +150,8 @@
         return `Base restaurada: ${fmt.int(res.charges ?? 0)} recargas, ${fmt.int(res.files ?? 0)} planilhas. Os números estão sendo recalculados.`;
       });
     });
-    target.querySelectorAll("[data-mrestore]").forEach(b => b.onclick = () => {
-      if (!confirm(`RESTAURAR A MATRIZ FINANCEIRA\n\nVoltar para a versão de: ${b.dataset.when}\n\nO que acontece: custos centrais, cotas, cotistas, impostos e fechamentos voltam a ser os daquela versão. O que foi alterado depois dela se perde na matriz atual.\n\nA versão atual vai para o histórico antes e pode ser restaurada depois.\n\nConfirma?`)) return;
+    target.querySelectorAll("[data-mrestore]").forEach(b => b.onclick = async () => {
+      if (!await UBY.confirm({ title: "Restaurar a matriz financeira?", text: `Volta para a versão de ${b.dataset.when}: custos centrais, cotas, cotistas, impostos e fechamentos.\nO que foi alterado depois dela se perde na matriz atual.\nA versão atual vai para o histórico antes e pode ser restaurada depois.`, ok: "Restaurar", danger: true })) return;
       act(target, "Restauração da matriz", async () => {
         const w = await writer();
         const res = await w.restoreMatrixVersion(b.dataset.mrestore);

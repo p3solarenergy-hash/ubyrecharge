@@ -78,10 +78,10 @@
       // Usa o mesmo botão do topo (a casca aplica o tema, guarda a escolha e redesenha a tela).
       if ((b.dataset.themePick === "night") !== isNight()) document.getElementById("themeButton")?.click();
     });
-    target.querySelector("#ajLogout").onclick = () => { if (confirm("Sair da plataforma neste aparelho?")) document.getElementById("logoutButton")?.click(); };
+    target.querySelector("#ajLogout").onclick = async () => { if (await UBY.confirm({ title: "Sair da plataforma?", text: "Só neste aparelho.", ok: "Sair" })) document.getElementById("logoutButton")?.click(); };
     target.querySelector("#ajRefresh").onclick = () => { document.getElementById("refreshButton")?.click(); UBY.toast?.("Buscando os dados mais recentes na nuvem…"); };
-    target.querySelector("#ajClear").onclick = () => {
-      if (!confirm("Limpar a cópia local das recargas deste aparelho e recarregar a página?\n\nNada é apagado do banco: a cópia é baixada de novo em seguida. Se houver algo sendo digitado em outra tela, salve antes.")) return;
+    target.querySelector("#ajClear").onclick = async () => {
+      if (!await UBY.confirm({ title: "Limpar a cópia deste aparelho?", text: "Nada é apagado do banco: as recargas são baixadas de novo e a página recarrega.\nSe houver algo sendo digitado em outra tela, salve antes.", ok: "Limpar" })) return;
       LOCAL_CACHE.forEach(k => { try { localStorage.removeItem(k); } catch (_) {} });
       location.reload();
     };

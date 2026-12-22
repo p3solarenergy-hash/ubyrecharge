@@ -2235,19 +2235,20 @@
     const clr = box.querySelector("#bqClear"); if (clr) clr.onclick = () => { list.filter(x => x.state === "feito").forEach(x => URL.revokeObjectURL(x.url)); ui.bq = list.filter(x => x.state !== "feito"); bqPaint(target, w, data); };
     box.querySelectorAll("[data-bq-go]").forEach(b => b.onclick = () => bqLaunch(target, w, data, list.find(i => i.id === Number(b.dataset.bqGo))));
   }
-  function bqLaunch(target, w, data, x) {
+  async function bqLaunch(target, w, data, x) {
     if (!x) return;
     const f = x.f;
-    if (!(f.value > 0)) { alert("Informe o valor."); return; }
-    if (!x.dest) { alert("Escolha onde lançar: uma conta que já existe ou o carregador."); return; }
-    if (x.dest.startsWith("new:") && !/^\d{4}-\d{2}-\d{2}$/.test(f.due || f.paidAt || "")) { alert("Informe o vencimento (ou a data do pagamento)."); return; }
+    if (!(f.value > 0)) { UBY.toast("Informe o valor.", "warn"); return; }
+    if (!x.dest) { UBY.toast("Escolha onde lançar: uma conta que já existe ou o carregador.", "warn"); return; }
+    if (x.dest.startsWith("new:") && !/^\d{4}-\d{2}-\d{2}$/.test(f.due || f.paidAt || "")) { UBY.toast("Informe o vencimento (ou a data do pagamento).", "warn"); return; }
     const etw = x.dest.startsWith("new:") ? energyTwin(x, data.bills || []) : null;
     if (etw) x.dest = `bill:${etw.key}`;
     if (x.dest.startsWith("new:")) {
       const tgt = x.dest.slice(4), wid = tgt.split("::")[0], mk = (f.due || f.paidAt).slice(0, 7), kind = costKindOf(`${f.supplier} ${f.description} ${x.text || ""}`);
       const twin = kind >= 0 ? (data.bills || []).find(b => b.kind === "matriz" && String(b.workId) === wid && b.monthKey === mk && costKindOf(`${b.name} ${b.category}`) === kind) : null;
       if (twin) {
-        const attach = confirm(`${billCenter(twin)} já tem a conta "${twin.name}" (${fmt.brl(twin.amount)}) em ${mk.slice(5)}/${mk.slice(0, 4)}.\n\nOK = anexar este boleto a ela (o valor deste mês passa a ${fmt.brl(f.value)}).\nCancelar = criar uma conta nova separada.`);
+        const attach = await UBY.confirm({ title: "Esta conta já existe", text: `${billCenter(twin)} já tem "${twin.name}" (${fmt.brl(twin.amount)}) em ${mk.slice(5)}/${mk.slice(0, 4)}.\nAnexar: o boleto entra nela e o valor deste mês passa a ${fmt.brl(f.value)}.`, ok: "Anexar a ela", cancel: "Criar conta nova", dismiss: null });
+        if (attach === null) return; // fechou sem escolher: não lança nada
         if (attach) x.dest = `bill:${twin.key}`;
       }
     }
@@ -2486,10 +2487,10 @@
     target.querySelectorAll("[data-cf-sel]").forEach(cb => cb.onchange = () => { if (cb.checked) ui.cfSel.add(cb.dataset.cfSel); else ui.cfSel.delete(cb.dataset.cfSel); draw(target, w); });
     if ($("#cfAll")) $("#cfAll").onchange = e => { target.querySelectorAll("[data-cf-sel]").forEach(cb => { if (e.target.checked) ui.cfSel.add(cb.dataset.cfSel); else ui.cfSel.delete(cb.dataset.cfSel); }); draw(target, w); };
     if ($("#cfBulkClear")) $("#cfBulkClear").onclick = () => { ui.cfSel.clear(); draw(target, w); };
-    if ($("#cfBulkPay")) $("#cfBulkPay").onclick = () => {
+    if ($("#cfBulkPay")) $("#cfBulkPay").onclick = async () => {
       const date = $("#cfBulkDate")?.value || new Date().toISOString().slice(0, 10);
       const list = [...ui.cfSel].map(cBill).filter(b => b && !b.paid);
-      if (!list.length || !confirm(`Marcar ${list.length} conta(s) como pagas em ${fmtDay(date)}, com o valor previsto de cada uma (${fmt.brl(list.reduce((s, b) => s + b.amount, 0))})?`)) return;
+      if (!list.length || !await UBY.confirm({ title: `Marcar ${list.length} ${list.length === 1 ? "conta como paga" : "contas como pagas"}?`, text: `Em ${fmtDay(date)}, com o valor previsto de cada uma: ${fmt.brl(list.reduce((s, b) => s + b.amount, 0))} no total.`, ok: "Marcar pagas" })) return;
       run(target, w, `${list.length} conta(s) pagas em ${fmtDay(date)}`, async () => { for (const b of list) await setBillPaid(w, b, date); ui.cfSel.clear(); return "salvo"; });
     };
     if ($("#pmCentralMonth")) $("#pmCentralMonth").onchange = e => { if (/^\d{4}-\d{2}$/.test(e.target.value)) { ui.payMonth = e.target.value; ui.cPay = ""; draw(target, w); } };
@@ -2510,14 +2511,14 @@
     });
     target.querySelectorAll("[data-c-sched]").forEach(btn => btn.onclick = () => {
       const bill = cBill(btn.dataset.cSched); const date = target.querySelector("[data-c-sched-date]")?.value;
-      if (!bill || !/^\d{4}-\d{2}-\d{2}$/.test(date || "")) { alert("Informe a data do débito."); return; }
+      if (!bill || !/^\d{4}-\d{2}-\d{2}$/.test(date || "")) { UBY.toast("Informe a data do débito.", "warn"); return; }
       saveSched(bill, { date, at: new Date().toISOString().slice(0, 10), by: UBY.state.status?.user?.email || "" });
     });
     target.querySelectorAll("[data-c-unsched]").forEach(btn => btn.onclick = () => { const bill = cBill(btn.dataset.cUnsched); if (bill) saveSched(bill, null); });
     target.querySelectorAll("[data-c-doc-save]").forEach(btn => btn.onclick = () => {
       const bill = cBill(btn.dataset.cDocSave); const file = target.querySelector("[data-c-doc-file]")?.files?.[0];
       if (!bill) return;
-      if (!file) { alert("Escolha o arquivo (PDF ou imagem)."); return; }
+      if (!file) { UBY.toast("Escolha o arquivo (PDF ou imagem).", "warn"); return; }
       const type = target.querySelector("[data-c-doc-type]")?.value || "boleto", num = target.querySelector("[data-c-doc-num]")?.value || "";
       run(target, w, `Documento · ${bill.name}`, async () => {
         await w.UBY_SUPABASE.createFinanceDocument({
@@ -2535,7 +2536,7 @@
       const amt = target.querySelector("[data-c-amount]");
       if (amt) {
         const v = Math.round(Number(String(amt.value).replace(",", ".")) * 100) / 100;
-        if (!Number.isFinite(v) || v < 0) { alert("Informe o valor pago."); return; }
+        if (!Number.isFinite(v) || v < 0) { UBY.toast("Informe o valor pago.", "warn"); return; }
         opts.amount = v; opts.due = Number(amt.dataset.due); opts.diffMode = target.querySelector("[data-c-diff]")?.value;
       }
       ui.cPay = ""; ui.cPayDraft = null;
@@ -2548,17 +2549,17 @@
       const opts = (bill.kind === "area" || bill.kind === "matriz") && amount !== "" ? { amount: Number(amount), due: Number(bill.dueAmount ?? bill.amount), diffMode: "next" } : {};
       run(target, w, `${bill.name} pago em ${fmtDay(date)} (extrato)`, () => setBillPaid(w, bill, date, opts));
     });
-    target.querySelectorAll("[data-c-unpay]").forEach(btn => btn.onclick = () => {
+    target.querySelectorAll("[data-c-unpay]").forEach(btn => btn.onclick = async () => {
       const bill = cBill(btn.dataset.cUnpay); if (!bill) return;
-      if (!confirm(`Desfazer o pagamento de "${bill.name}"?`)) return;
+      if (!await UBY.confirm({ title: "Desfazer o pagamento?", text: `"${bill.name}" volta para em aberto.`, ok: "Desfazer", danger: true })) return;
       run(target, w, `${bill.name} reaberto`, () => setBillPaid(w, bill, ""));
     });
     // Contas a receber · reembolso de energia (lava car etc.): baixa com a data do recebimento.
-    target.querySelectorAll("[data-rb-recv]").forEach(btn => btn.onclick = () => {
+    target.querySelectorAll("[data-rb-recv]").forEach(btn => btn.onclick = async () => {
       let r = null;
       try { r = (UBY.state.api.energyReceivables(new Date()) || []).find(x => x.id === btn.dataset.rbRecv); } catch (_) {}
       if (!r) return;
-      const d = prompt(`Data em que ${r.payer} pagou o reembolso de ${r.competence} (AAAA-MM-DD):`, new Date().toISOString().slice(0, 10)) || "";
+      const d = await UBY.prompt({ title: "Reembolso recebido", text: `Data em que ${r.payer} pagou o reembolso de ${r.competence}.`, type: "date", value: new Date().toISOString().slice(0, 10) }) || "";
       if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
       run(target, w, `Reembolso de energia ${r.competence} recebido · ${r.payer}`, async () => {
         await saveChargerField(w, r.workId, r.station, r.workName, "energyReimb", cur => {
@@ -2606,7 +2607,7 @@
     target.querySelectorAll("[data-nf-copy]").forEach(btn => btn.onclick = async () => {
       const B = window.UBY_BANK, bank = data.bank || {}, m = btn.dataset.nfCopy;
       const text = B.nfText(B.inflowsByProvider(bank.transactions || [], bank.links || {}, m), UBY.state.api?.monthName?.(m) || m);
-      try { await navigator.clipboard.writeText(text); alert(`Copiado:\n\n${text}`); } catch (_) { window.prompt("Copie o texto:", text); }
+      try { await navigator.clipboard.writeText(text); UBY.alert({ title: "Texto copiado", text, ok: "Fechar" }); } catch (_) { UBY.alert({ title: "Copie o texto", copy: text, ok: "Fechar" }); }
     });
     target.querySelectorAll("[data-bank-nf-csv]").forEach(btn => btn.onclick = () => {
       const B = window.UBY_BANK, bank = data.bank || {};
@@ -2628,10 +2629,10 @@
       const id = sel.dataset.bankSrc, v = sel.value;
       saveLinks(`Entrada classificada como ${v}`, l => { l[id] = { ...(l[id] || {}), source: v }; }, () => syncTaxLines(w));
     });
-    target.querySelectorAll("[data-bank-del-st]").forEach(btn => btn.onclick = () => {
+    target.querySelectorAll("[data-bank-del-st]").forEach(btn => btn.onclick = async () => {
       const st = (data.bank?.statements || []).find(s => s.id === btn.dataset.bankDelSt); if (!st) return;
       const n = (data.bank?.transactions || []).filter(t => t.statementId === st.id).length;
-      if (!confirm(`Remover o extrato "${st.fileName || "extrato"}" (${fmtDay(st.from)} a ${fmtDay(st.to)}) e os ${n} lançamento(s) que ele trouxe? Contas já marcadas como pagas continuam pagas.`)) return;
+      if (!await UBY.confirm({ title: "Remover o extrato?", text: `"${st.fileName || "extrato"}" (${fmtDay(st.from)} a ${fmtDay(st.to)}) e os ${n} lançamento(s) que ele trouxe.\nContas já marcadas como pagas continuam pagas.`, ok: "Remover", danger: true })) return;
       let removed = 0;
       run(target, w, `Extrato ${st.fileName || ""} removido`, async () => {
         await w.UBY_SUPABASE.saveBankData(p => { const r = window.UBY_BANK.removeStatement(p, st.id); removed = r.removed; return r.payload; }, { acao: "remove_statement", arquivo: st.fileName, de: st.from, ate: st.to });
@@ -2677,12 +2678,12 @@
       const t = outRow(btn.dataset.bankConfirm); if (!t || !t.bills.length) return;
       run(target, w, "Conciliação", () => confirmTx(t, t.bills));
     });
-    if ($("#pmBankConfirmExact")) $("#pmBankConfirmExact").onclick = () => {
+    if ($("#pmBankConfirmExact")) $("#pmBankConfirmExact").onclick = async () => {
       const list = bankState(data).rec.outflows.filter(t => t.date.slice(0, 7) === ui.payMonth && t.state === "confirmar" && Math.abs(t.diff) <= 0.009);
-      if (!list.length || !confirm(`Confirmar ${list.length} pagamento(s) de valor exato? Cada conta fica paga na data do banco.`)) return;
+      if (!list.length || !await UBY.confirm({ title: `Confirmar ${list.length} ${list.length === 1 ? "pagamento" : "pagamentos"} de valor exato?`, text: "Cada conta fica paga na data do banco.", ok: "Confirmar" })) return;
       run(target, w, "Conciliação (valor exato)", async () => { const done = []; for (const t of list) done.push(await confirmTx(t, t.bills)); return `${done.length} conciliado(s)`; });
     };
-    target.querySelectorAll("[data-bank-link]").forEach(sel => sel.onchange = () => {
+    target.querySelectorAll("[data-bank-link]").forEach(sel => sel.onchange = async () => {
       const id = sel.dataset.bankLink, v = sel.value;
       if (!v) return;
       if (v === "__all") { ui.bankAll = id; draw(target, w); return; }
@@ -2692,7 +2693,7 @@
         ui.bankNew = id; ui.bankNewForm = h ? { name: h.name, supplier: h.supplier, category: h.category || "Outros custos" } : {};
         draw(target, w); return;
       }
-      if (v === "__ignore") { const note = prompt("Motivo (opcional): ex.: transferência entre contas, retirada de sócio", "") ; if (note === null) { sel.value = ""; return; } saveLinks("Saída marcada como não sendo conta", l => { l[id] = { ignore: true, note: note.trim() }; }); }
+      if (v === "__ignore") { const note = await UBY.prompt({ title: "Não é uma conta", text: "Motivo (opcional)", placeholder: "Ex.: transferência entre contas, retirada de sócio" }) ; if (note === null) { sel.value = ""; return; } saveLinks("Saída marcada como não sendo conta", l => { l[id] = { ignore: true, note: note.trim() }; }); }
       else { const t = outRow(id); if (!t) return; run(target, w, "Conciliação", () => confirmTx(t, [v])); }
     });
     target.querySelectorAll("[data-bn]").forEach(el => el.onchange = () => { ui.bankNewForm = { ...(ui.bankNewForm || {}), [el.dataset.bn]: el.value }; });
@@ -2702,7 +2703,7 @@
       const f = { category: "Internet / dados", name: tx.description, supplier: tx.description, ...(ui.bankNewForm || {}) };
       target.querySelectorAll("[data-bn]").forEach(el => { f[el.dataset.bn] = el.value; });
       const opt = schedTargets(w).find(o => o.value === f.target);
-      if (!opt || !String(f.name || "").trim()) { alert("Escolha o carregador e dê um nome à conta."); return; }
+      if (!opt || !String(f.name || "").trim()) { UBY.toast("Escolha o carregador e dê um nome à conta.", "warn"); return; }
       const mk = tx.date.slice(0, 7), value = Math.round(-tx.amount * 100) / 100;
       ui.bankNew = ""; ui.bankNewForm = null;
       run(target, w, `Conta "${f.name}" lançada e vinculada (${fmt.brl(value)})`, async () => {
@@ -2739,11 +2740,11 @@
       draw(target, w);
     };
     if ($("#pmPiMonth")) $("#pmPiMonth").onchange = e => { ui.piMonth = e.target.value; draw(target, w); };
-    if ($("#pmPiSave")) $("#pmPiSave").onclick = () => {
+    if ($("#pmPiSave")) $("#pmPiSave").onclick = async () => {
       const { c } = arCtx();
       const f = ui.piRead?.fields, rate = Number(f?.energyRate) || 0, mk = ui.piMonth;
       if (!(rate > 0) || !/^\d{4}-\d{2}$/.test(mk || "")) return;
-      if ((Object.keys(ui.edits).length || ui.rules) && !confirm("Há alterações não salvas em Por carregador. Descartar e gravar a tarifa da fatura?")) return;
+      if ((Object.keys(ui.edits).length || ui.rules) && !await UBY.confirm({ title: "Descartar as alterações?", text: "Há alterações não salvas em Por carregador. Elas se perdem e a tarifa da fatura é gravada.", ok: "Descartar e gravar", danger: true })) return;
       run(target, w, `Tarifa da fatura do posto · ${c.station} · ${mk}`, async () => {
         await resyncMatrix(w);
         await openCharger(w, c.key, mk);
@@ -2766,7 +2767,7 @@
     if ($("#pmRbSave")) $("#pmRbSave").onclick = () => {
       const c = rbCtx(), val = id => String($(id)?.value || "").trim();
       const mk = val("#pmRbMonth"), kwh = Number(val("#pmRbKwh").replace(",", ".")), rate = Number(val("#pmRbRate").replace(",", ".")) || 0;
-      if (!/^\d{4}-\d{2}$/.test(mk) || !(kwh > 0)) { alert("Informe a competência e os kWh reembolsados."); return; }
+      if (!/^\d{4}-\d{2}$/.test(mk) || !(kwh > 0)) { UBY.toast("Informe a competência e os kWh reembolsados.", "warn"); return; }
       const payer = val("#pmRbPayer") || "Lava Car", due = val("#pmRbDue"), note = val("#pmRbNote");
       run(target, w, `Reembolso de energia · ${c.station} · ${mk}`, async () => {
         await saveChargerField(w, c.workId, c.station, c.workName, "energyReimb", cur => {
@@ -2778,9 +2779,9 @@
       });
     };
     target.querySelectorAll("[data-rb-pdf]").forEach(b => b.onclick = () => { const c = rbCtx(); UBY.reports.reembolso(c.workId, c.station, b.dataset.rbPdf); });
-    target.querySelectorAll("[data-rb-paid]").forEach(b => b.onclick = () => {
+    target.querySelectorAll("[data-rb-paid]").forEach(b => b.onclick = async () => {
       const c = rbCtx(), mk = b.dataset.rbPaid, on = b.dataset.rbOn === "1";
-      const d = on ? (prompt("Data do recebimento (AAAA-MM-DD):", new Date().toISOString().slice(0, 10)) || "") : "";
+      const d = on ? (await UBY.prompt({ title: "Reembolso recebido", text: "Data do recebimento.", type: "date", value: new Date().toISOString().slice(0, 10) }) || "") : "";
       if (on && !/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
       run(target, w, `Reembolso ${mk} ${on ? "recebido" : "reaberto"} · ${c.station}`, async () => {
         await saveChargerField(w, c.workId, c.station, c.workName, "energyReimb", cur => {
@@ -2800,20 +2801,20 @@
       const input = target.querySelector("[data-ar-pay-amount]");
       const due = Number(input?.dataset.due || 0);
       const amount = Math.round(Number(String(input?.value || "").replace(",", ".")) * 100) / 100;
-      if (!Number.isFinite(amount) || amount < 0) { alert("Informe o valor pago."); return; }
+      if (!Number.isFinite(amount) || amount < 0) { UBY.toast("Informe o valor pago.", "warn"); return; }
       const diff = Math.round((due - amount) * 100) / 100;
       const diffMode = target.querySelector("[data-ar-pay-diff]")?.value === "drop" ? "drop" : "next";
       ui.arPay = "";
       const label = diff ? `Repasse ${mk} pago ${fmt.brl(amount)} em ${d} · diferença ${fmt.brl(diff)} ${diffMode === "next" ? "para o mês seguinte" : "zerada"}` : `Repasse ${mk} pago em ${d}`;
       arSave(label, cfg => ({ ...cfg, paid: { ...cfg.paid, [mk]: d }, paidInfo: { ...cfg.paidInfo, [mk]: { amount, due, diff, diffMode } } }));
     });
-    target.querySelectorAll("[data-ar-unpay]").forEach(b => b.onclick = () => { const mk = b.dataset.arUnpay; if (!confirm("Desfazer o pagamento deste repasse? A diferença levada ao mês seguinte também sai.")) return; arSave(`Repasse ${mk} reaberto`, cfg => { const paid = { ...cfg.paid }, paidInfo = { ...cfg.paidInfo }; delete paid[mk]; delete paidInfo[mk]; return { ...cfg, paid, paidInfo }; }); });
+    target.querySelectorAll("[data-ar-unpay]").forEach(b => b.onclick = async () => { const mk = b.dataset.arUnpay; if (!await UBY.confirm({ title: "Desfazer o pagamento deste repasse?", text: "A diferença levada ao mês seguinte também sai.", ok: "Desfazer", danger: true })) return; arSave(`Repasse ${mk} reaberto`, cfg => { const paid = { ...cfg.paid }, paidInfo = { ...cfg.paidInfo }; delete paid[mk]; delete paidInfo[mk]; return { ...cfg, paid, paidInfo }; }); });
     target.querySelectorAll("[data-ar-adj]").forEach(b => b.onclick = () => { ui.arAdjust = ui.arAdjust === b.dataset.arAdj ? "" : b.dataset.arAdj; ui.arPay = ""; draw(target, w); });
     target.querySelectorAll("[data-ar-adj-cancel]").forEach(b => b.onclick = () => { ui.arAdjust = ""; draw(target, w); });
     target.querySelectorAll("[data-ar-adj-save]").forEach(b => b.onclick = () => {
       const mk = b.dataset.arAdjSave;
       const total = Number(String(target.querySelector("[data-ar-adj-total]")?.value || "").replace(",", "."));
-      if (!Number.isFinite(total)) { alert("Informe um valor válido."); return; }
+      if (!Number.isFinite(total)) { UBY.toast("Informe um valor válido.", "warn"); return; }
       const note = String(target.querySelector("[data-ar-adj-note]")?.value || "").trim();
       ui.arAdjust = "";
       arSave(`Repasse ${mk} ajustado para ${fmt.brl(total)}`, cfg => ({ ...cfg, adjust: { ...cfg.adjust, [mk]: { ...cfg.adjust[mk], total: Math.round(total * 100) / 100, note } } }));
@@ -2823,7 +2824,7 @@
     if ($("#pmArReport")) $("#pmArReport").onclick = () => arReport("");
     target.querySelectorAll("[data-ar-rep]").forEach(b => b.onclick = () => arReport(b.dataset.arRep));
     // --- faturas de energia ---
-    if ($("#pmEnCharger")) $("#pmEnCharger").onchange = e => { if (ui.enDraft && !confirm("Descartar as faturas não salvas?")) { e.target.value = ui.enCharger; return; } ui.enCharger = e.target.value; ui.enDraft = null; ui.enForm = null; ui.enRead = null; ui.enPendingFile = null; ui.enFiles = {}; draw(target, w); };
+    if ($("#pmEnCharger")) $("#pmEnCharger").onchange = async e => { if (ui.enDraft && !await UBY.confirm({ title: "Descartar as faturas?", text: "As que ainda não foram salvas se perdem.", ok: "Descartar", danger: true })) { e.target.value = ui.enCharger; return; } ui.enCharger = e.target.value; ui.enDraft = null; ui.enForm = null; ui.enRead = null; ui.enPendingFile = null; ui.enFiles = {}; draw(target, w); };
     const followEnCharger = () => {
       if (ui.tab !== "carregador" || !ui.enCharger || ui.enCharger === ui.charger) return;
       const keep = { enForm: ui.enForm, enRead: ui.enRead, enPendingFile: ui.enPendingFile }, k = ui.enCharger;
@@ -2838,9 +2839,9 @@
       draw(target, w);
     };
     target.querySelectorAll("[data-en-edit]").forEach(b => b.onclick = () => { const it = (ui.enDraft || enStored()).find(i => i.id === b.dataset.enEdit); if (it) { ui.enForm = { ...it }; draw(target, w); } });
-    target.querySelectorAll("[data-en-del]").forEach(b => b.onclick = () => {
+    target.querySelectorAll("[data-en-del]").forEach(b => b.onclick = async () => {
       const cur = ui.enDraft || enStored(); const it = cur.find(i => i.id === b.dataset.enDel);
-      if (!it || !confirm(`Tirar a fatura ${it.ref || it.start} da lista? (só grava ao clicar em Salvar faturas)`)) return;
+      if (!it || !await UBY.confirm({ title: `Tirar a fatura ${it.ref || it.start} da lista?`, text: "Só grava ao clicar em Salvar faturas.", ok: "Tirar", danger: true })) return;
       ui.enDraft = cur.filter(i => i.id !== it.id); if (ui.enForm?.id === it.id) ui.enForm = null; draw(target, w);
     });
     if ($("#pmEnPdf")) $("#pmEnPdf").onchange = async e => {
@@ -2859,7 +2860,7 @@
       const cur = (ui.enDraft || enStored()).slice();
       const inv = cleanInvoice(ui.enForm);
       const problems = invoiceProblems(inv, cur);
-      if (problems.length) { alert(`Falta ou está errado:\n• ${problems.join("\n• ")}`); return; }
+      if (problems.length) { UBY.alert({ title: "Falta corrigir", text: problems.map(p => `• ${p}`).join("\n") }); return; }
       const idx = cur.findIndex(i => i.id === inv.id);
       if (idx >= 0) cur[idx] = inv; else cur.push(inv);
       if (ui.enPendingFile) { ui.enFiles = { ...(ui.enFiles || {}), [inv.id]: ui.enPendingFile }; ui.enPendingFile = null; }
@@ -2919,14 +2920,14 @@
     };
     // --- por carregador ---
     // Anterior / próximo carregador, na ordem do seletor (mesma confirmação de alterações não salvas).
-    target.querySelectorAll("[data-charger-step]").forEach(b => b.onclick = () => {
+    target.querySelectorAll("[data-charger-step]").forEach(b => b.onclick = async () => {
       const keys = [...(($("#pmCharger") || {}).options || [])].map(o => o.value);
       if (keys.length < 2) return;
-      if ((dirty() || ui.enDraft) && !confirm("Descartar as alterações não salvas?")) return;
+      if ((dirty() || ui.enDraft) && !await UBY.confirm({ title: "Descartar as alterações?", text: "O que você mudou e ainda não salvou se perde.", ok: "Descartar", danger: true })) return;
       const i = keys.indexOf(ui.charger);
       selectCharger(keys[(i + Number(b.dataset.chargerStep) + keys.length) % keys.length]); draw(target, w);
     });
-    if ($("#pmCharger")) $("#pmCharger").onchange = e => { if ((dirty() || ui.enDraft) && !confirm("Descartar as alterações não salvas?")) { e.target.value = ui.charger; return; } selectCharger(e.target.value); draw(target, w); };
+    if ($("#pmCharger")) $("#pmCharger").onchange = async e => { if ((dirty() || ui.enDraft) && !await UBY.confirm({ title: "Descartar as alterações?", text: "O que você mudou e ainda não salvou se perde.", ok: "Descartar", danger: true })) { e.target.value = ui.charger; return; } selectCharger(e.target.value); draw(target, w); };
     target.querySelectorAll("[data-jump]").forEach(b => b.onclick = () => { const el = target.querySelector(`#${b.dataset.jump}`); if (!el) return; if (el.tagName === "DETAILS") el.open = true; el.scrollIntoView({ behavior: "smooth", block: "start" }); });
     const ccCharger = () => data.chargers.find(x => x.key === ui.charger);
     if ($("#ccNewOpen")) $("#ccNewOpen").onclick = () => { ui.ncOpen = true; ui.focus = "nc"; draw(target, w); };
@@ -2936,10 +2937,10 @@
       el.onchange = () => { ui.nc[el.dataset.nc] = el.value; if (["kind", "costKind", "basis"].includes(el.dataset.nc)) { if (el.dataset.nc === "kind") ui.nc.payOnly = false; draw(target, w); } };
       el.oninput = () => { ui.nc[el.dataset.nc] = el.value; const calc = $("#ccNcCalc"); if (calc) calc.innerHTML = installmentCalc({ amount: ui.nc.amount, installments: ui.nc.installments, coverage: ui.nc.coverage, startMonth: ui.nc.startMonth }); };
     });
-    target.querySelectorAll("[data-cc-sync]").forEach(b => b.onclick = () => {
+    target.querySelectorAll("[data-cc-sync]").forEach(b => b.onclick = async () => {
       const c = ccCharger(); const [idx, amount] = b.dataset.ccSync.split("|"); const r = data.form.cost[Number(idx)]; if (!c || !r) return;
-      if (dirty()) { alert("Salve ou descarte antes as alterações do contrato e dos custos."); return; }
-      if (!confirm(`Usar ${fmt.brl(Number(amount))} em "${r.label}" no resultado de ${c.station}, a partir de ${UBY.state.api?.monthName?.(ui.month) || ui.month}?`)) return;
+      if (dirty()) { UBY.toast("Salve ou descarte antes as alterações do contrato e dos custos.", "warn"); return; }
+      if (!await UBY.confirm({ title: `Usar ${fmt.brl(Number(amount))} no resultado?`, text: `"${r.label}" de ${c.station}, a partir de ${UBY.state.api?.monthName?.(ui.month) || ui.month}.`, ok: "Usar" })) return;
       run(target, w, `${r.label} · ${c.station}`, async () => { await saveChargerRules(w, c, ui.month, x => { x.cost[Number(idx)].value = Number(amount); }); return `${fmt.brl(Number(amount))}/mês a partir de ${ui.month}`; });
     });
     target.querySelectorAll("[data-cc-zero]").forEach(b => b.onclick = () => { ui.ccShowZero = !ui.ccShowZero; draw(target, w); });
@@ -2949,10 +2950,10 @@
       ui.nc = { kind: "monthly", payOnly: true, name: r.label, supplier: "", category: /internet|dados|chip/i.test(r.label) ? "Internet / dados" : /alug|loca/i.test(r.label) ? "Locação / aluguel" : /segur/i.test(r.label) ? "Seguro" : /manut/i.test(r.label) ? "Manutenção" : "Outros custos", amount: r.value, dueDay: 11, startMonth: ui.month, endMonth: "", basis: "fixed", costKind: "recurring", installments: 1, coverage: 12 };
       ui.ncOpen = true; ui.focus = "nc"; draw(target, w);
     });
-    target.querySelectorAll("[data-cc-toresult]").forEach(b => b.onclick = () => {
+    target.querySelectorAll("[data-cc-toresult]").forEach(b => b.onclick = async () => {
       const c = ccCharger(); const i = w.loadMatrizCosts().find(x => x.id === b.dataset.ccToresult); if (!c || !i) return;
-      if (dirty()) { alert("Salve ou descarte antes as alterações do contrato e dos custos."); return; }
-      if (!confirm(`Incluir "${i.name}" (${fmt.brl(i.amount)} por mês) no resultado de ${c.station} a partir de ${UBY.state.api?.monthName?.(ui.month) || ui.month}?`)) return;
+      if (dirty()) { UBY.toast("Salve ou descarte antes as alterações do contrato e dos custos.", "warn"); return; }
+      if (!await UBY.confirm({ title: `Incluir "${i.name}" no resultado?`, text: `${fmt.brl(i.amount)} por mês em ${c.station}, a partir de ${UBY.state.api?.monthName?.(ui.month) || ui.month}.`, ok: "Incluir" })) return;
       const k = costKindOf(`${i.name} ${i.category}`);
       run(target, w, `${i.name} no resultado · ${c.station}`, async () => {
         await saveChargerRules(w, c, ui.month, r => {
@@ -2965,12 +2966,12 @@
     if ($("#ccNewSave")) $("#ccNewSave").onclick = () => {
       const c = ccCharger(), n = ui.nc; if (!c || !n) return;
       const name = String(n.name || "").trim(), amount = Number(String(n.amount).replace(",", "."));
-      if (!name || !(amount > 0)) { alert("Informe o nome e o valor."); return; }
-      if (dirty()) { alert("Salve ou descarte antes as alterações do contrato e dos custos (botões no topo)."); return; }
+      if (!name || !(amount > 0)) { UBY.toast("Informe o nome e o valor.", "warn"); return; }
+      if (dirty()) { UBY.toast("Salve ou descarte antes as alterações do contrato e dos custos (botões no topo).", "warn"); return; }
       const start = /^\d{4}-\d{2}$/.test(n.startMonth || "") ? n.startMonth : ui.month;
       if (n.kind === "monthly") {
         const payTarget = payTargetFor(w, c).value;
-        if (!payTarget) { alert("Não achei este carregador na lista de contas mensais."); return; }
+        if (!payTarget) { UBY.toast("Não achei este carregador na lista de contas mensais.", "err"); return; }
         run(target, w, `Conta mensal ${name} · ${c.station}`, async () => {
           const fb = await addScheduled(w, { target: payTarget, name, supplier: n.supplier, category: n.category, amount, dueDay: Number(n.dueDay) || 11, startMonth: start, endMonth: n.endMonth || "" }, ui.month);
           let res = "";
@@ -2982,7 +2983,7 @@
         run(target, w, `Custo ${name} · ${c.station}`, async () => { await saveChargerRules(w, c, ui.month, r => r.cost.push(newRule(name, n.basis || "fixed", amount))); ui.nc = null; ui.ncOpen = false; return `no resultado a partir de ${ui.month}`; });
       } else {
         const scope = matrixScopeFor(w, c, start);
-        if (!scope) { alert("Este carregador não está entre os ativos UBY dessa competência: não dá para lançar boleto próprio nele."); return; }
+        if (!scope) { UBY.toast("Este carregador não está entre os ativos UBY dessa competência: não dá para lançar boleto próprio nele.", "err"); return; }
         run(target, w, `Custo ${name} · ${c.station}`, async () => {
           const fb = await saveMatrixCost(w, { name, amount, category: n.category, supplier: n.supplier, kind: n.costKind, installments: n.installments, coverage: n.coverage, startMonth: start, endMonth: n.endMonth || "", dueDay: Number(n.dueDay) || 1, method: "equal", shares: "", documentRef: "", notes: `Exclusivo de ${c.station}`, targets: [scope] }, start, "");
           ui.nc = null; ui.ncOpen = false;
@@ -2990,7 +2991,7 @@
         });
       }
     };
-    if ($("#pmMonth")) $("#pmMonth").onchange = e => { if (dirty() && !confirm("Descartar as alterações não salvas?")) { e.target.value = ui.month; return; } ui.month = e.target.value; ui.edits = {}; ui.rules = null; draw(target, w); };
+    if ($("#pmMonth")) $("#pmMonth").onchange = async e => { if (dirty() && !await UBY.confirm({ title: "Descartar as alterações?", text: "O que você mudou e ainda não salvou se perde.", ok: "Descartar", danger: true })) { e.target.value = ui.month; return; } ui.month = e.target.value; ui.edits = {}; ui.rules = null; draw(target, w); };
     target.querySelectorAll("[data-ctl]").forEach(el => el.onchange = () => { ui.edits[el.dataset.ctl] = el.value; draw(target, w); });
     const ensureRules = () => { if (!ui.rules) ui.rules = { cost: data.form.cost.map(r => ({ ...r })), revenue: data.form.revenue.map(r => ({ ...r })) }; };
     target.querySelectorAll("[data-rule]").forEach(el => el.onchange = () => { ensureRules(); const [kind, i, fieldName] = el.dataset.rule.split("|"); const r = ui.rules[kind][Number(i)]; r[fieldName] = fieldName === "enabled" ? el.checked : fieldName === "value" ? Number(el.value || 0) : el.value; draw(target, w); });
@@ -3024,10 +3025,10 @@
       });
     };
     target.querySelectorAll("[data-cost-off]").forEach(b => b.onclick = () => run(target, w, "Desativar custo", async () => { await resyncMatrix(w); w.removeMatrizCost(b.dataset.costOff); return await awaitMatrixSave(w); }));
-    target.querySelectorAll("[data-cost-del]").forEach(b => b.onclick = () => {
+    target.querySelectorAll("[data-cost-del]").forEach(b => b.onclick = async () => {
       const item = w.loadMatrizCosts().find(c => c.id === b.dataset.costDel);
-      if (!item || !confirm(`Excluir definitivamente o custo "${item.name}"? Ele sai do rateio de todas as competências. Para manter o histórico, use "Desativar".`)) return;
-      run(target, w, `Excluir custo ${item.name}`, async () => { await resyncMatrix(w); const orig = w.confirm; w.confirm = () => true; try { w.deleteMatrizCost(item.id); } finally { w.confirm = orig; } return await awaitMatrixSave(w); });
+      if (!item || !await UBY.confirm({ title: `Excluir "${item.name}" de vez?`, text: `O custo sai do rateio de todas as competências.\nPara manter o histórico, use "Desativar".`, ok: "Excluir", danger: true })) return;
+      run(target, w, `Excluir custo ${item.name}`, async () => { await resyncMatrix(w); w.deleteMatrizCost(item.id); return await awaitMatrixSave(w); });
     });
     // --- pagamentos ---
     if ($("#pmPayMonth")) $("#pmPayMonth").onchange = e => { if (/^\d{4}-\d{2}$/.test(e.target.value)) { ui.payMonth = e.target.value; draw(target, w); } };
@@ -3046,7 +3047,7 @@
     target.querySelectorAll("[data-rcv-p3]").forEach(el => el.onchange = () => {
       const mk = el.dataset.rcvP3, raw = String(el.value || "").replace(",", ".").trim();
       const v = raw === "" ? null : Math.round(Number(raw) * 100) / 100;
-      if (v !== null && !(v >= 0)) { alert("Informe um valor válido."); return; }
+      if (v !== null && !(v >= 0)) { UBY.toast("Informe um valor válido.", "warn"); return; }
       run(target, w, `Recebido pela P3 · ${UBY.state.api?.monthName?.(mk) || mk}`, async () => {
         await w.UBY_SUPABASE.saveBankData(p => {
           const received = { ...(p.received || {}) };
@@ -3091,19 +3092,19 @@
       });
     };
     // "Remover daqui em diante": encerra no mês anterior (o histórico e o que foi pago ficam); se nunca valeu antes, apaga.
-    target.querySelectorAll("[data-pay-end]").forEach(b => b.onclick = () => {
+    target.querySelectorAll("[data-pay-end]").forEach(b => b.onclick = async () => {
       const id = b.dataset.payEnd, mk = b.dataset.month || ui.payMonth;
       const it = w.loadMatrizCosts().find(c => c.id === id);
-      if (!it || !confirm(`Remover "${it.name}" de ${UBY.state.api?.monthName?.(mk) || mk} em diante?\nOs meses anteriores e os pagamentos já marcados continuam no histórico.`)) return;
+      if (!it || !await UBY.confirm({ title: `Remover "${it.name}"?`, text: `De ${UBY.state.api?.monthName?.(mk) || mk} em diante. Os meses anteriores e os pagamentos já marcados continuam no histórico.`, ok: "Remover", danger: true })) return;
       run(target, w, `Remover ${it.name}`, () => endSchedPayment(w, id, mk));
     });
     // Mesclar duplicidade: fica a outra conta (ex.: fatura da Copel em Energia); o boleto anexado, o agendamento
     // no banco e os vínculos com o extrato do pagamento programado passam para ela, e o programado é removido.
-    target.querySelectorAll("[data-c-merge]").forEach(b => b.onclick = () => {
+    target.querySelectorAll("[data-c-merge]").forEach(b => b.onclick = async () => {
       const [fromKey, toKey] = b.dataset.cMerge.split("|");
       const from = cBill(fromKey), to = cBill(toKey);
       if (!from || !to) return;
-      if (!confirm(`Mesclar "${from.name}" em "${to.name}"?\n\nFica "${to.name}" (${fmt.brl(to.amount)}, vence ${fmtDay(to.due)}). O boleto, o agendamento no banco e os vínculos com o extrato de "${from.name}" passam para ela, e o pagamento programado "${from.name}" é removido de ${UBY.state.api?.monthName?.(from.monthKey) || from.monthKey} em diante.`)) return;
+      if (!await UBY.confirm({ title: "Mesclar as duas contas?", text: `Fica "${to.name}" (${fmt.brl(to.amount)}, vence ${fmtDay(to.due)}).\nO boleto, o agendamento no banco e os vínculos com o extrato de "${from.name}" passam para ela.\nO pagamento programado "${from.name}" é removido de ${UBY.state.api?.monthName?.(from.monthKey) || from.monthKey} em diante.`, ok: "Mesclar", danger: true })) return;
       run(target, w, `Mesclar ${from.name} → ${to.name}`, async () => `mesclado · ${await mergeSchedInto(w, from, to.key)}`);
     });
     // --- operação ---
@@ -3122,27 +3123,27 @@
       r[k] = k === "open24h" ? el.value === "1" : el.value;
       if (k === "open24h") draw(target, w);
     });
-    target.querySelectorAll("[data-op-toggle]").forEach(el => el.onchange = () => {
+    target.querySelectorAll("[data-op-toggle]").forEach(el => el.onchange = async () => {
       const [workId, key, station] = el.dataset.opToggle.split("|");
       const on = el.checked;
-      if (!confirm(`${on ? "Incluir" : "Retirar"} ${station} ${on ? "na" : "da"} operação UBY? Isso muda resultado, rateio da matriz e cotistas.`)) { el.checked = !on; return; }
+      if (!await UBY.confirm({ title: `${on ? "Incluir" : "Retirar"} ${station} ${on ? "na" : "da"} operação UBY?`, text: "Isso muda resultado, rateio da matriz e cotistas.", ok: on ? "Incluir" : "Retirar", danger: !on })) { el.checked = !on; return; }
       run(target, w, `Operação UBY · ${station}`, async () => { await w.toggleUbyOperation(workId, key, on); checkPending(w); return on ? "incluído na operação UBY" : "retirado da operação UBY"; });
     });
-    target.querySelectorAll("[data-op-power]").forEach(el => el.onchange = () => {
+    target.querySelectorAll("[data-op-power]").forEach(el => el.onchange = async () => {
       const [workId, station] = el.dataset.opPower.split("|");
       const kw = Number(el.value);
       if (!(kw >= 1 && kw <= 360)) { log("Potência: informe entre 1 e 360 kW.", "bad"); draw(target, w); return; }
       const fromEl = [...target.querySelectorAll("[data-op-power-from]")].find(x => x.dataset.opPowerFrom === el.dataset.opPower);
       const desde = fromEl ? String(fromEl.value || "") : "";
-      if (!desde && !confirm(`Sem data: ${kw} kW passa a valer para TODO o histórico de ${station} (ocupação dos meses anteriores muda). Continuar?`)) { draw(target, w); return; }
+      if (!desde && !await UBY.confirm({ title: "Mudar a potência sem data?", text: `${kw} kW passa a valer para TODO o histórico de ${station}: a ocupação dos meses anteriores muda.`, ok: "Mudar tudo", danger: true })) { draw(target, w); return; }
       run(target, w, `Potência do local · ${station}`, async () => { const r = await E().salvarPotencia(workId, kw, desde); forgetOpened(); return r; });
     });
-    if ($("#pmOpSave")) $("#pmOpSave").onclick = () => {
+    if ($("#pmOpSave")) $("#pmOpSave").onclick = async () => {
       const [workId, station] = ui.opCharger.split("|");
       const f = ui.opForm;
       if (!(f.openDays || []).length) { log("Horários: selecione ao menos um dia de funcionamento.", "bad"); draw(target, w); return; }
       const closedDays = DAYS.filter(([v]) => !(f.openDays || []).includes(v)).map(([, l]) => l);
-      if (closedDays.length && !confirm(`${station} vai ficar FECHADO em: ${closedDays.join(", ")}.\n\nNesses dias a ocupação fica zerada, mesmo com recarga. Confirma?`)) return;
+      if (closedDays.length && !await UBY.confirm({ title: `${station} fecha em ${closedDays.join(", ")}?`, text: "Nesses dias a ocupação fica zerada, mesmo com recarga.", ok: "Confirmar" })) return;
       run(target, w, `Horários e cortesia · ${station}`, async () => {
         const openSet = new Set((f.openDays || []).map(String));
         const dayHours = Object.fromEntries(Object.entries(f.dayHours || {}).filter(([d]) => openSet.has(String(d)))
@@ -3161,8 +3162,8 @@
       try { const r = await w.UBY_SUPABASE.openFinanceDocument(b.dataset.docOpen); if (win) win.location.href = r.url; else window.location.assign(r.url); }
       catch (err) { if (win) win.close(); log(`Abrir documento: ${err.message}`, "bad"); draw(target, w); }
     });
-    target.querySelectorAll("[data-doc-del]").forEach(b => b.onclick = () => {
-      if (!confirm("Excluir este documento e o arquivo anexado? Não dá para desfazer.")) return;
+    target.querySelectorAll("[data-doc-del]").forEach(b => b.onclick = async () => {
+      if (!await UBY.confirm({ title: "Excluir este documento?", text: "O arquivo anexado também sai. Não dá para desfazer.", ok: "Excluir", danger: true })) return;
       run(target, w, "Excluir documento", async () => { const r = await w.UBY_SUPABASE.deleteFinanceDocument(b.dataset.docDel); if (!r?.deleted) throw new Error("documento não encontrado"); return "documento excluído"; });
     });
     // Caixa de entrada: PDF da Copel é reconhecido e pode ir direto para Faturas de energia.
@@ -3206,12 +3207,12 @@
     // --- fechamentos ---
     target.querySelectorAll("[data-close-report]").forEach(b => b.onclick = () => UBY.reports.competencia(b.dataset.closeReport));
     if (ui.tab === "fechamento" && !ui.docs && !ui.docsLoading) { ui.docsLoading = true; const f0 = ui.focus; loadDocs(w).finally(() => { ui.docsLoading = false; if (f0 && !ui.focus && ui.tab === "fechamento") ui.focus = f0; draw(target, w); }); } // f0: o redesenho não perde o destaque do link
-    target.querySelectorAll("[data-publish]").forEach(b => b.onclick = () => {
+    target.querySelectorAll("[data-publish]").forEach(b => b.onclick = async () => {
       const mk = b.dataset.publish;
-      if (!confirm(`Publicar os documentos de ${UBY.state.api.monthName(mk)}? Eles ficam guardados de forma definitiva (não podem ser alterados, só substituídos por uma nova versão).`)) return;
+      if (!await UBY.confirm({ title: `Publicar os documentos de ${UBY.state.api.monthName(mk)}?`, text: "Eles ficam guardados de forma definitiva: não podem ser alterados, só substituídos por uma nova versão.", ok: "Publicar" })) return;
       run(target, w, `Documentos ${UBY.state.api.monthName(mk)}`, () => publishClosing(w, mk));
     });
-    target.querySelectorAll("[data-close]").forEach(b => b.onclick = () => {
+    target.querySelectorAll("[data-close]").forEach(b => b.onclick = async () => {
       const [mk, action] = b.dataset.close.split("|");
       let inv;
       try { inv = UBY.data("investorDistribution"); } catch (_) { log("Fechamento: aguarde os números atualizarem.", "bad"); return; }
@@ -3220,10 +3221,10 @@
       if (!m) return;
       if (action === "approve") {
         const earlier = inv.months.slice(0, idx).filter(x => x.status === "pendente").map(x => x.label);
-        const msg = `Aprovar ${m.label}? Pool dos cotistas ${fmt.brl(m.investorPool)} (${fmt.brl(m.perQuota)} por cota).${m.taxes ? "" : "\n\nAtenção: não há imposto lançado para este mês."}${earlier.length ? `\n\nAinda pendentes antes deste: ${earlier.join(", ")}.` : ""}`;
-        if (!confirm(msg)) return;
+        const msg = `Pool dos cotistas ${fmt.brl(m.investorPool)} (${fmt.brl(m.perQuota)} por cota).${m.taxes ? "" : "\n\nAtenção: não há imposto lançado para este mês."}${earlier.length ? `\n\nAinda pendentes antes deste: ${earlier.join(", ")}.` : ""}`;
+        if (!await UBY.confirm({ title: `Aprovar ${m.label}?`, text: msg, ok: "Aprovar" })) return;
       }
-      if (action === "reopen" && !confirm(`Reabrir ${m.label}? A aprovação e a data de pagamento são apagadas.`)) return;
+      if (action === "reopen" && !await UBY.confirm({ title: `Reabrir ${m.label}?`, text: "A aprovação e a data de pagamento são apagadas.", ok: "Reabrir", danger: true })) return;
       const paidAt = action === "pay" ? (target.querySelector(`[data-paid-date="${mk}"]`)?.value || new Date().toISOString().slice(0, 10)) : "";
       const email = UBY.state.status?.user?.email || "";
       run(target, w, `Fechamento ${m.label}`, async () => {
@@ -3248,11 +3249,11 @@
     target.querySelectorAll("[data-pol]").forEach(el => el.onchange = () => { const k = el.dataset.pol; ui.policyEdits[k] = ["roundLabel", "distributionStartMonth"].includes(k) ? el.value : Number(el.value || 0); draw(target, w); });
     target.querySelectorAll("[data-tax-from]").forEach(el => el.onchange = () => { ui.policyEdits.taxRateFrom[el.dataset.taxFrom] = Math.max(0, Number(el.value || 0)); draw(target, w); });
     target.querySelectorAll("[data-tax-from-del]").forEach(b => b.onclick = () => { delete ui.policyEdits.taxRateFrom[b.dataset.taxFromDel]; draw(target, w); });
-    if ($("#pmTaxFromAdd")) $("#pmTaxFromAdd").onclick = () => { const m = $("#pmTaxFromMonth").value, v = $("#pmTaxFromPct").value; if (!/^\d{4}-\d{2}$/.test(m) || v === "") return alert("Informe o mês e a nova alíquota."); ui.policyEdits.taxRateFrom[m] = Math.max(0, Number(v)); draw(target, w); };
+    if ($("#pmTaxFromAdd")) $("#pmTaxFromAdd").onclick = () => { const m = $("#pmTaxFromMonth").value, v = $("#pmTaxFromPct").value; if (!/^\d{4}-\d{2}$/.test(m) || v === "") return UBY.toast("Informe o mês e a nova alíquota.", "warn"); ui.policyEdits.taxRateFrom[m] = Math.max(0, Number(v)); draw(target, w); };
     target.querySelectorAll("[data-tax-month]").forEach(el => el.onchange = () => { const k = el.dataset.taxMonth; if (el.value === "") delete ui.policyEdits.taxByMonth[k]; else ui.policyEdits.taxByMonth[k] = Math.max(0, Number(el.value)); draw(target, w); });
     target.querySelectorAll("[data-inv]").forEach(el => el.onchange = () => { const [i, k] = el.dataset.inv.split("|"); const inv = ui.policyEdits.investors[Number(i)]; if (k === "kind") { inv.founder = el.value === "founder"; inv.newQuota = el.value === "new"; } else inv[k] = ["investment", "quotaValue"].includes(k) ? Number(el.value || 0) : el.value; draw(target, w); });
     if ($("#pmInvAdd")) $("#pmInvAdd").onclick = () => { const qv = Number(ui.policyEdits.quotaValue) || window.UBY_CONFIG.quotaValueDefault; ui.policyEdits.investors.push({ name: "Novo cotista", investedAt: new Date().toISOString().slice(0, 10), investment: qv, quotaValue: qv, status: "pendente", newQuota: true }); draw(target, w); };
-    target.querySelectorAll("[data-inv-del]").forEach(b => b.onclick = () => { const i = Number(b.dataset.invDel); if (confirm(`Remover ${ui.policyEdits.investors[i].name} da lista de cotistas?`)) { ui.policyEdits.investors.splice(i, 1); draw(target, w); } });
+    target.querySelectorAll("[data-inv-del]").forEach(b => b.onclick = async () => { const i = Number(b.dataset.invDel); if (await UBY.confirm({ title: `Remover ${ui.policyEdits.investors[i].name}?`, text: "Sai da lista de cotistas.", ok: "Remover", danger: true })) { ui.policyEdits.investors.splice(i, 1); draw(target, w); } });
     if ($("#pmPolReset")) $("#pmPolReset").onclick = () => { ui.policyEdits = null; ui.rowOrder = null; draw(target, w); };
     if ($("#pmPolSave")) $("#pmPolSave").onclick = () => run(target, w, "Política de cotas", async () => {
       await resyncMatrix(w);

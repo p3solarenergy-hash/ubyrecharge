@@ -428,8 +428,8 @@
       save(target, id, tab, ops, { type: "project", title: "Dados da obra atualizados", after: `${f.statusExec} · ${f.qtdCarregadores} x ${f.potenciaCarregador} kW` });
     };
     const arch = q("#obArchive");
-    if (arch) arch.onclick = () => {
-      if (!confirm(`Arquivar a obra "${o.nome}"? Ela sai do painel (nada é apagado: recargas e histórico ficam preservados).`)) return;
+    if (arch) arch.onclick = async () => {
+      if (!await UBY.confirm({ title: `Arquivar a obra "${o.nome}"?`, text: "Ela sai do painel. Nada é apagado: recargas e histórico ficam preservados.", ok: "Arquivar" })) return;
       edit.showForm = false;
       save(target, id, tab, [{ set: ["archived"], value: true }, { set: ["project", "statusExec"], value: "Arquivada" }], { type: "status", title: "Obra arquivada", after: "Arquivada" });
     };

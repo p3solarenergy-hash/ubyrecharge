@@ -136,17 +136,17 @@
       if ($("[data-texto]")) $("[data-texto]").oninput = e => { st.texto = e.target.value; guardar(); };
       $("[data-nota]").oninput = e => { st.nota = e.target.value; guardar(); };
       el.querySelectorAll("[data-modelo]").forEach(b => b.onclick = () => { st.texto = montar(modelo(b.dataset.modelo)); guardar(); paint(); });
-      if ($("[data-enviar]")) $("[data-enviar]").onclick = () => {
+      if ($("[data-enviar]")) $("[data-enviar]").onclick = async () => {
         const t = String(st.texto || "").trim();
         if (t.length < 2) { st.msg = { ok: false, text: "Escreva a mensagem." }; paint(); return; }
-        if (!confirm(`Enviar esta mensagem pelo WhatsApp da UBY para ${cli.name || "o cliente"}?`)) return;
+        if (!await UBY.confirm({ title: "Enviar pelo WhatsApp?", text: `Para ${cli.name || "o cliente"}, do número da UBY.`, ok: "Enviar" })) return;
         agir(async () => { await api("enviar_cliente", { telefone: f.tel, texto: t }); st.texto = ""; guardar(); }, "Mensagem enviada.");
       };
       $("[data-anotar]").onclick = () => {
         const t = String(st.nota || "").trim(); if (t.length < 2) return;
         agir(async () => { await api("nota", { chave: f.chaveNota, cliente: cli.name || "", texto: t }); st.nota = ""; guardar(); }, "Anotação salva.");
       };
-      el.querySelectorAll("[data-apagar-nota]").forEach(b => b.onclick = () => { if (confirm("Apagar esta anotação?")) agir(() => api("apagar_nota", { id: b.dataset.apagarNota }), "Anotação apagada."); });
+      el.querySelectorAll("[data-apagar-nota]").forEach(b => b.onclick = async () => { if (await UBY.confirm({ title: "Apagar esta anotação?", ok: "Apagar", danger: true })) agir(() => api("apagar_nota", { id: b.dataset.apagarNota }), "Anotação apagada."); });
     }
     async function agir(fn, ok) {
       if (st.busy) return;

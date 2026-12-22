@@ -134,9 +134,9 @@
       atualizaBotoes();
     });
     $("#rlAtualizar").onclick = () => act(async () => { await load(); return "Atualizado."; });
-    $("#rlAuto").onchange = ev => {
+    $("#rlAuto").onchange = async ev => {
       const ativo = ev.target.checked;
-      if (ativo && !confirm("Ligar as mensagens automáticas? A partir de agora boas-vindas e lembretes saem sozinhos.")) { ev.target.checked = false; return; }
+      if (ativo && !await UBY.confirm({ title: "Ligar as mensagens automáticas?", text: "A partir de agora boas-vindas e lembretes saem sozinhos.", ok: "Ligar" })) { ev.target.checked = false; return; }
       act(async () => { await api("relac_auto", { ativo }); ui.estado.auto.ativo = ativo; await load(); return ativo ? "Mensagens automáticas ligadas." : "Mensagens automáticas desligadas."; });
     };
     $("#rlAprovar").onclick = () => act(async () => {

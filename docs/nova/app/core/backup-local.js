@@ -142,7 +142,8 @@
   function importBackupFile(file) {
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = () => {
+    const avisar = (title, text) => window.UBY?.alert ? window.UBY.alert({ title, text }) : window.alert(`${title}. ${text}`);
+    reader.onload = async () => {
       try {
         saveBackup("antes de importar backup");
         const imported = JSON.parse(String(reader.result || "{}"));
@@ -150,10 +151,10 @@
         Object.entries(data).forEach(([key, value]) => {
           if (isManagedKey(key) && key !== BACKUP_KEY) localStorage.setItem(key, String(value));
         });
-        alert("Backup restaurado. A pagina sera atualizada agora.");
+        await avisar("Backup restaurado", "A página será atualizada agora.");
         location.reload();
       } catch (err) {
-        alert("Nao foi possivel restaurar o backup: " + err.message);
+        avisar("Não foi possível restaurar o backup", err.message);
       }
     };
     reader.readAsText(file);

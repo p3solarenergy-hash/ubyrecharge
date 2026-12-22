@@ -68,7 +68,7 @@
   function open(html) {
     const url = URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
     const win = window.open(url, "_blank");
-    if (!win) alert("O navegador bloqueou a nova aba. Libere pop-ups para este site e tente de novo.");
+    if (!win) UBY.toast("O navegador bloqueou a nova aba. Libere pop-ups para este site e tente de novo.", "err");
     setTimeout(() => URL.revokeObjectURL(url), 120000);
   }
   const header = (title, sub, status) => `<div class="top"><div><div class="brand">UBY <b>Recharge</b> · Relatório</div><h1>${esc(title)}</h1><div class="sub">${sub}</div></div>

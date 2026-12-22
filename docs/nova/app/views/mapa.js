@@ -148,10 +148,10 @@
     target.querySelectorAll("tr[data-point]").forEach(tr => tr.onclick = ev => { if (ev.target.closest("a")) return; selectedId = tr.dataset.point; draw(target, works); window.UBY_SCROLL_KEEP?.reset(); window.scrollTo({ top: 0, behavior: "smooth" }); });
     const clr = target.querySelector("#mapClear"); if (clr) clr.onclick = e => { e.preventDefault(); selectedId = ""; bind.msg = ""; draw(target, works); };
     const bs = target.querySelector("#mapBindSave");
-    if (bs && sel) bs.onclick = () => {
+    if (bs && sel) bs.onclick = async () => {
       const workId = target.querySelector("#mapBindWork").value;
       const nome = works.find(w => String(w.id) === String(workId))?.nome;
-      if (!confirm(workId ? `Vincular o ponto "${sel.name}" à obra "${nome}"?` : `Remover o vínculo do ponto "${sel.name}"?`)) return;
+      if (!await UBY.confirm(workId ? { title: "Vincular este ponto?", text: `"${sel.name}" fica ligado à obra "${nome}".`, ok: "Vincular" } : { title: "Remover o vínculo?", text: `O ponto "${sel.name}" fica sem obra.`, ok: "Remover", danger: true })) return;
       saveBinding(target, sel, workId, works);
     };
     if (liveMap) { try { liveMap.remove(); } catch (_) {} liveMap = null; }

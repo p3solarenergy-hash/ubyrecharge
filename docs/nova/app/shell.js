@@ -599,7 +599,7 @@
 
   // ---------- aviso rápido (toast) e voltar ao topo ----------
   // UBY.toast("Copiado") · UBY.toast("Não deu para salvar", "err") · tipos: ok (padrão), warn, err.
-  function toast(message, kind = "ok", ms = 3200) {
+  function toast(message, kind = "ok", ms = kind === "ok" ? 3200 : 5000) {
     let box = document.getElementById("ubyToasts");
     if (!box) { box = document.createElement("div"); box.id = "ubyToasts"; box.className = "uby-toasts"; box.setAttribute("role", "status"); box.setAttribute("aria-live", "polite"); document.body.appendChild(box); }
     const el = document.createElement("div");
@@ -612,45 +612,63 @@
     setTimeout(out, ms);
     return el;
   }
-  /** Janela de confirmação no padrão da plataforma (no lugar do confirm do navegador).
-   *  Uso: if (!await UBY.confirm({ title, text, ok, danger })) return;
-   *  Esc, clique fora, Cancelar ou troca de tela = não. */
-  let confirmOpen = null;
-  function confirmBox({ title = "Confirmar", text = "", ok = "Confirmar", cancel = "Cancelar", danger = false } = {}) {
-    confirmOpen?.(false);
+  /** Janelas no padrão da plataforma (no lugar de confirm, alert e prompt do navegador).
+   *  if (!await UBY.confirm({ title, text, ok, danger })) return;   Esc, clique fora ou troca de tela = `dismiss` (não).
+   *  UBY.alert({ title, text, copy });                              copy = texto já selecionado para copiar.
+   *  const v = await UBY.prompt({ title, text, type, value });      null = desistiu. type "date" exige uma data.
+   *  O robô da Spott não tem quem responda: recebe "não" na hora. */
+  let dialogOpen = null;
+  function dialog({ title = "", text = "", ok = "OK", cancel = "Cancelar", danger = false, dismiss = false, input = null, copy = null }, { yes: onYes, no: onNo }) {
+    if (window.UBY_SPOTT_ROBOT === true) { console.warn(`Janela sem resposta (robô): ${title} ${text}`); return Promise.resolve(dismiss); }
+    dialogOpen?.();
     return new Promise(resolve => {
       const back = document.activeElement;
       const wrap = document.createElement("div");
       wrap.className = "uby-confirm";
-      wrap.innerHTML = `<div class="uby-confirm-box" role="alertdialog" aria-modal="true" aria-labelledby="ubyConfirmT" aria-describedby="ubyConfirmD">
+      wrap.innerHTML = `<div class="uby-confirm-box" role="${input ? "dialog" : "alertdialog"}" aria-modal="true" aria-labelledby="ubyConfirmT" aria-describedby="ubyConfirmD">
         <h2 id="ubyConfirmT">${esc(title)}</h2>
         <div id="ubyConfirmD">${String(text).split(/\n+/).filter(Boolean).map(p => `<p>${esc(p)}</p>`).join("")}</div>
-        <div class="uby-confirm-act"><button type="button" class="btn" data-no>${esc(cancel)}</button><button type="button" class="btn ${danger ? "danger" : "primary"}" data-yes>${esc(ok)}</button></div></div>`;
-      const no = wrap.querySelector("[data-no]"), yes = wrap.querySelector("[data-yes]");
+        ${input ? `<input class="select" data-field type="${esc(input.type || "text")}" value="${esc(input.value || "")}" placeholder="${esc(input.placeholder || "")}" aria-labelledby="ubyConfirmT">` : ""}
+        ${copy != null ? `<textarea class="select" data-field readonly rows="6" aria-labelledby="ubyConfirmT">${esc(copy)}</textarea>` : ""}
+        <div class="uby-confirm-act">${onNo ? `<button type="button" class="btn" data-no>${esc(cancel)}</button>` : ""}<button type="button" class="btn ${danger ? "danger" : "primary"}" data-yes>${esc(ok)}</button></div></div>`;
+      const no = wrap.querySelector("[data-no]"), yes = wrap.querySelector("[data-yes]"), field = wrap.querySelector("[data-field]");
       const close = answer => {
-        if (confirmOpen !== close) return;
-        confirmOpen = null;
+        if (dialogOpen !== leave) return;
+        dialogOpen = null;
         document.removeEventListener("keydown", key, true);
         window.removeEventListener("hashchange", leave);
         wrap.remove();
         if (back?.isConnected) back.focus?.({ preventScroll: true });
         resolve(answer);
       };
-      const leave = () => close(false);
-      const key = e => {
-        if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(false); }
-        else if (e.key === "Tab") { e.preventDefault(); (document.activeElement === yes ? no : yes).focus(); }
+      const leave = () => close(dismiss);
+      const accept = () => {
+        if (input?.type === "date" && !/^\d{4}-\d{2}-\d{2}$/.test(field.value)) { field.focus(); toast("Informe a data.", "warn"); return; }
+        close(onYes(field ? field.value : ""));
       };
-      confirmOpen = close;
-      no.onclick = leave;
-      yes.onclick = () => close(true);
-      wrap.addEventListener("click", e => { if (e.target === wrap) close(false); });
+      const key = e => {
+        if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); leave(); }
+        else if (e.key === "Enter" && input && document.activeElement === field) { e.preventDefault(); accept(); }
+        else if (e.key === "Tab") {
+          e.preventDefault();
+          const stops = [field, no, yes].filter(Boolean), at = stops.indexOf(document.activeElement);
+          stops[(at + (e.shiftKey ? -1 : 1) + stops.length) % stops.length].focus();
+        }
+      };
+      dialogOpen = leave;
+      if (no) no.onclick = () => close(onNo());
+      yes.onclick = accept;
+      wrap.addEventListener("click", e => { if (e.target === wrap) leave(); });
       document.addEventListener("keydown", key, true);
       window.addEventListener("hashchange", leave);
       document.body.appendChild(wrap);
-      (danger ? no : yes).focus();
+      (field || (danger ? no : yes)).focus();
+      if (field && field.type !== "date") field.select();
     });
   }
+  const confirmBox = (o = {}) => dialog({ title: "Confirmar", ok: "Confirmar", ...o }, { yes: () => true, no: () => false });
+  const alertBox = (o = {}) => dialog({ title: "Aviso", ok: "Entendi", ...o }, { yes: () => false });
+  const promptBox = ({ type, value, placeholder, ...o } = {}) => dialog({ title: "Informe", ok: "Salvar", ...o, dismiss: null, input: { type, value, placeholder } }, { yes: v => v, no: () => null });
   function wireTopButton() {
     const btn = document.createElement("button");
     btn.type = "button"; btn.className = "to-top"; btn.title = "Voltar ao topo"; btn.setAttribute("aria-label", "Voltar ao topo"); btn.textContent = "↑"; btn.hidden = true;
@@ -806,6 +824,6 @@
     });
   }
 
-  window.UBY = { toast, confirm: confirmBox, nightify, isNight, unitHref, unitLink, clientHref, clientKey, clientLink, obraHref, obraLink, goAttr, jump, nav: NAV, routes: ROUTES, icon: ico, shortStation, start, checkCloudSession, state, fmt, esc, delta, kpi, mini, chart, baseChartOptions, PALETTE, data, periodArg, obras, obrasEdit, sha1, rerender, modelLabel, isUbyModel, stationHref, stationLink,
+  window.UBY = { toast, confirm: confirmBox, alert: alertBox, prompt: promptBox, nightify, isNight, unitHref, unitLink, clientHref, clientKey, clientLink, obraHref, obraLink, goAttr, jump, nav: NAV, routes: ROUTES, icon: ico, shortStation, start, checkCloudSession, state, fmt, esc, delta, kpi, mini, chart, baseChartOptions, PALETTE, data, periodArg, obras, obrasEdit, sha1, rerender, modelLabel, isUbyModel, stationHref, stationLink,
     register: (id, view) => { VIEWS[id] = view; }, go: hash => { location.hash = hash; }, ROUTES };
 })();

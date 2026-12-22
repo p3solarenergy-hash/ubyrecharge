@@ -2134,7 +2134,11 @@ function rechargeImportStationProfile(charges = []) {
   return [...profile.values()].sort((a, b) => b.charges - a.charges);
 }
 
-function confirmRechargeStationMismatch(charges = [], layout = {}, file = {}) {
+// Janelas da plataforma; sem a tela nova (testes) ou no robô, as do navegador (o robô registra e recusa).
+const usarJanelaUby = () => Boolean(window.UBY?.confirm) && window.UBY_SPOTT_ROBOT !== true;
+const avisarBloqueio = text => usarJanelaUby() ? window.UBY.alert({ title: 'Importação bloqueada', text }) : window.alert(`Importação bloqueada: ${text}`);
+
+async function confirmRechargeStationMismatch(charges = [], layout = {}, file = {}) {
   const profile = rechargeImportStationProfile(charges);
   // O Local oficial é da Spott; a Raio não traz Local (a estação vem da própria obra).
   const requiredLocal = layout.type === 'raio' ? '' : requiredSpottLocalForWork(currentWorkId);
@@ -2142,8 +2146,8 @@ function confirmRechargeStationMismatch(charges = [], layout = {}, file = {}) {
     const invalidLocals = profile.filter(item => !hasExactRequiredSpottLocal(currentWorkId, item.station));
     if (invalidLocals.length || !profile.length) {
       const found = profile.length ? profile.map(item => item.station).join(', ') : 'Local ausente';
-      alert(
-        `Importação bloqueada: esta obra aceita somente o Local Spott "${requiredLocal}".\n\n` +
+      await avisarBloqueio(
+        `Esta obra aceita somente o Local Spott "${requiredLocal}".\n\n` +
         `Destino: ${currentWorkName}\nArquivo: ${file.name || '-'}\nLocal encontrado: ${found}\n\n` +
         'Nenhuma recarga foi salva. Selecione a obra correspondente e exporte novamente na Spott.'
       );
@@ -2157,8 +2161,8 @@ function confirmRechargeStationMismatch(charges = [], layout = {}, file = {}) {
   });
   if (dcMismatch.length) {
     const found = dcMismatch.map(item => item.station).join(', ');
-    alert(
-      `Importação bloqueada: a planilha DC identifica ${found}, mas o destino selecionado é ${currentWorkName}.\n\n` +
+    await avisarBloqueio(
+      `A planilha DC identifica ${found}, mas o destino selecionado é ${currentWorkName}.\n\n` +
       'Central JK e Posto Robert Koch são bases independentes. Selecione a obra correspondente e tente novamente.'
     );
     return false;
@@ -2170,13 +2174,14 @@ function confirmRechargeStationMismatch(charges = [], layout = {}, file = {}) {
   const details = profile.map(item =>
     `- ${item.station}: ${item.charges} recarga(s), ${fmtKWh(item.energy)}, ${fmtBRL(item.revenue)}`
   ).join('\n');
-  return window.confirm(
-    `ATENCAO: a planilha nao corresponde integralmente ao destino selecionado.\n\n` +
+  const aviso =
     `Arquivo: ${file.name || '-'}\nPlataforma: ${layout.platform || '-'}\nDestino: ${currentWorkName}\n\n` +
-    `Conteudo identificado:\n${details}\n\n` +
-    `Fora do padrao: ${mismatches.map(item => item.station).join(', ')}\n\n` +
-    `Deseja confirmar a importacao mesmo assim? Os dados destacados serao anexados a ${currentWorkName}.`
-  );
+    `Conteúdo identificado:\n${details}\n\n` +
+    `Fora do padrão: ${mismatches.map(item => item.station).join(', ')}\n\n` +
+    `Se importar, estes dados são anexados a ${currentWorkName}.`;
+  return usarJanelaUby()
+    ? window.UBY.confirm({ title: 'A planilha não parece ser desta obra', text: aviso, ok: 'Importar assim', danger: true })
+    : window.confirm(`A planilha não parece ser desta obra.\n\n${aviso}`);
 }
 
 async function readFile(file) {
@@ -2228,7 +2233,7 @@ async function readFile(file) {
 
       const importMode = file.importMode || document.getElementById('importMode')?.value || 'merge';
       const sourceStation = rechargeImportStationProfile(importedCharges).map(item => item.station).join(' + ');
-      if (!confirmRechargeStationMismatch(importedCharges, layout, file)) {
+      if (!await confirmRechargeStationMismatch(importedCharges, layout, file)) {
         throw new Error('Importacao cancelada: a estacao da planilha nao corresponde ao destino selecionado.');
       }
       const sourceKey = fileSourceKey(selectedMonth, file.name, sourceStation);

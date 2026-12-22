@@ -554,8 +554,8 @@
     target.querySelectorAll("#clubTabs button").forEach(b => b.onclick = () => { if (b.dataset.v !== ui.tab) UBY.go(b.dataset.v === "ranking" ? "#/clube" : `#/clube/${b.dataset.v}`); });
     if ($("#clubMonth")) $("#clubMonth").onchange = async e => { ui.month = e.target.value; await load(false); paint(); };
     if ($("#copyNotice")) $("#copyNotice").onclick = async () => {
-      try { await navigator.clipboard.writeText(noticeText(data)); alert("Aviso copiado."); }
-      catch (_) { window.prompt("Copie o aviso abaixo:", noticeText(data)); }
+      try { await navigator.clipboard.writeText(noticeText(data)); UBY.toast("Aviso copiado."); }
+      catch (_) { UBY.alert({ title: "Copie o aviso", copy: noticeText(data), ok: "Fechar" }); }
     };
     // participantes
     if ($("#clubSearch")) $("#clubSearch").oninput = e => { ui.search = e.target.value; clearTimeout(bind.t); bind.t = setTimeout(() => { paint(); const el = target.querySelector("#clubSearch"); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }, 250); };
@@ -575,11 +575,11 @@
       } catch (err) { ui.msg = { ok: false, text: `Importação: ${err.message || err}` }; paint(); }
     };
     // ranking: Top 3 do mês fechado vale nos parceiros durante o mês seguinte
-    if ($("#clubPublishTop")) $("#clubPublishTop").onclick = () => {
+    if ($("#clubPublishTop")) $("#clubPublishTop").onclick = async () => {
       const mk = data.monthKey, top = data.rows.slice(0, 3).map(r => ({ position: r.position, name: r.name, phone: r.phone || "", email: r.email || "" }));
       const semContato = top.filter(t => !t.phone && !t.email).map(t => t.name);
-      if (semContato.length && !confirm(`Sem celular nem e-mail: ${semContato.join(", ")}. Essa pessoa não vai conseguir usar o benefício do Top 3. Publicar mesmo assim?`)) return;
-      if (!confirm(`Publicar o Top 3 de ${data.label} (${top.map(t => t.name).join(", ")})? Vale nos parceiros durante o mês seguinte.`)) return;
+      if (semContato.length && !await UBY.confirm({ title: "Publicar mesmo assim?", text: `Sem celular nem e-mail: ${semContato.join(", ")}. Essa pessoa não vai conseguir usar o benefício do Top 3.`, ok: "Publicar assim" })) return;
+      if (!await UBY.confirm({ title: `Publicar o Top 3 de ${data.label}?`, text: `${top.map(t => t.name).join(", ")}.\nVale nos parceiros durante o mês seguinte.`, ok: "Publicar" })) return;
       save(`Top 3 de ${data.label} publicado`, d => {
         d.partnerProgram = d.partnerProgram || {};
         d.partnerProgram.topByMonth = { ...(d.partnerProgram.topByMonth || {}), [mk]: { entries: top, publishedAt: new Date().toISOString() } };
@@ -604,7 +604,7 @@
     });
     target.querySelectorAll("[data-p-link]").forEach(b => b.onclick = async () => {
       const link = qrLink(data.partners.find(x => x.id === b.dataset.pLink));
-      try { await navigator.clipboard.writeText(link); alert(`Link copiado:\n${link}`); } catch (_) { window.prompt("Link do QR:", link); }
+      try { await navigator.clipboard.writeText(link); UBY.toast("Link copiado."); } catch (_) { UBY.alert({ title: "Link do QR", copy: link, ok: "Fechar" }); }
     });
     if ($("#clubPartnerNew")) $("#clubPartnerNew").onclick = () => { ui.partnerForm = null; paint(); };
     if ($("#clubLogoFile")) $("#clubLogoFile").onchange = async e => {
@@ -651,16 +651,16 @@
     if ($("#clubRepStatus")) $("#clubRepStatus").onchange = e => { rep.status = e.target.value; paint(); };
     if ($("#clubRepQ")) $("#clubRepQ").oninput = e => { clearTimeout(e.target._t); e.target._t = setTimeout(() => { rep.q = e.target.value; paint(); const n = target.querySelector("#clubRepQ"); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 300); };
     if ($("#clubRepReload")) $("#clubRepReload").onclick = () => { loadRep(true); paint(); };
-    if ($("#clubRepXlsx")) $("#clubRepXlsx").onclick = () => exportXlsx(data).catch(err => alert(`Não consegui gerar a planilha: ${err.message || err}`));
+    if ($("#clubRepXlsx")) $("#clubRepXlsx").onclick = () => exportXlsx(data).catch(err => UBY.toast(`Não consegui gerar a planilha: ${err.message || err}`, "err"));
     if ($("#clubRepPdf")) $("#clubRepPdf").onclick = () => exportPdf(data);
     target.querySelectorAll("[data-u-cancel]").forEach(b => b.onclick = async () => {
-      if (!confirm("Cancelar este uso? O cliente volta a poder usar o benefício no período.")) return;
+      if (!await UBY.confirm({ title: "Cancelar este uso?", text: "O cliente volta a poder usar o benefício no período.", ok: "Cancelar uso", cancel: "Voltar", danger: true })) return;
       try { const w = await writer(); await w.UBY_SUPABASE.cancelClubPartnerUse(b.dataset.uCancel); ui.msg = { ok: true, text: "Uso cancelado." }; await loadUses(data.monthKey, true); }
       catch (err) { ui.msg = { ok: false, text: `Cancelar uso: ${err.message || err}` }; paint(); }
     });
-    target.querySelectorAll("[data-p-del]").forEach(b => b.onclick = () => {
+    target.querySelectorAll("[data-p-del]").forEach(b => b.onclick = async () => {
       const p = data.partners.find(x => x.id === b.dataset.pDel);
-      if (!p || !confirm(`Excluir a parceria ${p.name}?`)) return;
+      if (!p || !await UBY.confirm({ title: `Excluir a parceria ${p.name}?`, ok: "Excluir", danger: true })) return;
       save(`Parceiro ${p.name} excluído`, d => { d.partners = (d.partners || []).filter(x => x.id !== p.id); return d; }, "delete_partner");
     });
     if ($("#clubDefaults")) $("#clubDefaults").onclick = () => save("Parceiros iniciais", d => { d.partners = mergeBy(d.partners, defaultPartners().map(x => ({ ...x, updatedAt: new Date().toISOString() })), partnerKey); return d; }, "default_partners");
@@ -674,15 +674,15 @@
         await save(`Importação de ${rows.length} uso(s) de cupom`, d => { d.coupons = { rows: mergeBy(d.coupons?.rows, rows, couponKey), updatedAt: new Date().toISOString(), source: files.map(f => f.name).join(", ") }; return d; }, "import_coupons");
       } catch (err) { ui.msg = { ok: false, text: `Importação: ${err.message || err}` }; paint(); }
     };
-    target.querySelectorAll("[data-c-del]").forEach(b => b.onclick = () => {
-      if (!confirm("Remover este uso de cupom da base?")) return;
+    target.querySelectorAll("[data-c-del]").forEach(b => b.onclick = async () => {
+      if (!await UBY.confirm({ title: "Remover este uso de cupom?", text: "Ele sai da base.", ok: "Remover", danger: true })) return;
       const key = b.dataset.cDel;
       save("Uso de cupom removido", d => { d.coupons = { ...(d.coupons || {}), rows: (d.coupons?.rows || []).filter(r => couponKey(r) !== key) }; return d; }, "delete_coupon_use");
     });
     // importação do navegador (plataforma atual)
-    if ($("#clubLegacyImport")) $("#clubLegacyImport").onclick = () => {
+    if ($("#clubLegacyImport")) $("#clubLegacyImport").onclick = async () => {
       const l = legacyLocal();
-      if (!confirm(`Importar para a nuvem ${l.partners.length} parceiro(s), ${l.coupons.length} uso(s) de cupom e ${l.participants.length} participante(s) deste navegador? Junta com o que já existe; nada é apagado.`)) return;
+      if (!await UBY.confirm({ title: "Importar para a nuvem?", text: `${l.partners.length} parceiro(s), ${l.coupons.length} uso(s) de cupom e ${l.participants.length} participante(s) deste navegador.\nJunta com o que já existe; nada é apagado.`, ok: "Importar" })) return;
       save("Importação do navegador", d => {
         d.partners = mergeBy(d.partners, l.partners, partnerKey);
         d.coupons = { rows: mergeBy(d.coupons?.rows, l.coupons, couponKey), updatedAt: new Date().toISOString(), source: "importado do navegador (plataforma atual)" };

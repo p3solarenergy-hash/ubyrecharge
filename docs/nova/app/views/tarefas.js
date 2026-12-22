@@ -204,7 +204,7 @@
     if (ns) ns.onclick = () => {
       const v = id => (target.querySelector(id)?.value || "").trim();
       const f = { title: v("#tkNTitle"), project: v("#tkNProject"), owner: v("#tkNOwner"), due: v("#tkNDue"), priority: v("#tkNPriority"), status: v("#tkNStatus"), note: v("#tkNNote") };
-      if (!f.title) { alert("Informe a tarefa."); return; }
+      if (!f.title) { UBY.toast("Informe a tarefa.", "warn"); return; }
       ui.newOpen = false;
       salvar(target, `Nova tarefa "${f.title}"`, novaTarefa(f));
     };
@@ -212,9 +212,9 @@
       const t = tasks.find(x => x.id === el.dataset.tkStatus);
       salvar(target, `Situação de "${t?.title || "tarefa"}" → ${STATUS_LABEL[el.value]}`, mudarSituacao(el.dataset.tkStatus, el.value));
     });
-    target.querySelectorAll("[data-tk-del]").forEach(el => el.onclick = () => {
+    target.querySelectorAll("[data-tk-del]").forEach(el => el.onclick = async () => {
       const t = tasks.find(x => x.id === el.dataset.tkDel);
-      if (!confirm(`Excluir a tarefa "${t?.title || ""}"?`)) return;
+      if (!await UBY.confirm({ title: "Excluir a tarefa?", text: t?.title || "", ok: "Excluir", danger: true })) return;
       salvar(target, `Excluir "${t?.title || "tarefa"}"`, excluir(el.dataset.tkDel));
     });
   }

@@ -85,9 +85,9 @@
       return;
     }
     if (isIos()) {
-      alert("No iPhone/iPad (Safari):\n\n1. Toque em Compartilhar (quadrado com a seta para cima)\n2. Escolha \"Adicionar à Tela de Início\"\n3. Toque em Adicionar\n\nO ícone UBY aparece na tela inicial e abre como app, sem App Store.");
+      UBY.alert({ title: "Instalar no iPhone ou iPad", text: "No Safari:\n1. Toque em Compartilhar (quadrado com a seta para cima)\n2. Escolha \"Adicionar à Tela de Início\"\n3. Toque em Adicionar\nO ícone UBY aparece na tela inicial e abre como app." });
     } else {
-      alert("No Android (Chrome):\n\n1. Toque nos três pontinhos ⋮ no canto de cima\n2. Escolha \"Instalar app\" ou \"Adicionar à tela inicial\"\n\nO ícone UBY aparece na tela inicial e abre como app, sem Play Store.");
+      UBY.alert({ title: "Instalar no Android", text: "No Chrome:\n1. Toque nos três pontinhos ⋮ no canto de cima\n2. Escolha \"Instalar app\" ou \"Adicionar à tela inicial\"\nO ícone UBY aparece na tela inicial e abre como app." });
     }
   }
   installBtn.onclick = install;

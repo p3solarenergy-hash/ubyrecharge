@@ -374,15 +374,15 @@
     target.querySelectorAll("[data-wa-camp]").forEach(el => { const ir = () => { ui.camp = el.dataset.waCamp; ui.draft = null; ui.publico = null; paint(); };
       el.onclick = ir; el.onkeydown = e => { if (e.key === "Enter") ir(); }; });
     if ($("#waAtualizar")) $("#waAtualizar").onclick = () => act(async () => { await loadEstado(); if (ui.tab === "linha") await loadLinha(); if (ui.tab === "envios") await loadEnvios(); if (ui.tab === "respostas") await loadRespostas(); });
-    if ($("#waLigar")) $("#waLigar").onclick = () => {
+    if ($("#waLigar")) $("#waLigar").onclick = async () => {
       const c = ui.estado.campanhas.find(x => x.campanha === ui.estado.config.campanha);
-      if (!confirm(`Ligar o envio da campanha "${c?.titulo || ui.estado.config.campanha}"? ${fmt.int(c?.resumo?.pendentes || 0)} pessoa(s) na fila, até ${ui.estado.config.limite_dia} por dia.`)) return;
+      if (!await UBY.confirm({ title: `Ligar a campanha "${c?.titulo || ui.estado.config.campanha}"?`, text: `${fmt.int(c?.resumo?.pendentes || 0)} pessoa(s) na fila, até ${ui.estado.config.limite_dia} por dia.`, ok: "Ligar envio" })) return;
       act(async () => { await api("ligar", { ativo: true }); await loadEstado(); }, "Envio ligado. As mensagens saem no ritmo dos ajustes, só no horário permitido.");
     };
     if ($("#waPausar")) $("#waPausar").onclick = () => act(async () => { await api("ligar", { ativo: false }); await loadEstado(); }, "Envio pausado. Quem está na fila continua lá.");
     ["#waLigarStatus", "#waLigarStatus2"].forEach(id => { if ($(id)) $(id).onclick = () => act(async () => { await api("ligar_status"); await loadEstado(); }, "Aviso de entregue/lido ligado na Z-API. Vale para as próximas mensagens."); });
-    if ($("#waAtivar")) $("#waAtivar").onclick = () => {
-      if (ui.estado.config.ativo && !confirm("O envio está ligado. Trocar a campanha faz as próximas mensagens saírem desta. Continuar?")) return;
+    if ($("#waAtivar")) $("#waAtivar").onclick = async () => {
+      if (ui.estado.config.ativo && !await UBY.confirm({ title: "Trocar a campanha?", text: "O envio está ligado: as próximas mensagens saem desta.", ok: "Trocar" })) return;
       act(async () => { await api("ativar", { campanha: ui.camp }); await loadEstado(); }, "Pronto: esta é a campanha do envio. Ligue o envio quando quiser começar.");
     };
 
@@ -409,13 +409,13 @@
     // público
     const calc = (p, para) => act(async () => { ui.publico = { ...(await api("publico", { publico: lerPublico(p) })), para }; });
     if ($("#waAddCalc")) $("#waAddCalc").onclick = () => calc("waAdd", "add");
-    if ($("#waAddFila")) $("#waAddFila").onclick = () => { const p = lerPublico("waAdd");
-      if (!confirm("Adicionar à fila desta campanha quem se encaixa nesse público e ainda não está nela?")) return;
+    if ($("#waAddFila")) $("#waAddFila").onclick = async () => { const p = lerPublico("waAdd");
+      if (!await UBY.confirm({ title: "Adicionar à fila?", text: "Entra quem se encaixa nesse público e ainda não está nesta campanha.", ok: "Adicionar" })) return;
       act(async () => { const r = await api("adicionar_publico", { campanha: ui.camp, publico: p }); ui.publico = null; await loadEstado(); return r; }, r => `${fmt.int(r.naFila)} pessoa(s) adicionada(s) à fila.`); };
     if ($("#waNovaCalc")) $("#waNovaCalc").onclick = () => { preview(); calc("waNova", "nova"); };
-    if ($("#waNovaCriar")) $("#waNovaCriar").onclick = () => { preview(); const p = lerPublico("waNova"), n = ui.nova;
+    if ($("#waNovaCriar")) $("#waNovaCriar").onclick = async () => { preview(); const p = lerPublico("waNova"), n = ui.nova;
       if (!n.titulo.trim()) { ui.msg = { ok: false, text: "Dê um nome para a campanha." }; paint(); return; }
-      if (!confirm(`Criar a campanha "${n.titulo}" e montar a fila com esse público? Nada será enviado ainda.`)) return;
+      if (!await UBY.confirm({ title: `Criar a campanha "${n.titulo}"?`, text: "A fila é montada com esse público. Nada é enviado ainda.", ok: "Criar" })) return;
       act(async () => { const r = await api("criar_campanha", { titulo: n.titulo, mensagem: n.mensagem, imagem_url: n.imagem_url, publico: p });
         ui.nova = null; ui.publico = null; await loadEstado(); ui.camp = r.campanha; ui.draft = null; ui.tab = "painel"; UBY.go("#/envios"); return r; },
         r => `Campanha criada com ${fmt.int(r.naFila)} pessoa(s) na fila. Mande um teste para você e, se estiver bom, clique em "Usar esta campanha no envio" e depois em "Ligar campanha manual".`); };
