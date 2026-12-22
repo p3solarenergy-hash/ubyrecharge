@@ -11,8 +11,32 @@
   function readMask() { try { return localStorage.getItem("uby-nova-mask") === "1"; } catch (_) { return false; } }
   function writeMask(v) { try { localStorage.setItem("uby-nova-mask", v ? "1" : "0"); } catch (_) {} }
   // Modo apresentação: esconde nome, e-mail e telefone sem mudar os números.
-  const who = name => ui.mask ? String(name || "").split(/\s+/).map(p => p ? p[0] + "•••" : "").join(" ") : esc(name);
+  const who = name => ui.mask ? String(name || "").split(/\s+/).map(p => p ? esc(p[0]) + "•••" : "").join(" ") : esc(name);
   const contact = v => !v ? "—" : ui.mask ? "•••" : esc(v);
+
+  // ---------- ligações: cliente → ficha, carregador → tela do carregador ----------
+  // As recargas trazem o nome curto do carregador ("CENTRAL JK"); a lista de carregadores diz de qual obra ele é.
+  let siteMap = null, siteMapKey = "";
+  function siteLink(label) {
+    const k = String(UBY.state.status?.loadedAt || "");
+    if (!siteMap || siteMapKey !== k) {
+      siteMap = new Map(); siteMapKey = k;
+      try { UBY.data("compareOptions").stations.forEach(s => { if (!siteMap.has(s.label)) siteMap.set(s.label, s); }); } catch (_) {}
+    }
+    const s = siteMap.get(String(label || "").replace(/ \(parceiro\)$/, ""));
+    return s ? UBY.unitLink(s.workId, s.station, esc(label)) : esc(label);
+  }
+  const sitesLinks = list => (list || []).filter(Boolean).map(siteLink).join(" · ");
+  // Nome do cliente que abre a ficha. No modo apresentação não vira link comum: o endereço da ficha
+  // traz o identificador do cliente e apareceria no rodapé do navegador ao passar o mouse.
+  function cli(key, name) {
+    const label = `<strong>${who(name)}</strong>`;
+    if (!key) return label;
+    return ui.mask ? `<strong class="cli-go"${UBY.goAttr(UBY.clientHref(key))}>${who(name)}</strong>` : UBY.clientLink(key, label);
+  }
+  const cliBy = c => cli(window.UBY_CONTATO?.fichaKey(c) || "", c.name);
+  // Cartão de indicador que leva para a tela dona do número.
+  const kgo = (html, href, title) => html.replace('<article class="kpi', `<article${UBY.goAttr(href, title)} class="kpi`);
 
   function monthArg() { const p = UBY.periodArg(); return p === undefined ? UBY.state.months.at(-1) || "" : p; }
 
@@ -60,34 +84,34 @@
   function visao(r, t, nc) {
     const s = r.summary, g = r.signals, ok = nc && !nc.error;
     const signals = [];
-    if (g.latest) signals.push({ cls: g.latest.growthPct >= 0 ? "ok" : "warn", t: "Ritmo mais recente", d: `${fmt.brl(g.latest.revenue)} em ${g.latest.label}; ${g.latest.growthPct >= 0 ? "+" : ""}${fmt.pct1(g.latest.growthPct)} frente ao dia anterior.` });
-    signals.push(g.hasPrevWeek ? { cls: g.growth >= 0 ? "ok" : "warn", t: "Tendência de 7 dias", d: `${g.growth >= 0 ? "+" : ""}${fmt.pct1(g.growth)}: ${fmt.brl(g.seven)} nos últimos 7 dias contra ${fmt.brl(g.previous)} no período anterior.` }
+    if (g.latest) signals.push({ go: "#/comando", cls: g.latest.growthPct >= 0 ? "ok" : "warn", t: "Ritmo mais recente", d: `${fmt.brl(g.latest.revenue)} em ${g.latest.label}; ${g.latest.growthPct >= 0 ? "+" : ""}${fmt.pct1(g.latest.growthPct)} frente ao dia anterior.` });
+    signals.push(g.hasPrevWeek ? { go: "#/comparar", cls: g.growth >= 0 ? "ok" : "warn", t: "Tendência de 7 dias", d: `${g.growth >= 0 ? "+" : ""}${fmt.pct1(g.growth)}: ${fmt.brl(g.seven)} nos últimos 7 dias contra ${fmt.brl(g.previous)} no período anterior.` }
       : { cls: "neutral", t: "Tendência de 7 dias", d: `${fmt.brl(g.seven)} nos últimos 7 dias. Sem histórico anterior confirmado para comparar.` });
-    signals.push({ cls: s.recurrence.pct >= 30 ? "ok" : "neutral", t: "Recorrência", d: `${s.recurrence.recurring} de ${s.recurrence.total} clientes históricos voltaram (${fmt.pct1(s.recurrence.pct)}).`, go: "coortes" });
-    if (g.spottAbsent) signals.push({ cls: "warn", t: "Recuperação de receita", d: `${g.spottAbsent} recorrente(s) Spott ausentes há 7+ dias.`, go: "ausentes" });
+    signals.push({ go: "#/clientes/coortes", cls: s.recurrence.pct >= 30 ? "ok" : "neutral", t: "Recorrência", d: `${s.recurrence.recurring} de ${s.recurrence.total} clientes históricos voltaram (${fmt.pct1(s.recurrence.pct)}).` });
+    if (g.spottAbsent) signals.push({ go: "#/clientes/ausentes", cls: "warn", t: "Recuperação de receita", d: `${g.spottAbsent} recorrente(s) Spott ausentes há 7+ dias.` });
     try {
       const w = UBY.data("customerWatch");
-      if (w.counts.critico) signals.push({ cls: "warn", t: "Clientes importantes em risco", d: `${w.counts.critico} cliente(s) pesados reduziram ou pararam de carregar.`, go: "alertas" });
+      if (w.counts.critico) signals.push({ go: "#/clientes/alertas/critico", cls: "warn", t: "Clientes importantes em risco", d: `${w.counts.critico} cliente(s) pesados reduziram ou pararam de carregar.` });
     } catch (_) {}
-    if (g.failures7) signals.push({ cls: "warn", t: "Operação", d: `${g.failures7} falha(s) nos últimos 7 dias. Confira antes de fazer campanhas.` });
+    if (g.failures7) signals.push({ go: "#/unidades", cls: "warn", t: "Operação", d: `${g.failures7} falha(s) nos últimos 7 dias. Confira antes de fazer campanhas.` });
 
     return `
       <section class="section"><div class="section-head"><div><p class="kicker">Aquisição e retenção</p><h2>Clientes no período</h2></div><div class="meta">Chave do cliente: e-mail, telefone ou nome</div></div>
         <div class="grid g6">
-          ${kpi("Clientes atendidos", fmt.int(s.clients), `${fmt.int(s.sessions)} recargas válidas`, "", "lead big")}
+          ${kgo(kpi("Clientes atendidos", fmt.int(s.clients), `${fmt.int(s.sessions)} recargas válidas`, "", "lead big"), "#/clientes/ranking", "Ver o ranking do período")}
           ${ok ? kpi("Novos na rede UBY", fmt.int(nc.totals.network), `1ª recarga na rede · ${fmt.int(nc.totals.returned)} já voltaram · <a href="#/clientes/novos">ver nomes</a>`)
-            : kpi("Novos na rede UBY", fmt.int(s.newNetwork), "primeiro uso em toda a rede")}
+            : kpi("Novos na rede UBY", fmt.int(s.newNetwork), s.clients ? `${fmt.pct1(s.newNetwork / s.clients * 100)} dos atendidos · primeiro uso na rede` : "primeiro uso em toda a rede")}
           ${ok ? kpi("Chegaram de outro carregador", fmt.int(nc.totals.arrivalClients), `${arrivalSites(nc) || "já eram clientes da rede"} · <a href="#/clientes/novos">ver nomes</a>`)
             : kpi("Chegaram de outro carregador", "—", "já eram clientes da rede")}
-          ${kpi("Usam mais de uma estação", fmt.int(s.multiStation), "ativos do período")}
-          ${kpi("Recorrência histórica", fmt.pct1(s.recurrence.pct), `${s.recurrence.recurring} de ${s.recurrence.total} voltaram`)}
-          ${kpi("Recorrentes ausentes", fmt.int(s.absentOfficial), `regra Spott · +${s.absent - s.absentOfficial} só na Move para conferir`, "", s.absentOfficial ? "warn" : "")}
+          ${kgo(kpi("Usam mais de uma estação", fmt.int(s.multiStation), s.clients ? `${fmt.pct1(s.multiStation / s.clients * 100)} dos ativos do período` : "ativos do período"), "#/clientes/todos", "Abrir a lista de clientes")}
+          ${kgo(kpi("Recorrência histórica", fmt.pct1(s.recurrence.pct), `${s.recurrence.recurring} de ${s.recurrence.total} voltaram`), "#/clientes/coortes", "Ver o retorno por mês de entrada")}
+          ${kgo(kpi("Recorrentes ausentes", fmt.int(s.absentOfficial), `regra Spott · +${s.absent - s.absentOfficial} só na Move para conferir`, "", s.absentOfficial ? "warn" : ""), "#/clientes/ausentes", "Abrir a lista de recuperação")}
         </div>
       </section>
       ${trendsHtml(t)}
       <div class="split" style="margin-bottom:18px">
-        <section class="section"><div class="section-head"><div><p class="kicker">Leitura automática</p><h2>Sinais da base</h2><p>Só dados registrados; não inventa previsão nem altera o financeiro. Clique para abrir a aba.</p></div></div>
-          <div class="list">${signals.map(x => `<div class="list-row"${x.go ? ` data-go="${x.go}" style="cursor:pointer"` : ""}><span><strong style="color:var(--uby-ink)">${esc(x.t)}</strong><small style="display:block;color:var(--uby-muted);white-space:normal">${esc(x.d)}${x.go ? " <b>Abrir →</b>" : ""}</small></span><span class="badge ${x.cls}">${x.cls === "warn" ? "ação" : "leitura"}</span></div>`).join("")}</div>
+        <section class="section"><div class="section-head"><div><p class="kicker">Leitura automática</p><h2>Sinais da base</h2><p>Só dados registrados; não inventa previsão nem altera o financeiro. Clique para abrir o detalhe.</p></div></div>
+          <div class="list">${signals.map(x => `<div class="list-row"${UBY.goAttr(x.go, "Abrir o detalhe")}><span><strong style="color:var(--uby-ink)">${esc(x.t)}</strong><small style="display:block;color:var(--uby-muted);white-space:normal">${esc(x.d)}${x.go ? " <b>Abrir →</b>" : ""}</small></span><span class="badge ${x.cls}">${x.cls === "warn" ? "ação" : "leitura"}</span></div>`).join("")}</div>
         </section>
         ${entradasHtml(nc)}
       </div>`;
@@ -116,7 +140,7 @@
     .map((x, i, l) => i < 3 ? `${esc(x.site)} ${x.arrivals}` : i === 3 ? `+${l.length - 3}` : "").filter(Boolean).join(" · ");
   const stageBadge = n => `<span class="badge ${STAGE[n.stage][0]}">${STAGE[n.stage][1]}</span>`;
   const daysTxt = d => d === 0 ? "hoje" : d === 1 ? "há 1 dia" : `há ${fmt.int(d)} dias`;
-  const fichaLink = (key, name) => `<a href="#/clientes/todos/${encodeURIComponent(key)}" style="color:inherit"><strong>${who(name || "Cliente sem nome")}</strong></a>`;
+  const fichaLink = (key, name) => cli(key, name || "Cliente sem nome");
 
   // Bloco da Inteligência (mês do seletor): novos na rede + chegadas, com carregador.
   function entradasHtml(nc) {
@@ -124,7 +148,7 @@
     if (!nc || nc.error) return shell(0, `<div class="note">Não foi possível montar a lista de novos${nc?.error ? `: ${esc(nc.error)}` : ""}.</div>`);
     const rows = [...nc.network.map(n => ({ ...n, kind: "network" })), ...nc.arrivals.map(a => ({ ...a, kind: "arrival" }))].sort((a, b) => b.first - a.first);
     return shell(rows.length, `<div class="table-wrap" style="max-height:340px"><table><thead><tr><th>Cliente</th><th>Carregador</th><th>Tipo</th><th>1ª recarga</th></tr></thead>
-      <tbody>${rows.slice(0, 60).map(n => `<tr><td>${fichaLink(n.key, n.name)}<small>${contact(n.phone || n.email)}</small></td><td><strong>${esc(n.site)}</strong>${n.kind === "arrival" ? `<small>veio de ${esc(n.from.join(" · ") || "outro carregador")}</small>` : ""}</td>
+      <tbody>${rows.slice(0, 60).map(n => `<tr><td>${fichaLink(n.key, n.name)}<small>${contact(n.phone || n.email)}</small></td><td><strong>${siteLink(n.site)}</strong>${n.kind === "arrival" ? `<small>veio de ${sitesLinks(n.from) || "outro carregador"}</small>` : ""}</td>
         <td>${n.kind === "network" ? `<span class="badge ok">novo na rede</span> ${stageBadge(n)}` : `<span class="badge neutral">chegou de outro</span>`}</td><td>${fmt.date(n.first)}</td></tr>`).join("") || `<tr><td colspan="4" class="empty">Nenhuma entrada no período.</td></tr>`}</tbody></table></div>
       ${rows.length > 60 ? `<small>Mostrando 60 de ${rows.length}. <a href="#/clientes/novos">Ver todos →</a></small>` : ""}`);
   }
@@ -414,7 +438,7 @@
           ${ui.rk.from || ui.rk.to ? `<button class="btn" type="button" id="rkClear">Limpar datas</button>` : ""}
           <span class="spacer"></span><small>${fmt.int(sm.clients)} cliente(s) · ${fmt.int(sm.valid)} recargas · ${fmt.brl(sm.revenue)}</small></div>
         <div class="table-wrap" style="max-height:640px"><table><thead><tr><th>#</th><th>Cliente</th><th>Estações</th><th class="num">Recargas</th><th class="num">Histórico</th><th class="num">Energia</th><th>Faturamento</th><th class="num">Ticket</th><th class="num">R$/kWh</th><th>Última</th></tr></thead>
-          <tbody>${r.ranking.map((c, i) => `<tr><td>${i + 1}</td><td><strong>${who(c.name)}</strong><small>${contact(c.email || c.phone)}</small></td><td>${esc(c.stations.join(" · "))}</td>
+          <tbody>${r.ranking.map((c, i) => `<tr><td>${i + 1}</td><td>${cliBy(c)}<small>${contact(c.email || c.phone)}</small></td><td>${sitesLinks(c.stations)}</td>
             <td class="num">${c.valid}</td><td class="num">${c.historySessions}${c.historySessions > 1 ? ' <span class="badge ok">recorrente</span>' : ""}</td><td class="num">${fmt.kwh(c.energy)}</td>
             <td style="min-width:170px"><div style="display:flex;justify-content:space-between;gap:8px"><strong>${fmt.brl(c.revenue)}</strong><small>${fmt.pct1(c.share)}</small></div><div class="bar"><span style="width:${c.revenue / max * 100}%"></span></div></td>
             <td class="num">${fmt.brl(c.ticket)}</td><td class="num">${fmt.brl(c.perKwh)}</td><td>${fmt.dt(c.last)}</td></tr>`).join("") || `<tr><td colspan="10" class="empty">Sem clientes no período.</td></tr>`}</tbody></table></div>
@@ -429,9 +453,9 @@
           ${kpi("Regra oficial (somente Spott)", fmt.int(r.summary.absentOfficial), `${fmt.int(r.summary.spottSessions)} de ${fmt.int(r.summary.historySessions)} sessões reconhecidas como Spott`, "", "lead")}
           ${kpi("Só pela Move / outras plataformas", fmt.int(r.absent.length - r.summary.absentOfficial), "podem ser falso ausente: mesmo cliente com outro cadastro", "", "warn")}
         </div>
-        ${r.summary.spottSessions === 0 && r.summary.historySessions ? `<div class="note" style="margin-bottom:12px"><strong>Atenção:</strong> a plataforma identifica o Spott pelos arquivos importados no próprio navegador. Com os dados lidos do Supabase essa informação não vem, então a regra oficial sempre dá 0, inclusive na plataforma publicada. A lista abaixo é a ampliada; confira duplicidades antes de acionar.</div>` : ""}
+        ${r.summary.spottSessions === 0 && r.summary.historySessions ? `<div class="note" style="margin-bottom:12px"><strong>Atenção:</strong> a origem "Spott" só é reconhecida nas planilhas importadas neste navegador. Nos dados lidos da nuvem essa marca não vem, então a regra oficial mostra 0. A lista abaixo é a ampliada (todas as plataformas); confira duplicidades antes de acionar.</div>` : ""}
         <div class="table-wrap" style="max-height:640px"><table><thead><tr><th>Cliente</th><th>Estação</th><th class="num">Dias ausente</th><th class="num">Recargas</th><th class="num">Faturamento histórico</th><th class="num">Ticket médio</th><th class="num">kWh médio</th><th>Última recarga</th></tr></thead>
-          <tbody>${r.absent.slice().sort((a, b) => (b.official - a.official)).map(a => `<tr class="${a.official ? "" : "muted"}"><td><strong>${who(a.name)}</strong>${a.official ? "" : ' <span class="badge warn">conferir</span>'}<small>${contact(a.email)}</small></td><td>${esc(a.station)}</td><td class="num"><span class="badge ${a.daysAbsent > 21 ? "bad" : "warn"}">${a.daysAbsent} dias</span></td>
+          <tbody>${r.absent.slice().sort((a, b) => (b.official - a.official)).map(a => `<tr class="${a.official ? "" : "muted"}"><td>${cliBy(a)}${a.official ? "" : ' <span class="badge warn">conferir</span>'}<small>${contact(a.email)}</small></td><td>${siteLink(a.station)}</td><td class="num"><span class="badge ${a.daysAbsent > 21 ? "bad" : "warn"}">${a.daysAbsent} dias</span></td>
             <td class="num">${a.sessions}</td><td class="num"><strong>${fmt.brl(a.revenue)}</strong></td><td class="num">${fmt.brl(a.avgTicket)}</td><td class="num">${fmt.n1(a.avgKwh)} kWh</td><td>${fmt.dt(a.lastDate)}</td></tr>`).join("") || `<tr><td colspan="8" class="empty">Nenhum recorrente ausente.</td></tr>`}</tbody></table></div>
       </section>`;
   }
@@ -489,10 +513,10 @@
           <p>Calculado sobre a última recarga importada (${esc(fmt.dt(w.asOf))}), não sobre o relógio: se a planilha atrasar, ninguém aparece como sumido por isso. Só operação UBY, sem parceiros.</p></div>
           <div class="meta">${fmt.int(w.totals.clients)} clientes · ${fmt.int(w.totals.active30)} ativos em 30 dias</div></div>
         <div class="grid g6">
-          ${kpi("Urgentes", fmt.int(w.counts.critico), "clientes importantes que caíram ou sumiram", "", w.counts.critico ? "warn" : "lead")}
-          ${kpi("Atenção", fmt.int(w.counts.atencao), "queda menor ou ausência moderada")}
+          ${kgo(kpi("Urgentes", fmt.int(w.counts.critico), "clientes importantes que caíram ou sumiram", "", w.counts.critico ? "warn" : "lead"), "#/clientes/alertas/critico", "Filtrar a lista pelos urgentes")}
+          ${kgo(kpi("Atenção", fmt.int(w.counts.atencao), "queda menor ou ausência moderada"), "#/clientes/alertas/atencao", "Filtrar a lista pelos de atenção")}
           ${kpi("Receita mensal em risco", fmt.brl0(revRisk), "urgentes + atenção")}
-          ${kpi("Margem mensal em risco", marRisk ? fmt.brl0(marRisk) : "—", "kWh em risco × margem do carregador", "", "")}
+          ${kgo(kpi("Margem mensal em risco", marRisk ? fmt.brl0(marRisk) : "—", "kWh em risco × margem do carregador", "", ""), "#/precos", "Abrir os estudos de preço e margem")}
           ${kpi(`Top ${w.concentration.top} clientes`, fmt.pct1(w.concentration.pct), `da receita dos últimos 30 dias`, "", w.concentration.warn ? "warn" : "")}
           ${kpi("Novos sem 2ª recarga", fmt.int(w.totals.newNoReturn), "1ª recarga há 14 a 45 dias")}
         </div>
@@ -503,12 +527,12 @@
           <div class="chart-box" style="height:260px"><canvas id="chSiteWeekly"></canvas></div></section>
         <section class="section"><div class="section-head"><div><p class="kicker">Tendência de 28 dias</p><h2>Cada carregador contra as 4 semanas anteriores</h2></div></div>
           <div class="table-wrap"><table><thead><tr><th>Carregador</th><th class="num">kWh (28 d)</th><th class="num">Anteriores</th><th class="num">Variação</th><th>Leitura</th></tr></thead>
-            <tbody>${w.sites.map(s => `<tr><td><strong>${esc(s.site)}</strong><small>${s.ageDays} dias de operação</small></td><td class="num">${fmt.kwh0(s.kwh28)}</td><td class="num">${fmt.kwh0(s.kwhPrev28)}</td><td class="num">${trend(s.changePct)}</td>
+            <tbody>${w.sites.map(s => `<tr><td><strong>${siteLink(s.site)}</strong><small>${s.ageDays} dias de operação</small></td><td class="num">${fmt.kwh0(s.kwh28)}</td><td class="num">${fmt.kwh0(s.kwhPrev28)}</td><td class="num">${trend(s.changePct)}</td>
               <td>${!s.mature ? `<span class="badge neutral">novo · sem alerta</span>` : s.level === "critico" ? `<span class="badge bad">queda forte</span>` : s.level === "atencao" ? `<span class="badge warn">queda</span>` : `<span class="badge ok">estável ou subindo</span>`}</td></tr>`).join("")}</tbody></table></div>
         </section>
       </div>
 
-      <section class="section"><div class="section-head"><div><p class="kicker">Lista de ação</p><h2>Clientes que reduziram ou pararam (${fmt.int(list.length)})</h2>
+      <section class="section" id="alLista"><div class="section-head"><div><p class="kicker">Lista de ação</p><h2>Clientes que reduziram ou pararam (${fmt.int(list.length)})</h2>
           <p><strong>Consumo caiu</strong>: carregou menos de ${100 - c.dropPct}% do que carregava nos 30 dias anteriores (queda de ${c.dropPct}% ou mais, com pelo menos ${c.dropMinBaseKwh} kWh antes). <strong>Sumiu</strong>: está ausente há mais de ${c.gapFactor}× o intervalo normal dele (mínimo ${c.gapMinDays} dias). Urgente = cliente pesado (${c.heavyKwh}+ kWh/mês) com queda de ${c.dropCriticalPct}% ou mais, ou R$ ${c.valueUrgent}+ por mês.</p></div></div>
         <div class="toolbar" style="box-shadow:none">
           ${sel("alLevel", "Todos os níveis", [["critico", "Urgente"], ["atencao", "Atenção"], ["info", "Informativo"]], ui.al.level)}
@@ -517,7 +541,7 @@
           <input class="search" id="alSearch" placeholder="Buscar nome, e-mail ou telefone" value="${esc(ui.al.q)}">
           <span class="spacer"></span><button class="btn" type="button" id="alCsv" ${list.length ? "" : "disabled"}>Baixar lista (CSV)</button></div>
         <div class="table-wrap" style="max-height:620px"><table><thead><tr><th>Cliente</th><th>Carregador</th><th>Perfil</th><th>Situação</th><th>Última recarga</th><th class="num">Preço pago</th><th class="num">Receita/mês em risco</th><th class="num">Margem/mês em risco</th>${wa ? "<th>Contato</th>" : ""}</tr></thead>
-          <tbody>${list.slice(0, 120).map(a => { const m = marginAtRisk(a, margin); return `<tr><td><strong>${who(a.name)}</strong><small>${contact(a.phone || a.email)}</small></td><td>${esc(a.site)}</td>
+          <tbody>${list.slice(0, 120).map(a => { const m = marginAtRisk(a, margin); return `<tr><td>${cli(a.key, a.name)}<small>${contact(a.phone || a.email)}</small></td><td>${siteLink(a.site)}</td>
             <td><span class="badge ${SEG[a.segment][0]}">${SEG[a.segment][1]}</span></td>
             <td style="white-space:normal;min-width:260px"><span class="badge ${LV[a.level][0]}">${LV[a.level][1]}</span> <strong>${esc(a.title)}</strong><small style="display:block;white-space:normal">${esc(a.reason)}</small><small style="display:block;white-space:normal">${esc(a.suggest)}</small></td>
             <td>${fmt.date(a.lastT)}<small>${a.daysSince} dia(s)</small></td><td class="num">${fmt.brl(a.pricePaid)}<small>${Math.round(a.voucherShare * 100)}% com cupom</small></td>
@@ -534,7 +558,7 @@
 
       <section class="section"><div class="section-head"><div><p class="kicker">Clientes-chave</p><h2>Maiores receitas dos últimos 90 dias</h2><p>Mesmos critérios dos alertas; quem não aparece na lista acima está dentro do normal dele.</p></div></div>
         <div class="table-wrap" style="max-height:520px"><table><thead><tr><th>#</th><th>Cliente</th><th>Carregador</th><th>Perfil</th><th class="num">Receita 90 d</th><th class="num">kWh 30 d</th><th class="num">Variação</th><th class="num">R$/kWh</th><th class="num">Cupom</th><th>Última</th></tr></thead>
-          <tbody>${w.keyClients.map((k, i) => `<tr><td>${i + 1}</td><td><strong>${who(k.name)}</strong><small>${contact(k.phone || k.email)}</small></td><td>${esc(k.site)}</td><td><span class="badge ${SEG[k.segment][0]}">${SEG[k.segment][1]}</span></td>
+          <tbody>${w.keyClients.map((k, i) => `<tr><td>${i + 1}</td><td>${cli(k.key, k.name)}<small>${contact(k.phone || k.email)}</small></td><td>${siteLink(k.site)}</td><td><span class="badge ${SEG[k.segment][0]}">${SEG[k.segment][1]}</span></td>
             <td class="num"><strong>${fmt.brl(k.revenue90)}</strong></td><td class="num">${fmt.kwh0(k.kwh30)}</td><td class="num">${trend(k.trendPct)}</td><td class="num">${fmt.brl(k.pricePaid)}</td><td class="num">${fmt.pct1(k.voucherShare * 100)}</td><td>${k.daysSince} d</td></tr>`).join("")}</tbody></table></div>
       </section>`;
   }
@@ -559,7 +583,9 @@
     const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
     const head = ["Cliente", "Telefone", "E-mail", "Carregador", "Perfil", "Nível", "Situação", "Detalhe", "Última recarga", "Dias sem recarga", "R$/kWh pago", "Receita/mês em risco", "Margem/mês em risco"];
     const rows = filteredAlerts(wd.w).map(a => { const m = marginAtRisk(a, wd.margin);
-      return [a.name, a.phone, a.email, a.site, SEG[a.segment][1], LV[a.level][1], a.title, a.reason, new Date(a.lastT).toLocaleDateString("pt-BR"), a.daysSince,
+      // Modo apresentação vale também para o arquivo: nome abreviado, sem telefone e sem e-mail.
+      const nm = ui.mask ? String(a.name || "").split(/\s+/).map(p => p ? p[0] + "•••" : "").join(" ") : a.name;
+      return [nm, ui.mask ? "" : a.phone, ui.mask ? "" : a.email, a.site, SEG[a.segment][1], LV[a.level][1], a.title, a.reason, new Date(a.lastT).toLocaleDateString("pt-BR"), a.daysSince,
         a.pricePaid.toFixed(2).replace(".", ","), a.monthlyValue.toFixed(2).replace(".", ","), m === null ? "" : m.toFixed(2).replace(".", ",")]; });
     const blob = new Blob(["﻿" + [head, ...rows].map(r => r.map(q).join(";")).join("\r\n")], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a");
@@ -602,9 +628,9 @@
           <p>Busque qualquer cliente e clique para abrir a ficha: quando foi, onde carrega, como está o uso nos últimos dias, intervalo entre recargas e todas as recargas. Atualiza sozinho a cada importação de recargas (robô da Spott, Move, Raio ou planilha); o cadastro de motoristas só completa contato.</p></div>
           <div class="meta">última recarga importada ${esc(fmt.dt(d.asOf))}</div></div>
         <div class="grid g4" style="margin-bottom:12px">
-          ${kpi("Clientes na base", fmt.int(d.list.length), "com pelo menos 1 recarga válida", "", "lead")}
-          ${kpi("Ativos em 30 dias", fmt.int(active), `${fmt.pct1(d.list.length ? active / d.list.length * 100 : 0)} da base`)}
-          ${kpi("Sem recarga há 30+ dias", fmt.int(stopped), "contando da última recarga importada", "", stopped ? "warn" : "")}
+          ${kpi("Clientes na base", fmt.int(d.list.length), "com pelo menos 1 recarga válida", "", "lead").replace('<article class="kpi', '<article data-dirf="" tabindex="0" role="button" title="Mostrar todos" class="kpi')}
+          ${kpi("Ativos em 30 dias", fmt.int(active), `${fmt.pct1(d.list.length ? active / d.list.length * 100 : 0)} da base`).replace('<article class="kpi', '<article data-dirf="ativos" tabindex="0" role="button" title="Filtrar: ativos em 30 dias" class="kpi')}
+          ${kpi("Sem recarga há 30+ dias", fmt.int(stopped), "contando da última recarga importada", "", stopped ? "warn" : "").replace('<article class="kpi', '<article data-dirf="parados" tabindex="0" role="button" title="Filtrar: sem recarga há 30+ dias" class="kpi')}
           ${kpi("Mostrando", fmt.int(list.length), "com a busca e os filtros")}
         </div>
         <div class="toolbar" style="box-shadow:none">
@@ -614,8 +640,8 @@
           <select class="select" id="dirSort">${[["revenue", "Maior faturamento"], ["kwh30", "Mais kWh em 30 dias"], ["valid", "Mais recargas"], ["last", "Recarga mais recente"], ["name", "Nome"]].map(([v, l]) => `<option value="${v}" ${ui.dir.sort === v ? "selected" : ""}>${l}</option>`).join("")}</select>
         </div>
         <div class="table-wrap" style="max-height:680px"><table><thead><tr><th>Cliente</th><th>Carregadores</th><th class="num">Recargas</th><th class="num">Energia</th><th class="num">Faturamento</th><th class="num">kWh 30 d</th><th class="num">vs 30 d antes</th><th>Última recarga</th></tr></thead>
-          <tbody>${list.slice(0, 600).map(c => `<tr class="click-row" data-key="${esc(c.key)}" style="cursor:pointer" title="Abrir ficha do cliente"><td><strong>${who(c.name)}</strong><small>${contact(c.phone || c.email)}</small></td>
-            <td>${esc(c.sites.join(" · ") || "—")}</td><td class="num">${fmt.int(c.valid)}</td><td class="num">${fmt.kwh(c.energy)}</td><td class="num"><strong>${fmt.brl(c.revenue)}</strong></td>
+          <tbody>${list.slice(0, 600).map(c => `<tr${UBY.goAttr(UBY.clientHref(c.key), ui.mask ? "" : "Abrir a ficha do cliente")}><td><strong>${who(c.name)}</strong><small>${contact(c.phone || c.email)}</small></td>
+            <td>${sitesLinks(c.sites) || "—"}</td><td class="num">${fmt.int(c.valid)}</td><td class="num">${fmt.kwh(c.energy)}</td><td class="num"><strong>${fmt.brl(c.revenue)}</strong></td>
             <td class="num">${fmt.kwh0(c.kwh30)}<small>${c.n30} recarga(s)</small></td><td class="num">${trendBadge(c.trendPct)}</td><td>${fmt.dt(c.last)}<small>${daysBadge(c.daysSince)}</small></td></tr>`).join("") || `<tr><td colspan="8" class="empty">Nenhum cliente com essa busca.</td></tr>`}</tbody></table></div>
         ${list.length > 600 ? `<small>Mostrando 600 de ${fmt.int(list.length)}. Refine a busca para achar quem falta.</small>` : ""}
       </section>`;
@@ -642,10 +668,16 @@
       <section class="section"><div class="section-head"><div><p class="kicker">Ficha do cliente</p><h2>${who(p.name)}</h2>
           <p>${contact(p.phone)} · ${contact(p.email)}</p>
           <p><span class="badge ${status[0]}">${esc(status[1])}</span> ${al ? `<span class="badge ${al.level === "critico" ? "bad" : al.level === "atencao" ? "warn" : "neutral"}">${esc(al.title)}</span>` : ""} ${p.watch?.key ? `<span class="badge ok">cliente-chave (top 90 dias)</span>` : ""}</p>
-          ${al ? `<p style="white-space:normal"><small>${esc(al.reason)} ${esc(al.suggest || "")}</small></p>` : ""}</div>
+          ${al ? `<p style="white-space:normal"><small>${esc(al.reason)} ${esc(al.suggest || "")}</small></p>` : ""}
+          <div class="cli-atalhos">
+            ${p.bySite.map(s => `<span class="cli-chip"><span aria-hidden="true">⚡</span> ${siteLink(s.site)} <small>${fmt.int(s.n)} recarga(s)</small></span>`).join("")}
+            ${al ? `<a class="cli-chip go" href="#/clientes/alertas">Ver na lista de alertas →</a>` : ""}
+            ${window.UBY_CONTATO?.isAdmin() ? `<a class="cli-chip go" href="#fichaContatoBox" data-rolar="fichaContatoBox">WhatsApp e anotações ↓</a><a class="cli-chip go" href="#/envios/respostas">Respostas no Envios WhatsApp →</a>` : ""}
+            <span class="cli-chip" id="fichaClube" data-k="${esc(p.key)}"><span aria-hidden="true">✦</span> Clube UBY: <small>lendo…</small></span>
+          </div></div>
           <div class="meta">cliente desde ${day(p.first)}</div></div>
         <div class="grid g6">
-          ${kpi("Última recarga", day(p.last), `${p.daysSince === 0 ? "hoje" : `há ${p.daysSince} dia(s)`} · ${esc(p.lastSite)}`, "", "lead big")}
+          ${kpi("Última recarga", day(p.last), `${p.daysSince === null ? "sem recarga válida" : p.daysSince === 0 ? "hoje" : `há ${p.daysSince} dia(s)`}${p.lastSite ? ` · ${siteLink(p.lastSite)}` : ""}`, "", "lead")}
           ${kpi("Intervalo típico", typical ? `${fmt.n1(typical)} dias` : "—", typical ? (late ? `devia ter voltado há ${late} dia(s)` : `próxima esperada ~${day(new Date(nextT).toISOString())}`) : "precisa de 2+ recargas", "", late > 3 ? "warn" : "")}
           ${kpi("Recargas válidas", fmt.int(t.valid), `${t.failed ? `${t.failed} falha(s) ou não concluída(s)` : "nenhuma falha"}`)}
           ${kpi("Energia total", fmt.kwh(t.energy), `${fmt.n1(t.kwhPerSession)} kWh por recarga`)}
@@ -653,7 +685,7 @@
           ${kpi("R$/kWh médio pago", t.perKwh === null ? "—" : fmt.brl(t.perKwh), `${fmt.pct1(t.voucherShare * 100)} das recargas com cupom`)}
         </div>
       </section>
-      ${window.UBY_CONTATO?.isAdmin() ? `<section class="section"><div class="section-head"><div><p class="kicker">WhatsApp e anotações</p><h2>Contato com o cliente</h2>
+      ${window.UBY_CONTATO?.isAdmin() ? `<section class="section" id="fichaContatoBox"><div class="section-head"><div><p class="kicker">WhatsApp e anotações</p><h2>Contato com o cliente</h2>
           <p>Campanhas que recebeu, o que respondeu, mensagens nossas e anotações da equipe. Nada sai sozinho: só quando você clica em Enviar.</p></div></div>
         <div id="fichaContato"></div></section>` : ""}
       <section class="section"><div class="section-head"><div><p class="kicker">Uso recente</p><h2>Como está a utilização</h2><p>Janelas contadas a partir da última recarga importada da rede.</p></div></div>
@@ -662,7 +694,7 @@
           <tr><td><strong>Variação 30 dias × 30 anteriores</strong></td><td class="num">${trendBadge(chg(w.d30.n, w.p30.n))}</td><td class="num">${trendBadge(chg(w.d30.kwh, w.p30.kwh))}</td><td class="num">${trendBadge(chg(w.d30.revenue, w.p30.revenue))}</td><td></td></tr>
         </tbody></table></div>
         <div class="chart-box" style="height:240px;margin-top:14px"><canvas id="chCliDaily"></canvas></div>
-        <small>Energia por dia nos últimos 90 dias. ${hourTop ? `Costuma carregar por volta de ${hourTop}` : ""}${dowTop ? `, mais em ${dowTop}` : ""}.</small>
+        <small>Energia por dia nos últimos 90 dias.${hourTop ? ` Costuma carregar por volta de ${hourTop}${dowTop ? `, mais em ${dowTop}` : ""}.` : ""}</small>
       </section>
       <div class="split" style="margin-bottom:18px">
         <section class="section"><div class="section-head"><div><p class="kicker">Histórico</p><h2>Mês a mês</h2></div></div>
@@ -672,7 +704,7 @@
         </section>
         <section class="section"><div class="section-head"><div><p class="kicker">Onde e como</p><h2>Carregadores, horários e pagamento</h2></div></div>
           <div class="table-wrap"><table><thead><tr><th>Carregador</th><th class="num">Recargas</th><th class="num">Energia</th><th class="num">Faturamento</th><th>Última</th></tr></thead>
-            <tbody>${p.bySite.map(s => `<tr><td><strong>${esc(s.site)}</strong></td><td class="num">${s.n}</td><td class="num">${fmt.kwh(s.kwh)}</td><td class="num">${fmt.brl(s.revenue)}</td><td>${day(s.last)}</td></tr>`).join("")}</tbody></table></div>
+            <tbody>${p.bySite.map(s => `<tr><td><strong>${siteLink(s.site)}</strong></td><td class="num">${s.n}</td><td class="num">${fmt.kwh(s.kwh)}</td><td class="num">${fmt.brl(s.revenue)}</td><td>${day(s.last)}</td></tr>`).join("")}</tbody></table></div>
           <div class="chart-box" style="height:170px;margin-top:12px"><canvas id="chCliHours"></canvas></div>
           <div class="list" style="margin-top:10px">
             <div class="list-row"><span>Forma de pagamento</span><span>${esc(p.methods.map(m => `${m.label} (${m.n})`).join(" · ") || "não informado")}</span></div>
@@ -684,11 +716,29 @@
       </div>
       <section class="section"><div class="section-head"><div><p class="kicker">Recarga a recarga</p><h2>Todas as recargas (${fmt.int(p.sessionsTotal)})</h2></div></div>
         <div class="table-wrap" style="max-height:560px"><table><thead><tr><th>Data</th><th>Carregador</th><th>Duração</th><th class="num">Energia</th><th class="num">Valor</th><th class="num">R$/kWh</th><th>Pagamento</th><th>Cupom</th><th>Situação</th></tr></thead>
-          <tbody>${p.sessions.map(s => `<tr class="${s.valid ? "" : "muted"}"><td>${fmt.dt(s.start)}</td><td>${esc(s.site)}${s.connector ? `<small>${esc(s.connector)}</small>` : ""}</td><td>${esc(s.duration || "—")}</td>
+          <tbody>${p.sessions.map(s => `<tr class="${s.valid ? "" : "muted"}"><td>${fmt.dt(s.start)}</td><td>${siteLink(s.site)}${s.connector ? `<small>${esc(s.connector)}</small>` : ""}</td><td>${esc(s.duration || "—")}</td>
             <td class="num">${fmt.kwh(s.energy)}</td><td class="num">${fmt.brl(s.revenue)}</td><td class="num">${s.perKwh === null ? "—" : fmt.brl(s.perKwh)}</td>
             <td>${esc(s.method || s.app || "—")}${s.trigger ? `<small>${esc(s.trigger)}</small>` : ""}</td><td>${esc(s.voucher || "—")}</td><td>${s.valid ? `<span class="badge ok">válida</span>` : `<span class="badge warn">${esc(s.status || "não concluída")}</span>`}</td></tr>`).join("")}</tbody></table></div>
         ${p.sessionsTotal > p.sessions.length ? `<small>Mostrando as ${p.sessions.length} mais recentes.</small>` : ""}
       </section>`;
+  }
+
+  // Situação do cliente no Clube UBY (ranking do mês atual), lida depois de desenhar a ficha.
+  const soTel = v => { const d = String(v || "").replace(/\D/g, ""); return d.length >= 8 ? d.slice(-8) : ""; };
+  const soNome = v => String(v || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim();
+  function fichaClube(target, p) {
+    const el = target.querySelector("#fichaClube");
+    if (!el || !p) return;
+    const mesmo = r => (p.email && String(r.email || "").toLowerCase() === String(p.email).toLowerCase()) || (soTel(p.phone) && soTel(r.phone) === soTel(p.phone)) || (soNome(p.name) && soNome(r.name) === soNome(p.name));
+    Promise.resolve().then(() => UBY.state.api.clubData()).then(c => {
+      const alvo = document.getElementById("fichaClube");
+      if (!alvo || alvo.dataset.k !== p.key) return;   // a tela já mudou de cliente
+      const row = (c.rows || []).find(mesmo), cad = (c.participantsList || []).some(mesmo);
+      alvo.classList.add("go");
+      alvo.innerHTML = `<span aria-hidden="true">✦</span><span><a class="jump" href="#/clube" title="Abrir o Clube UBY">Clube UBY</a>: ${row
+        ? `<strong>${fmt.int(row.position)}º</strong> em ${esc(c.label)} · ${fmt.int(row.points)} pts <small>· ${fmt.int(row.accumulatedPoints)} acumulados</small>`
+        : `<small>sem pontos em ${esc(c.label)}</small>`} <small>· ${cad ? "com cadastro no formulário" : "sem cadastro no formulário"}</small></span>`;
+    }).catch(() => { const alvo = document.getElementById("fichaClube"); if (alvo) alvo.innerHTML = `<span aria-hidden="true">✦</span> <a class="jump" href="#/clube">Clube UBY</a>`; });
   }
 
   function fichaCharts(p) {
@@ -708,7 +758,7 @@
   }
 
   function cadastro(target) {
-    if (!registry) return `<section class="section"><div class="loading" style="min-height:180px"><div class="spinner"></div><p>Lendo recharge_customers no Supabase…</p></div></section>`;
+    if (!registry) return `<section class="section"><div class="loading" style="min-height:180px"><div class="spinner"></div><p>Lendo o cadastro de motoristas…</p></div></section>`;
     if (registry.error) return `<section class="section"><div class="note">Não foi possível ler o cadastro: ${esc(registry.error)}</div></section>`;
     const q = ui.search.trim().toLowerCase();
     const rows = registry.rows.filter(r => !q || `${r.name} ${r.email} ${r.phone}`.toLowerCase().includes(q)).sort((a, b) =>
@@ -719,7 +769,7 @@
     const united = (registry.rawRows || 0) - (registry.rows.length - noReg);
     const tag = r => r.status === "cadastro" ? ' <span class="badge neutral">só no cadastro</span>' : r.status === "sem-cadastro" ? ' <span class="badge warn">sem cadastro</span>' : "";
     return `
-      <section class="section"><div class="section-head"><div><p class="kicker">Base oficial · recharge_customers</p><h2>Cadastro geral de clientes</h2><p>Uma linha por pessoa (cadastros repetidos por e-mail, telefone ou nome são unidos). Recargas, energia, tempo e gasto vêm das planilhas importadas da operação UBY, sem parceiros. Quem não tem recarga nelas mostra o retrato antigo do cadastro. Importações novas: <a href="#/importar">Importar planilhas</a>.</p></div><div class="meta">cadastro atualizado ${fmt.dt(registry.updatedAt)}</div></div>
+      <section class="section"><div class="section-head"><div><p class="kicker">Base oficial · cadastro de motoristas</p><h2>Cadastro geral de clientes</h2><p>Uma linha por pessoa (cadastros repetidos por e-mail, telefone ou nome são unidos). Recargas, energia, tempo e gasto vêm das planilhas importadas da operação UBY, sem parceiros. Quem não tem recarga nelas mostra o retrato antigo do cadastro. Importações novas: <a href="#/importar">Importar planilhas</a>.</p></div><div class="meta">cadastro atualizado ${fmt.dt(registry.updatedAt)}</div></div>
         <div class="grid g4" style="margin-bottom:14px">
           ${kpi("Clientes", fmt.int(registry.rows.length), `${fmt.int(united)} linha(s) repetida(s) unida(s) · ${fmt.int(noReg)} sem cadastro`, "", "lead")}
           ${kpi("Recargas válidas", fmt.int(tot.transactions), `soma das planilhas · ${fmt.int(live.length)} clientes`)}
@@ -730,8 +780,8 @@
           <select class="select" id="regSort">${[["spent", "Maior gasto"], ["transactions", "Mais transações"], ["energy", "Mais energia"], ["name", "Nome"]].map(([v, l]) => `<option value="${v}" ${ui.sort === v ? "selected" : ""}>${l}</option>`).join("")}</select>
           <span class="spacer"></span><small>${rows.length} de ${registry.rows.length}</small></div>
         <div class="table-wrap" style="max-height:620px"><table><thead><tr><th>Cliente</th><th>Telefone</th><th>E-mail</th><th>Carregadores</th><th class="num">Recargas</th><th class="num">Energia</th><th>Tempo</th><th class="num">Total gasto</th></tr></thead>
-          <tbody>${rows.slice(0, 800).map(r => `<tr class="${r.status === "cadastro" ? "muted" : ""}"><td><strong>${who(r.name || "—")}</strong>${tag(r)}${r.complement ? `<small>${esc(r.complement)}</small>` : ""}</td><td>${contact(r.phoneDisplay || r.phone)}</td><td>${contact(r.email)}</td>
-            <td>${esc((r.stations || []).join(" · ") || String(r.chargers || "—"))}${r.last ? `<small>última ${fmt.dt(r.last)}</small>` : ""}</td><td class="num">${r.transactions}</td><td class="num">${fmt.kwh(r.energy)}</td><td>${esc(r.chargeTime || "—")}</td><td class="num"><strong>${fmt.brl(r.spent)}</strong></td></tr>`).join("") || `<tr><td colspan="8" class="empty">Nenhum cliente encontrado.</td></tr>`}</tbody></table></div>
+          <tbody>${rows.slice(0, 800).map(r => `<tr class="${r.status === "cadastro" ? "muted" : ""}"><td>${r.status === "cadastro" ? `<strong>${who(r.name || "—")}</strong>` : cliBy({ name: r.name || "—", email: r.email, phone: r.phone })}${tag(r)}${r.complement ? `<small>${esc(r.complement)}</small>` : ""}</td><td>${contact(r.phoneDisplay || r.phone)}</td><td>${contact(r.email)}</td>
+            <td>${sitesLinks(r.stations) || esc(String(r.chargers || "—"))}${r.last ? `<small>última ${fmt.dt(r.last)}</small>` : ""}</td><td class="num">${r.transactions}</td><td class="num">${fmt.kwh(r.energy)}</td><td>${esc(r.chargeTime || "—")}</td><td class="num"><strong>${fmt.brl(r.spent)}</strong></td></tr>`).join("") || `<tr><td colspan="8" class="empty">Nenhum cliente encontrado.</td></tr>`}</tbody></table></div>
       </section>`;
   }
 
@@ -739,10 +789,13 @@
     const tab = TABS.some(([id]) => id === params[0]) ? params[0] : "visao";
     // Busca geral (Ctrl+K): #/clientes/cadastro/<nome> abre o cadastro já filtrado.
     if (tab === "cadastro" && params[1] && params[1] !== ui.searchFrom) { ui.search = params[1]; ui.searchFrom = params[1]; }
+    // Atalhos de outras telas: #/clientes/alertas/critico (ou atencao, info) abre a lista já filtrada.
+    if (tab === "alertas" && LV[params[1]] && params[1] !== ui.alFrom) { ui.al.level = params[1]; ui.alFrom = params[1]; }
+    if (tab !== "alertas") ui.alFrom = "";
     const r = UBY.data("clientIntelligence", monthArg());
     let body = "";
     let wd = null, prof = null;
-    if (tab === "todos" && params[1]) { prof = UBY.data("customerProfile", params[1]); body = ficha(prof); }
+    if (tab === "todos" && params[1]) { prof = UBY.data("customerProfile", UBY.clientKey(params[1])); body = ficha(prof); }
     else if (tab === "todos") body = todos(UBY.data("customerDirectory"));
     let trends = null;
     let nv = null;
@@ -767,20 +820,21 @@
     if (tab === "visao") {
       trendsCharts(trends);
       bindTrends(target, trends);
-      target.querySelectorAll("[data-go]").forEach(el => el.onclick = () => UBY.go(`#/clientes/${el.dataset.go}`));
     }
     if (tab === "todos") {
       if (params[1]) {
         target.querySelector("#fichaBack")?.addEventListener("click", () => UBY.go("#/clientes/todos"));
         fichaCharts(prof);
+        target.querySelectorAll("[data-rolar]").forEach(a => a.onclick = e => { e.preventDefault(); document.getElementById(a.dataset.rolar)?.scrollIntoView({ behavior: "smooth", block: "start" }); });
+        fichaClube(target, prof);
         const fc = target.querySelector("#fichaContato");
         if (fc && prof) {
           const al = prof.watch?.alert;
           window.UBY_CONTATO.painel(fc, { key: prof.key, name: prof.name, email: prof.email, phone: prof.phone, situacao: al ? (al.type === "queda" ? "caiu" : "sumiu") : "" }, { mask: ui.mask });
         }
       } else {
-        target.querySelectorAll("tr[data-key]").forEach(tr => tr.onclick = () => UBY.go(`#/clientes/todos/${encodeURIComponent(tr.dataset.key)}`));
         const dir = (k, v) => { ui.dir[k] = v; render(target, ["todos"]); };
+        target.querySelectorAll("[data-dirf]").forEach(el => { el.onclick = () => dir("filter", el.dataset.dirf); el.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); dir("filter", el.dataset.dirf); } }; });
         target.querySelector("#dirFilter").onchange = e => dir("filter", e.target.value);
         target.querySelector("#dirSite").onchange = e => dir("site", e.target.value);
         target.querySelector("#dirSort").onchange = e => dir("sort", e.target.value);
@@ -837,8 +891,8 @@
     if (tab === "coortes") {
       const c = r.cohorts.slice().reverse();
       UBY.chart("chCohorts", { type: "bar", data: { labels: c.map(x => x.label), datasets: [
-        { label: "Voltaram", data: c.map(x => x.recurring), backgroundColor: "#187457", stack: "s", borderRadius: 3 },
-        { label: "Sem retorno", data: c.map(x => x.newClients - x.recurring), backgroundColor: "#dde2d7", stack: "s", borderRadius: 3 }
+        { label: "Voltaram", data: c.map(x => x.recurring), backgroundColor: UBY.PALETTE[0], stack: "s", borderRadius: 3 },
+        { label: "Sem retorno", data: c.map(x => x.newClients - x.recurring), backgroundColor: getComputedStyle(document.documentElement).getPropertyValue("--uby-line").trim() || "#dde2d7", stack: "s", borderRadius: 3 }
       ] }, options: UBY.baseChartOptions({ scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, ticks: { precision: 0 } } } }) });
     }
   }

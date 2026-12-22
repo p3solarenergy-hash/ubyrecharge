@@ -101,7 +101,12 @@
     }
     function paint() {
       const f = st.f;
-      if (!f) { el.innerHTML = `<p class="source-line">${st.msg ? esc(st.msg.text) : "Lendo o histórico de contato…"}</p>`; return; }
+      if (!f) {
+        el.innerHTML = st.msg ? `<div class="contato-falha"><span>${esc(st.msg.text)}</span><button type="button" class="btn" data-de-novo>Tentar de novo</button></div>` : `<p class="source-line">Lendo o histórico de contato…</p>`;
+        const b = el.querySelector("[data-de-novo]");
+        if (b) b.onclick = async () => { st.msg = null; paint(); try { await carregar(); } catch (err) { st.msg = { ok: false, text: `Não foi possível ler o histórico: ${err.message}` }; } if (el.isConnected) paint(); };
+        return;
+      }
       const podeEnviar = f.tel && !f.optout;
       el.innerHTML = `
         ${st.msg ? `<div class="note" style="margin-bottom:10px;border-color:${st.msg.ok ? "var(--uby-green)" : "var(--uby-red)"}">${esc(st.msg.text)}</div>` : ""}
@@ -110,7 +115,7 @@
           ${f.optout ? `<span class="badge bad">Pediu para sair em ${esc(dia(f.optoutEm))}: não recebe mensagens</span>` : ""}
           ${f.ultimoEnvio ? `<small style="color:var(--uby-muted)">Último contato nosso: ${esc(dh(f.ultimoEnvio.quando))} (${f.ultimoEnvio.tipo === "campanha" ? "campanha" : "mensagem"})</small>` : `<small style="color:var(--uby-muted)">Nunca recebeu mensagem nossa.</small>`}
         </div>
-        <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px" class="contato-grid">
+        <div class="contato-grid">
           <div><p class="kicker" style="margin-bottom:6px">Histórico</p>
             <div style="display:grid;gap:6px;max-height:340px;overflow:auto;padding:8px;border:1px solid var(--uby-line);border-radius:12px;background:var(--uby-surface)" data-hist>
               ${f.historico.length ? f.historico.map(bolha).join("") : `<small style="color:var(--uby-muted)">Nada ainda: nenhuma campanha, conversa ou anotação.</small>`}</div></div>
@@ -162,11 +167,11 @@
     wrap.id = "contatoModal";
     wrap.setAttribute("role", "dialog");
     wrap.setAttribute("aria-modal", "true");
-    wrap.style.cssText = "position:fixed;inset:0;z-index:1000;background:rgba(10,20,15,.45);display:flex;align-items:flex-start;justify-content:center;padding:4vh 16px;overflow:auto";
+    wrap.style.cssText = "position:fixed;inset:0;z-index:1000;background:rgba(10,20,15,.55);backdrop-filter:blur(3px);display:flex;align-items:flex-start;justify-content:center;padding:4vh 16px;overflow:auto";
     wrap.innerHTML = `<div style="background:var(--uby-canvas);color:var(--uby-ink);border-radius:16px;max-width:920px;width:100%;padding:18px 20px;box-shadow:0 20px 60px rgba(0,0,0,.3)">
       <div style="display:flex;gap:10px;align-items:start;margin-bottom:10px"><div style="flex:1"><p class="kicker">Contato com o cliente</p><h2 style="margin:2px 0">${esc(opts.mask ? "•••" : cli.name || "Cliente")}</h2>
         ${cli.resumo ? `<small style="color:var(--uby-muted);white-space:normal">${esc(cli.resumo)}</small>` : ""}</div>
-        ${cli.key ? `<a class="btn" href="#/clientes/todos/${encodeURIComponent(cli.key)}" data-fechar>Abrir ficha</a>` : ""}<button type="button" class="btn" data-fechar aria-label="Fechar">Fechar</button></div>
+        ${cli.key ? `<a class="btn link-btn" href="${esc(window.UBY.clientHref(cli.key))}" data-fechar>Abrir ficha</a>` : ""}<button type="button" class="btn" data-fechar aria-label="Fechar">Fechar</button></div>
       <div data-corpo></div></div>`;
     document.body.appendChild(wrap);
     const fechar = () => { wrap.remove(); document.removeEventListener("keydown", tecla); opts.onClose?.(); };
@@ -176,5 +181,35 @@
     painel(wrap.querySelector("[data-corpo]"), cli, opts);
   }
 
-  window.UBY_CONTATO = Object.freeze({ api, contatos, celula, painel, abrir, esquecer, isAdmin });
+  // ---------- ficha do cliente a partir de e-mail, celular ou nome ----------
+  // Várias listas (ranking, Clube, envios, cadastro) não trazem a chave do cliente: acha a ficha
+  // (Clientes › Todos) pelo e-mail, pelos 8 últimos dígitos do celular ou pelo nome, quando o nome é único.
+  const semAcento = v => String(v || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim();
+  const tel8 = v => { const d = String(v || "").replace(/\D/g, ""); return d.length >= 8 ? d.slice(-8) : ""; };
+  let idx = null, idxDe = "", idxEm = 0;
+  function indice() {
+    const de = String(window.UBY?.state?.status?.loadedAt || "");
+    if (idx && idxDe === de && Date.now() - idxEm < 300000) return idx;
+    const i = { mail: new Map(), tel: new Map(), nome: new Map() };
+    const lista = window.UBY.data("customerDirectory")?.list || [];
+    lista.forEach(c => {
+      const m = String(c.email || "").toLowerCase().trim(), t = tel8(c.phone), n = semAcento(c.name);
+      if (m && !i.mail.has(m)) i.mail.set(m, c.key);
+      if (t && !i.tel.has(t)) i.tel.set(t, c.key);
+      if (n) i.nome.set(n, i.nome.has(n) ? "" : c.key);   // nome repetido: não arrisca abrir a pessoa errada
+    });
+    idx = i; idxDe = de; idxEm = Date.now();
+    return i;
+  }
+  function fichaKey(c) {
+    if (!c) return "";
+    try {
+      const i = indice();
+      return i.mail.get(String(c.email || "").toLowerCase().trim()) || i.tel.get(tel8(c.phone || c.tel || c.telefone)) || i.nome.get(semAcento(c.name || c.nome)) || "";
+    } catch (_) { return ""; }
+  }
+  // Modo apresentação (o mesmo de Clientes): esconde nome, e-mail e telefone.
+  const mascara = () => { try { return localStorage.getItem("uby-nova-mask") === "1"; } catch (_) { return false; } };
+
+  window.UBY_CONTATO = Object.freeze({ api, contatos, celula, painel, abrir, esquecer, isAdmin, fichaKey, mascara });
 })();

@@ -8,6 +8,30 @@
 
   function monthArg() { const p = UBY.periodArg(); return p === undefined ? UBY.state.months.at(-1) || "" : p; }
 
+  // ---------- atalhos: nome do cliente -> ficha; nome da estação -> página do carregador ----------
+  // As listas de uso trazem só o nome/e-mail; a ficha usa a chave do cadastro de clientes (operação UBY).
+  // Quem não está no cadastro (parceiros, fora da operação) fica como texto simples.
+  const low = v => String(v || "").trim().toLowerCase();
+  let dirMemo = null;
+  function clientIndex() {
+    let list = [];
+    try { list = UBY.data("customerDirectory").list || []; } catch (_) {}
+    if (dirMemo && dirMemo.list === list) return dirMemo;
+    const byEmail = new Map(), byName = new Map(), keys = new Set();
+    list.forEach(u => { keys.add(u.key); if (u.email) byEmail.set(low(u.email), u.key); if (u.name) byName.set(low(u.name), u.key); });
+    return (dirMemo = { list, byEmail, byName, keys });
+  }
+  const clientKey = (name, email) => { const ix = clientIndex(); return ix.byEmail.get(low(email)) || ix.byName.get(low(name)) || ix.byName.get(low(email)) || ""; };
+  const hasClient = key => !!key && clientIndex().keys.has(key);
+  // labelHtml já escapado por quem chama.
+  const clientLink = (name, email, labelHtml) => UBY.clientLink(clientKey(name, email), labelHtml ?? esc(name));
+  const normSt = v => String(v || "").replace(/^UBY RECHARGE\s*-\s*/i, "").trim().toUpperCase();
+  function stationLink(name, labelHtml) {
+    let hit = null;
+    try { hit = UBY.data("stations", "").find(s => normSt(s.station) === normSt(name)); } catch (_) {}
+    return hit ? UBY.unitLink(hit.workId, hit.station, labelHtml ?? esc(name)) : (labelHtml ?? esc(name));
+  }
+
   // kw (opcional, página do carregador): R$/kW/mês do carregador e da rede.
   function kpiBlock(k, label, kw) {
     const has = k.comparison.hasPrevious;
@@ -99,7 +123,7 @@
       <section class="section"><div class="section-head"><div><p class="kicker">Volume do período</p><h2>${esc(scopeLabel)}</h2></div>
           <div class="meta">${t.acdc.acChargers} AC · ${t.acdc.dcChargers} DC carregador(es)<br>AC ${fmt.int(t.acdc.acCharges)} · DC ${fmt.int(t.acdc.dcCharges)} recargas${t.idleValue > 0 ? `<br>ociosidade ${fmt.brl(t.idleValue)}` : ""}</div></div>
         <div class="grid g4">
-          ${kpi("Ocupação média", t.occupancy === null || t.occupancy === undefined ? "—" : fmt.pct(t.occupancy), t.occupancy === null || t.occupancy === undefined ? "atualize a página (Ctrl+F5)" : `${fmt.int(t.power)} kW · horário de cada carregador`, "", "lead big")}
+          ${kpi("Ocupação média", t.occupancy === null || t.occupancy === undefined ? "—" : fmt.pct(t.occupancy), t.occupancy === null || t.occupancy === undefined ? "sem potência ou horário configurado" : `${fmt.int(t.power)} kW · horário de cada carregador`, "", "lead big")}
           ${kpi("Faturamento", fmt.brl(t.revenue), `${fmt.brl(t.sessions ? t.revenue / t.sessions : 0)} por recarga`, "", "lead big")}
           ${kpi("Recargas", fmt.int(t.sessions), (() => { const v = u.days.reduce((s, d) => s + (d.sessions || 0), 0); return `${fmt.n1(u.days.length ? v / u.days.length : 0)} válidas por dia · ${fmt.int(v)} válidas em ${u.days.length} dia(s)`; })())}
           ${kpi("Energia", fmt.kwh0(t.energy), t.energy > 0 ? `${fmt.brl(t.revenue / t.energy)}/kWh em média` : "", "", "warn")}
@@ -134,7 +158,7 @@
       <div id="secOcio" style="margin-bottom:18px">
         ${u.idleCount ? `<section class="section"><div class="section-head"><div><p class="kicker">Ociosidade cobrada</p><h2>Carros parados após a recarga (${u.idleCount})</h2><p>Só sessões em que a ociosidade foi cobrada, da maior para a menor.</p></div></div>
           <div class="table-wrap" style="max-height:360px"><table><thead><tr><th>Início</th><th>Cliente</th><th>Estação</th><th class="num">Energia</th><th class="num">Valor</th><th class="num">Parado</th><th class="num">Ociosidade (R$)</th></tr></thead>
-            <tbody>${u.idle.map(i => `<tr><td>${fmt.dt(i.start)}</td><td>${esc(i.client)}</td><td>${esc(i.station)}</td><td class="num">${fmt.kwh(i.energy)}</td><td class="num">${fmt.brl(i.revenue)}</td><td class="num"><span class="badge ${i.idleMin >= 30 ? "bad" : "warn"}">${fmt.hours(i.idleMin / 60)}</span></td><td class="num">${fmt.brl(i.idleValue)}</td></tr>`).join("") || `<tr><td colspan="7" class="empty">Nenhum alerta relevante.</td></tr>`}</tbody></table></div>
+            <tbody>${u.idle.map(i => `<tr><td>${fmt.dt(i.start)}</td><td>${clientLink(i.client)}</td><td>${single ? esc(i.station) : stationLink(i.station)}</td><td class="num">${fmt.kwh(i.energy)}</td><td class="num">${fmt.brl(i.revenue)}</td><td class="num"><span class="badge ${i.idleMin >= 30 ? "bad" : "warn"}">${fmt.hours(i.idleMin / 60)}</span></td><td class="num">${fmt.brl(i.idleValue)}</td></tr>`).join("") || `<tr><td colspan="7" class="empty">Nenhum alerta relevante.</td></tr>`}</tbody></table></div>
         </section>` : ""}
       </div>
 
@@ -154,9 +178,19 @@
       options: UBY.baseChartOptions({ plugins: { legend: { display: false } } }) });
   }
 
-  function render(target) {
+  // Link direto: #/uso/<uby|partner|all> ou #/uso/station/<obra>/<estação> (o endereço guarda o recorte).
+  const KINDS = ["uby", "partner", "all", "station"];
+  const hrefOf = (kind, ref) => kind === "station" && ref ? `#/uso/station/${ref.split("|").map(encodeURIComponent).join("/")}` : `#/uso/${kind}`;
+  function render(target, params) {
     const month = monthArg();
     const stationList = UBY.data("stations", "").filter(s => s.sessions > 0);
+    if (params && KINDS.includes(params[0])) {
+      ui.kind = params[0];
+      if (params[0] === "station" && params[1] && params[2]) {
+        const hit = stationList.find(s => String(s.workId) === String(params[1]) && normSt(s.station) === normSt(params[2]));
+        if (hit) ui.station = `${hit.workId}|${hit.station}`;
+      }
+    }
     if (ui.kind === "station" && !stationList.some(s => `${s.workId}|${s.station}` === ui.station)) ui.station = stationList[0] ? `${stationList[0].workId}|${stationList[0].station}` : "";
     const [workId, station] = ui.station.split("|");
     const u = UBY.data("usage", { kind: ui.kind, workId, station, monthKey: month });
@@ -171,18 +205,20 @@
         <div class="seg" id="usoKind">${[["uby", "Operação UBY"], ["partner", "Parceiros"], ["all", "Rede toda"], ["station", "Uma estação"]].map(([v, l]) => `<button data-v="${v}" class="${ui.kind === v ? "on" : ""}">${l}</button>`).join("")}</div>
         ${ui.kind === "station" ? `<select class="select" id="usoStation">${stationList.map(s => `<option value="${esc(`${s.workId}|${s.station}`)}" ${`${s.workId}|${s.station}` === ui.station ? "selected" : ""}>${esc(s.station)}</option>`).join("")}</select>` : ""}
         <span class="spacer"></span>
-        ${ui.kind === "station" ? `<a class="btn" href="#/unidades/${encodeURIComponent(workId)}/${encodeURIComponent(station)}" style="display:inline-flex;align-items:center;text-decoration:none">Abrir o carregador →</a>` : ""}
+        ${ui.kind === "station" && station ? `<a class="btn link-btn" href="${UBY.stationHref(workId, station)}">Centro de custos</a><a class="btn primary link-btn" href="${UBY.unitHref(workId, station)}">Abrir o carregador →</a>` : `<a class="btn link-btn" href="#/unidades">Ver os carregadores →</a>`}
       </div>
 
       ${u.kpis ? kpiBlock(u.kpis, station) : ""}
 
       ${details(u, scopeLabel, ui.kind === "station")}`;
 
-    target.querySelectorAll("#usoKind button").forEach(b => b.onclick = () => { ui.kind = b.dataset.v; render(target); });
-    const sel = target.querySelector("#usoStation"); if (sel) sel.onchange = e => { ui.station = e.target.value; render(target); };
+    // Trocar o recorte muda o endereço (dá para copiar o link ou voltar com o botão do navegador).
+    const goTo = (kind, ref) => { const h = hrefOf(kind, ref); if (location.hash === h) render(target); else UBY.go(h); };
+    target.querySelectorAll("#usoKind button").forEach(b => b.onclick = () => { ui.kind = b.dataset.v; goTo(ui.kind, ui.station); });
+    const sel = target.querySelector("#usoStation"); if (sel) sel.onchange = e => { ui.station = e.target.value; goTo("station", ui.station); };
     bind(target, u, () => render(target));
   }
 
-  UBY.usageParts = { kpiBlock, details, bind };
+  UBY.usageParts = { kpiBlock, details, bind, clientKey, hasClient, clientLink, stationLink, usageHref: hrefOf };
   UBY.register("uso", { render });
 })();

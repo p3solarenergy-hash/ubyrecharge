@@ -1,0 +1,65 @@
+/* NOVA PLATAFORMA UBY — estilos da área "rede" (complementa app/app.css). */
+
+/* ---------- Página do carregador: topo, troca rápida e atalhos ---------- */
+.unit-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;margin:0 0 12px}
+.unit-pick{display:inline-flex;align-items:center;gap:8px;font-size:11px;font-weight:760;color:var(--uby-muted)}
+.unit-pick .select{max-width:240px}
+a.unit-edit{margin-left:6px;font-size:11.5px;font-weight:760;color:var(--uby-green)}
+.hero .lead .badge{vertical-align:middle;margin-right:4px}
+
+.unit-hub{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin:0 0 16px}
+.unit-hub a{display:flex;align-items:center;gap:10px;min-width:0;padding:10px 12px;border:1px solid var(--uby-line);border-radius:12px;background:var(--uby-surface);color:var(--uby-ink);text-decoration:none;transition:border-color .15s,box-shadow .15s,transform .15s}
+.unit-hub a:hover,.unit-hub a:focus-visible{border-color:var(--uby-green);box-shadow:var(--uby-shadow);transform:translateY(-1px)}
+.unit-hub a:focus-visible{outline:2px solid var(--uby-green);outline-offset:2px}
+.unit-hub i{flex:0 0 32px;display:grid;place-items:center;width:32px;height:32px;border-radius:9px;background:var(--uby-green-soft);color:var(--uby-green);font-style:normal;font-size:13px;font-weight:850}
+.unit-hub span{display:flex;flex-direction:column;min-width:0}
+.unit-hub b{font-size:12px;font-weight:800;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.unit-hub small{font-size:10.5px;line-height:1.35;color:var(--uby-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.unit-hub a.primary{border-color:var(--uby-green);background:var(--uby-green-soft)}
+.unit-hub a.primary i{background:var(--uby-green);color:var(--uby-on-accent)}
+.unit-empty .unit-hub{margin:12px 0 0}
+
+/* Lista de carregadores: atalhos discretos no fim de cada linha */
+td.unit-row-links{text-align:right}
+td.unit-row-links a{display:inline-block;margin-left:6px;padding:3px 8px;border:1px solid var(--uby-line);border-radius:999px;color:var(--uby-muted);font-size:10px;font-weight:800;text-decoration:none}
+td.unit-row-links a:hover{border-color:var(--uby-green);color:var(--uby-green);background:var(--uby-green-soft)}
+tr.clickable:hover td strong a.jump{color:var(--uby-green)}
+td small .badge{margin-top:2px}
+
+/* Tabelas longas da área: cabeçalho firme ao rolar e linhas de total legíveis */
+#secSessoes .table-wrap th,#secClientes .table-wrap th{box-shadow:0 1px 0 var(--uby-line)}
+#secSessoes td:first-child{font-variant-numeric:tabular-nums}
+#view td.num,#view th.num{font-variant-numeric:tabular-nums}
+#secClientes tfoot td{position:sticky;bottom:0}
+
+/* Barra de partes da página: rola de lado no celular em vez de ocupar várias linhas */
+@media(max-width:860px){
+  .unit-jump{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+  .unit-jump::-webkit-scrollbar{display:none}
+  .unit-jump a[data-jump]{white-space:nowrap}
+  .unit-hub{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .unit-hub a{padding:9px 10px}
+  .unit-hub small{display:none}
+  .unit-pick{width:100%;min-width:0}
+  .unit-pick span{flex:0 0 auto;white-space:nowrap}
+  .unit-pick .select{flex:1 1 0;min-width:0;width:0;max-width:none}
+}
+td small .badge{margin:0 4px 0 0}
+
+/* Comparar períodos: o gráfico acompanha a altura da tabela ao lado */
+.cmp-chart{height:440px}
+@media(max-width:860px){.cmp-chart{height:280px}}
+
+/* Local (AC + DC): tabela lado a lado */
+table.place-cmp th small{display:block;font-weight:600;color:var(--uby-muted);letter-spacing:0}
+table.place-cmp td:first-child{white-space:normal}
+table.place-cmp.multi td:last-child,table.place-cmp.multi th:last-child{background:var(--uby-surface-soft)}
+table.place-cmp tbody tr:hover td{background:var(--uby-green-soft)}
+
+/* Estudos de preço */
+.pr-occ{background:var(--uby-amber-soft)}
+td.pr-occ{white-space:normal;min-width:150px;max-width:210px}
+td.pr-occ small{line-height:1.3}
+.pr-out .kpi .v{font-size:17px;white-space:normal;overflow:visible;line-height:1.2}
+#prParams label span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:860px){.unit-hub b{white-space:normal}}

@@ -2,7 +2,12 @@
 (function () {
   "use strict";
   const { fmt, esc, kpi } = UBY;
-  const ui = { filter: "uby", search: "", sessionFilter: "all", clientSearch: "", clientLimit: 200 };
+  const ui = { filter: "uby", search: "", sessionFilter: "all", sessionLimit: 300, clientSearch: "", clientLimit: 200 };
+  // Nome do cliente -> ficha (a lista do carregador traz nome/e-mail; a chave vem do cadastro, ver views/uso.js).
+  const cliLink = (name, email, labelHtml) => UBY.usageParts?.clientLink ? UBY.usageParts.clientLink(name, email, labelHtml) : (labelHtml ?? esc(name));
+  // O motor devolve a faixa de ocupação sem acento ("atencao", "em evolucao"): acerta só na exibição.
+  const bandText = b => esc(String(b || "").replace(/atencao/i, "atenção").replace(/evolucao/i, "evolução"));
+  const refOf = (workId, station) => encodeURIComponent(`${workId}|${station}`);
   const kindLabel = k => ({ dc: "DC", ac: "AC" }[k] || "—");
   const perKwFmt = v => v == null || !Number.isFinite(v) ? "—" : `${fmt.brl(v)}/kW`;
   const normSt = s => String(s || "").trim().toUpperCase();
@@ -45,31 +50,33 @@
         ${(() => { const capOf = r => Number.isFinite(Number(r.maxKWh)) ? Number(r.maxKWh) : (Number(r.power) || 0) * (Number(r.hours) || 0);
           const cap = rows.reduce((s, r) => s + capOf(r), 0); const used = rows.reduce((s, r) => s + (Number(r.occupancy) || 0) / 100 * capOf(r), 0);
           return kpi("Ocupação média", cap > 0 ? fmt.pct(used / cap * 100) : "—", "ponderada pela potência e horário de cada estação", "", "lead big"); })()}
-        ${kpi("Faturamento", fmt.brl(tot.revenue), `${rows.length} estação(ões) no filtro`, "", "lead big")}
-        ${kpi("Recargas", fmt.int(tot.sessions), `válidas · ${fmt.int(tot.attempts)} tentativas registradas`)}
-        ${kpi("Energia", fmt.kwh0(tot.energy), "", "", "warn")}
-        ${kpi("Falhas", fmt.int(tot.failures), "com status de falha", "", tot.failures ? "bad" : "")}
+        <article class="kpi lead big"${UBY.goAttr("#/financeiro", "Abrir o resultado financeiro")}><span class="k">Faturamento</span><strong class="v">${fmt.brl(tot.revenue)}</strong><span class="s">${rows.length} estação(ões) no filtro</span></article>
+        <article class="kpi"${UBY.goAttr("#/uso", "Abrir a análise de uso")}><span class="k">Recargas</span><strong class="v">${fmt.int(tot.sessions)}</strong><span class="s">${tot.sessions ? `${fmt.brl(tot.revenue / tot.sessions)} por recarga · ` : ""}válidas · ${fmt.int(tot.attempts)} tentativas registradas</span></article>
+        ${kpi("Energia", fmt.kwh0(tot.energy), tot.energy > 0 ? `${fmt.brl(tot.revenue / tot.energy)}/kWh em média` : "", "", "warn")}
+        ${kpi("Falhas", fmt.int(tot.failures), tot.attempts ? `${fmt.pct1(tot.failures / tot.attempts * 100)} das tentativas` : "com status de falha", "", tot.failures ? "bad" : "")}
         ${kpi("Faturamento por kW", perKwFmt(kw?.network?.perKw), kw ? `por mês · rede UBY · ${fmt.int(kw.network.power)} kW${kw.live ? " · mês pelo ritmo" : ""}` : "", "", "lead")}
       </div>
 
       <section class="section" style="padding:0;overflow:hidden">
         <div class="table-wrap" style="border:0;border-radius:0"><table>
-          <thead><tr><th>Estação</th><th>Origem</th><th class="num">Faturamento</th><th class="num">Recargas</th><th class="num" title="Todas as linhas importadas, inclusive falhas e recargas curtas ou zeradas">Tentativas</th><th class="num">Energia</th><th class="num">Clientes</th><th class="num">Ticket</th><th>Ocupação</th><th class="num" title="Faturamento ÷ kW instalados, por mês de operação (potência de cada mês; mês em andamento pelo ritmo)">R$/kW/mês</th><th class="num">Disponib.</th><th class="num">Falhas</th><th>Última recarga</th></tr></thead>
-          <tbody>${rows.map(s => { const o = originOf(s); return `<tr class="clickable" data-unit="${esc(s.workId)}" data-station="${esc(s.station)}">
-            <td><strong>${esc(s.station)}</strong><small>${esc(s.workName)}${s.power ? ` · ${fmt.int(s.power)} kW` : ""}</small></td>
-            <td><span class="badge ${o.cls}">${o.label}</span></td>
-            <td class="num">${fmt.brl(s.revenue)}</td><td class="num">${fmt.int(s.sessions)}</td><td class="num">${fmt.int(s.attempts)}</td><td class="num">${fmt.kwh0(s.energy)}</td>
-            <td class="num">${fmt.int(s.clients)}</td><td class="num">${fmt.brl(s.avgTicket)}</td>
-            <td><div style="display:flex;align-items:center;gap:8px;min-width:130px"><div class="bar ${s.bandClass}" style="flex:1"><span style="width:${Math.min(s.occupancy, 100)}%"></span></div><strong>${fmt.pct1(s.occupancy)}</strong></div></td>
+          <thead><tr><th>Estação</th><th class="num" title="Embaixo, o ticket médio por recarga">Faturamento</th><th class="num" title="Recargas válidas; embaixo, todas as linhas importadas, inclusive falhas e recargas curtas ou zeradas">Recargas</th><th class="num">Energia</th><th class="num">Clientes</th><th>Ocupação</th><th class="num" title="Faturamento ÷ kW instalados, por mês de operação (potência de cada mês; mês em andamento pelo ritmo)">R$/kW/mês</th><th class="num" title="Tentativas sem falha; embaixo, o número de falhas">Disponib.</th><th>Última recarga</th><th></th></tr></thead>
+          <tbody>${rows.map(s => { const o = originOf(s); return `<tr class="clickable"${UBY.goAttr(UBY.unitHref(s.workId, s.station), "Abrir este carregador")}>
+            <td><strong>${UBY.unitLink(s.workId, s.station)}</strong><small><span class="badge ${o.cls}">${o.label}</span> ${esc(s.workName)}${s.power ? ` · ${fmt.int(s.power)} kW` : ""}</small></td>
+            <td class="num"><strong>${fmt.brl(s.revenue)}</strong>${s.sessions ? `<small>ticket ${fmt.brl(s.avgTicket)}</small>` : ""}</td><td class="num">${fmt.int(s.sessions)}${(s.attempts || 0) !== s.sessions ? `<small>${fmt.int(s.attempts || 0)} tentativas</small>` : ""}</td><td class="num">${fmt.kwh0(s.energy)}</td>
+            <td class="num">${fmt.int(s.clients)}</td>
+            <td><div style="display:flex;align-items:center;gap:8px;min-width:96px"><div class="bar ${s.bandClass}" style="flex:1"><span style="width:${Math.min(s.occupancy, 100)}%"></span></div><strong>${fmt.pct1(s.occupancy)}</strong></div></td>
             <td class="num">${(() => { const k = kwOf(s); return k && k.perKw != null ? `<div style="display:flex;align-items:center;gap:6px;justify-content:flex-end"><div class="bar" style="width:48px"><span style="width:${Math.min(k.perKw / kwMax * 100, 100)}%"></span></div><strong>${fmt.brl0(k.perKw)}</strong></div>` : "—"; })()}</td>
-            <td class="num">${s.sessions ? fmt.pct1(s.availability) : "—"}</td><td class="num">${s.failures ? `<span class="badge bad">${s.failures}</span>` : "0"}</td><td>${fmt.date(s.lastDate)}</td></tr>`; }).join("") || `<tr><td colspan="13" class="empty">Nenhuma estação neste filtro.</td></tr>`}</tbody>
+            <td class="num">${s.sessions ? fmt.pct1(s.availability) : "—"}${s.failures ? `<small><span class="badge bad">${fmt.int(s.failures)} falha(s)</span></small>` : ""}</td><td>${fmt.date(s.lastDate)}</td>
+            <td class="unit-row-links"><a href="${UBY.stationHref(s.workId, s.station)}" title="Centro de custos deste carregador (financeiro)">Custos</a></td></tr>`; }).join("") || `<tr><td colspan="10" class="empty">${all.length ? `Nenhuma estação neste filtro${q ? " com essa busca" : ""}. <a href="#/unidades" id="unitClear">Ver todas</a>` : `Sem recargas em ${esc(periodLabel)}. Troque o período no topo ou <a href="#/importar">importe uma planilha</a>.`}</td></tr>`}</tbody>
+          ${rows.length > 1 ? `<tfoot><tr><td>Total (${rows.length})</td><td class="num">${fmt.brl(tot.revenue)}</td><td class="num">${fmt.int(tot.sessions)}</td><td class="num">${fmt.kwh0(tot.energy)}</td><td colspan="6"></td></tr></tfoot>` : ""}
         </table></div>
       </section>`;
 
     target.querySelectorAll("#unitFilter button").forEach(b => b.onclick = () => { ui.filter = b.dataset.v; renderList(target); });
     const search = target.querySelector("#unitSearch");
     search.oninput = () => { ui.search = search.value; clearTimeout(search._t); search._t = setTimeout(() => { renderList(target); const el = target.querySelector("#unitSearch"); el.focus(); el.setSelectionRange(el.value.length, el.value.length); }, 250); };
-    target.querySelectorAll("tr[data-unit]").forEach(tr => tr.onclick = () => UBY.go(`#/unidades/${encodeURIComponent(tr.dataset.unit)}/${encodeURIComponent(tr.dataset.station)}`));
+    const clear = target.querySelector("#unitClear");
+    if (clear) clear.onclick = e => { e.preventDefault(); ui.filter = "all"; ui.search = ""; renderList(target); };
   }
 
   // Comparar períodos já com este carregador: mês anterior × mês escolhido (ou os dois últimos meses no acumulado).
@@ -152,7 +159,7 @@
           <input class="search" id="cliSearch" placeholder="Buscar cliente, e-mail, veículo ou pagamento" value="${esc(ui.clientSearch)}"></div>
         <div class="table-wrap" style="max-height:560px"><table>
           <thead><tr><th>Cliente</th><th class="num">Recargas</th><th class="num">Energia</th><th class="num">% do kWh</th><th class="num">kWh/recarga</th><th class="num">Valor</th><th class="num">R$/kWh</th><th>Pagamento</th><th>Última</th></tr></thead>
-          <tbody>${shown.map(c => `<tr><td><strong>${esc(c.name)}</strong>${c.vehicle || (c.email && !c.anonymous) ? `<small>${esc([c.vehicle, c.anonymous ? "" : c.email].filter(Boolean).join(" · "))}</small>` : ""}</td>
+          <tbody>${shown.map(c => `<tr><td><strong>${c.anonymous ? esc(c.name) : cliLink(c.name, c.email)}</strong>${c.vehicle || (c.email && !c.anonymous) ? `<small>${esc([c.vehicle, c.anonymous ? "" : c.email].filter(Boolean).join(" · "))}</small>` : ""}</td>
             <td class="num">${fmt.int(c.sessions)}${c.lines !== c.sessions ? `<small>${fmt.int(c.lines)} linhas</small>` : ""}</td><td class="num"><strong>${fmt.kwh(c.energy)}</strong></td><td class="num">${fmt.pct1(c.shareEnergy)}</td>
             <td class="num">${c.sessions ? fmt.n1(c.avgKwh) : "—"}</td><td class="num">${fmt.brl(c.revenue)}</td>
             <td class="num">${pk(c.perKwh)}${c.minPerKwh !== null && Math.abs(c.maxPerKwh - c.minPerKwh) >= 0.01 ? `<small>${pk(c.minPerKwh)} a ${pk(c.maxPerKwh)}</small>` : ""}${c.coupons.length ? `<small>cupom ${esc(c.coupons.join(", "))}</small>` : ""}</td>
@@ -190,7 +197,10 @@
     const d = UBY.data("stationDetail", workId, station, month);
     const periodLabel = month ? UBY.state.api.monthName(month) : "Acumulado";
     if (!d) {
-      target.innerHTML = `<p><a href="#/unidades">← Unidades</a></p><div class="note">Estação sem dados em ${esc(periodLabel)}. Troque o período no topo.</div>`;
+      target.innerHTML = `<p style="margin:0 0 12px"><a href="#/unidades" style="font-weight:800;font-size:12px">← Unidades e carregadores</a></p>
+        <div class="hero"><div><p class="eyebrow">Unidade operacional</p><h1>${esc(station)}</h1><p class="lead">Sem recargas importadas em ${esc(periodLabel)}.</p></div></div>
+        <div class="note unit-empty"><strong>Este carregador não tem dados neste período.</strong> Troque o período no topo (ou escolha "Acumulado"), ou siga por um destes caminhos:
+          <div class="unit-hub">${[[UBY.stationHref(workId, station), "R$", "Centro de custos"], [`#/parametros/carregador/${refOf(workId, station)}`, "✎", "Valores e parâmetros"], [`#/importar/${encodeURIComponent(workId)}/${month || new Date().toISOString().slice(0, 7)}`, "⇪", "Importar planilha"], [UBY.obraHref(workId), "⌑", "Obra vinculada"]].map(([h, i, l]) => `<a href="${h}"><i>${i}</i><span><b>${l}</b></span></a>`).join("")}</div></div>`;
       return;
     }
     const m = d.metrics;
@@ -205,22 +215,46 @@
     try { kw = UBY.data("stationRevenuePerKw", d.workId, d.station, month); } catch (_) {}
     const anyIdle = d.sessions.some(s => Number(s.idleValue) > 0);
     const cmpHref = compareHref(d.workId, d.station, month);
+    // Centro do carregador: saídas para tudo o que é deste ponto nas outras telas.
+    const ref = refOf(d.workId, d.station);
+    let all = [], place = null;
+    try { all = UBY.data("stations", ""); } catch (_) {}
+    const info = all.find(x => String(x.workId) === String(d.workId) && normSt(x.station) === normSt(d.station)) || null;
+    const origin = info ? originOf(info) : null;
+    const others = all.filter(x => x.sessions > 0).sort((a, b) => (b.included - a.included) || UBY.shortStation(a.station).localeCompare(UBY.shortStation(b.station), "pt-BR"));
+    // Local com mais de um carregador (ex.: AC + DC no mesmo shopping): atalho para o painel "juntos".
+    try { place = (UBY.data("places") || []).find(p => p.members.length > 1 && p.members.some(x => String(x.workId) === String(d.workId) && normSt(x.station) === normSt(d.station))) || null; } catch (_) {}
+    const importMonth = month || UBY.state.months.at(-1) || new Date().toISOString().slice(0, 7);
+    const own = !!(info && info.included && info.model !== "third_party_management");
+    const hub = [
+      [UBY.stationHref(d.workId, d.station), "R$", "Centro de custos", "resultado, custos e margem deste ponto"],
+      [`#/parametros/carregador/${ref}`, "✎", "Valores e parâmetros", "energia, repasses, custos e preço"],
+      ...(u ? [["#secCal", "▦", "Análise de uso", "nesta página: calendário, semana e horários", "", "secCal"]] : []),
+      ...(d.breakdown?.totals.lines ? [["#secClientes", "◎", "Clientes deste carregador", `${fmt.int(d.breakdown.customers.filter(c => !c.anonymous).length)} no período · tarifas e pagamentos`, "", "secClientes"]] : []),
+      [cmpHref, "⇄", "Comparar períodos", "mês anterior × este, já neste carregador"],
+      ...(own ? [[`#/precos/simulador/${ref}`, "⇅", "Estudo de preço", "margem por kWh e cenários"]] : []),
+      ...(place ? [[`#/locais/${encodeURIComponent(place.key)}`, "⧉", `${esc(place.label)} · ${place.members.map(x => esc(x.kind)).join(" + ")}`, "os carregadores do local juntos"]] : []),
+      [UBY.obraHref(d.workId), "⌑", "Obra vinculada", esc(d.workName || "cadastro, prazos e pendências")],
+      [`#/importar/${encodeURIComponent(d.workId)}/${importMonth}/${encodeURIComponent(location.hash)}/${encodeURIComponent(d.station)}`, "⇪", "Importar planilha", "recargas desta estação", "primary"]
+    ];
     const jump = [["secResumo", "Resumo"], ["secRitmo", "Ritmo e histórico"], ...(u ? [["secCal", "Calendário"], ["secSemana", "Dia da semana"], ["secHorarios", "Horários e pagamentos"], ["secOcio", u.idleCount ? "Ociosidade e avaliações" : "Avaliações"], ["secTecnico", "Diagnóstico"]] : []), ...(d.breakdown?.totals.lines ? [["secClientes", "Clientes e pagamentos"]] : []), ["secSessoes", "Sessões"]];
 
     target.innerHTML = `
-      <p style="margin:0 0 12px"><a href="#/unidades" style="font-weight:800;font-size:12px">← Unidades e carregadores</a></p>
-      <div class="hero"><div><p class="eyebrow">Unidade operacional · ${esc(d.workName)}</p><h1>${esc(d.station)}</h1>
-        <p class="lead">${d.power ? `${fmt.int(d.power)} kW · ` : ""}${esc(d.schedule || "disponibilidade padrão")}</p></div>
-        <div class="callout"><strong>${esc(periodLabel)} · ocupação ${fmt.pct(d.occupancy)} (${esc(d.band)})</strong><small>${fmt.n1(d.hours)} h disponíveis no período. ${/aurora/i.test(d.station) ? `<a href="#/locais">Shopping Aurora AC + DC juntos</a> · ` : ""}<a href="#/financeiro/estacao">Financeiro da estação</a> · <a href="#/parametros/carregador/${encodeURIComponent(`${d.workId}|${d.station}`)}">Editar valores</a> · <a href="#/parametros/operacao/${encodeURIComponent(`${d.workId}|${d.station}`)}">Horários e potência</a></small>
-          <p style="margin:10px 0 0"><a class="btn primary link-btn" href="#/importar/${encodeURIComponent(d.workId)}/${month || new Date().toISOString().slice(0, 7)}/${encodeURIComponent(location.hash)}/${encodeURIComponent(d.station)}">⇪ Importar planilha desta estação</a></p></div></div>
+      <div class="unit-top"><a href="#/unidades" style="font-weight:800;font-size:12px">← Unidades e carregadores</a>
+        ${others.length > 1 ? `<label class="unit-pick"><span>Trocar de carregador</span><select class="select" id="unitPick">${others.map(o => `<option value="${esc(UBY.unitHref(o.workId, o.station))}" ${String(o.workId) === String(d.workId) && normSt(o.station) === normSt(d.station) ? "selected" : ""}>${esc(UBY.shortStation(o.station))}${o.included ? "" : " · fora da operação"}</option>`).join("")}</select></label>` : ""}</div>
+      <div class="hero"><div><p class="eyebrow">Unidade operacional · ${UBY.obraLink(d.workId, esc(d.workName))}</p><h1>${esc(d.station)}</h1>
+        <p class="lead">${origin ? `<span class="badge ${origin.cls}">${origin.label}</span> ` : ""}${d.power ? `${fmt.int(d.power)} kW · ` : ""}${esc(d.schedule || "disponibilidade padrão")} <a class="jump unit-edit" href="#/parametros/operacao/${ref}" title="Editar horários e potência">editar ✎</a></p></div>
+        <div class="callout"><strong>${esc(periodLabel)} · ocupação ${fmt.pct(d.occupancy)} (${bandText(d.band)})</strong><small>${fmt.n1(d.hours)} h disponíveis no período${info?.lastDate ? ` · última recarga ${fmt.date(info.lastDate)}` : ""}${info && !info.included ? " · fora da operação UBY: não entra nos destaques financeiros" : ""}.</small></div></div>
 
       ${window.UBY_SEGUROS ? UBY_SEGUROS.carimboHtml({ workId: d.workId, station: d.station, model: ((st, n) => (st.find(x => String(x.workId) === String(d.workId) && n && window.UBY_SEGUROS_REGRAS.normEstacao(x.station) === n) || st.find(x => String(x.workId) === String(d.workId)) || {}).model)(UBY.data("financeStations") || [], window.UBY_SEGUROS_REGRAS ? UBY_SEGUROS_REGRAS.normEstacao(d.station) : "") }) : ""}
 
-      <nav class="unit-jump" aria-label="Partes desta página">${jump.map(([id, l]) => `<a href="#${id}" data-jump="${id}">${l}</a>`).join("")}<span class="spacer"></span><a class="btn primary link-btn" href="${cmpHref}">⇄ Comparar períodos</a></nav>
+      <nav class="unit-hub" aria-label="Atalhos deste carregador">${hub.map(([h, i, l, sub, cls, anchor]) => `<a href="${h}"${cls ? ` class="${cls}"` : ""}${anchor ? ` data-jump="${anchor}"` : ""}><i aria-hidden="true">${i}</i><span><b>${l}</b><small>${sub}</small></span></a>`).join("")}</nav>
+
+      <nav class="unit-jump" aria-label="Partes desta página">${jump.map(([id, l]) => `<a href="#${id}" data-jump="${id}">${l}</a>`).join("")}</nav>
 
       <div id="secResumo">${hasUse ? parts.kpiBlock(u.kpis, `${d.station}`, kw) : `
       <div class="grid g6" style="margin-bottom:18px">
-        ${kpi("Ocupação", fmt.pct(d.occupancy), `${esc(d.band)} · ${fmt.n1(d.hours)} h disponíveis`, "", "lead big")}
+        ${kpi("Ocupação", fmt.pct(d.occupancy), `${bandText(d.band)} · ${fmt.n1(d.hours)} h disponíveis`, "", "lead big")}
         ${kpi("Faturamento", fmt.brl(m.revenue), `R$/kWh ${fmt.brl(m.revenuePerKwh)}`, "", "lead big")}
         ${kpi("Recargas", fmt.int(m.sessions), `${fmt.int(m.attempts)} tentativas · tempo médio ${esc(m.avgDuration)}`)}
         ${kpi("Energia", fmt.kwh(m.energy), `${fmt.n1(m.avgKwh)} kWh por recarga`, "", "warn")}
@@ -248,14 +282,19 @@
           <div class="seg" id="sessFilter">${[["all", "Todas"], ["valid", "Válidas"], ["invalid", "Fora da regra"]].map(([v, l]) => `<button data-v="${v}" class="${ui.sessionFilter === v ? "on" : ""}">${l}</button>`).join("")}</div></div>
         <div class="table-wrap" style="max-height:520px"><table>
           <thead><tr><th>Início</th><th>Cliente</th><th>Conector</th><th>Duração</th><th class="num">Energia</th><th class="num">Valor</th>${anyIdle ? '<th class="num">Ociosidade</th>' : ""}<th class="num">R$/kWh</th><th>Pagamento</th><th>Situação</th></tr></thead>
-          <tbody>${sessions.slice(0, 600).map(s => `<tr><td>${fmt.dt(s.start)}</td><td>${esc(s.client)}${s.vehicle ? `<small>${esc(s.vehicle)}</small>` : ""}</td><td>${esc(s.connector || "—")}</td><td>${esc(s.duration || "—")}</td>
+          <tbody>${sessions.slice(0, ui.sessionLimit).map(s => `<tr><td>${fmt.dt(s.start)}</td><td>${cliLink(s.client)}${s.vehicle ? `<small>${esc(s.vehicle)}</small>` : ""}</td><td>${esc(s.connector || "—")}</td><td>${esc(s.duration || "—")}</td>
             <td class="num">${fmt.kwh(s.energy)}</td><td class="num">${fmt.brl(s.revenue)}</td>${anyIdle ? `<td class="num">${s.idleValue ? fmt.brl(s.idleValue) : ""}</td>` : ""}<td class="num">${s.energy >= 1 && s.revenue > 0 ? pk(s.revenue / s.energy) : ""}</td><td>${esc(s.method && s.method !== "Não informado" ? s.method : s.payment || "—")}${s.method && s.method !== "Não informado" && s.payment ? `<small>${esc([s.payment, s.trigger].filter(Boolean).join(" · "))}</small>` : ""}</td>
             <td>${s.valid ? '<span class="badge ok">válida</span>' : `<span class="badge ${s.issue ? "bad" : "warn"}" title="${esc(s.issue)}">${esc(s.issue ? s.issue.slice(0, 38) : "curta/zerada")}</span>`}${s.courtesy ? ' <span class="badge neutral">cortesia</span>' : ""}</td></tr>`).join("") || `<tr><td colspan="${anyIdle ? 10 : 9}" class="empty">Nenhuma sessão neste filtro.</td></tr>`}</tbody>
         </table></div>
-        ${sessions.length > 600 ? `<p class="source-line">Exibindo as 600 mais recentes de ${sessions.length}. A lista completa está no relatório clássico.</p>` : ""}
+        ${sessions.length > ui.sessionLimit ? `<p style="margin:8px 0 0"><button class="btn" type="button" id="sessMore">Mostrar mais (${fmt.int(sessions.length - ui.sessionLimit)} restantes)</button> <span class="source-line">Exibindo as ${fmt.int(ui.sessionLimit)} mais recentes de ${fmt.int(sessions.length)}.</span></p>` : ""}
       </section>`;
 
-    target.querySelectorAll("#sessFilter button").forEach(b => b.onclick = () => { ui.sessionFilter = b.dataset.v; renderDetail(target, workId, station); });
+    const keep = () => { const y = window.scrollY; renderDetail(target, workId, station); window.scrollTo(0, y); };
+    target.querySelectorAll("#sessFilter button").forEach(b => b.onclick = () => { ui.sessionFilter = b.dataset.v; keep(); });
+    const sessMore = target.querySelector("#sessMore");
+    if (sessMore) sessMore.onclick = () => { ui.sessionLimit += 300; keep(); };
+    const pick = target.querySelector("#unitPick");
+    if (pick) pick.onchange = () => { if (pick.value) UBY.go(pick.value); };
     // Âncoras da página: rolam sem trocar a rota (o # da tela continua o mesmo).
     target.querySelectorAll("[data-jump]").forEach(a => a.onclick = e => { e.preventDefault(); document.getElementById(a.dataset.jump)?.scrollIntoView({ behavior: "smooth", block: "start" }); });
     if (u) parts.bind(target, u, () => renderDetail(target, workId, station));

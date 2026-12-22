@@ -1,0 +1,103 @@
+/* NOVA PLATAFORMA UBY — estilos da área "dados" (complementa app/app.css).
+   Importar planilhas, Central de lançamentos, Backups e restauração, Ajustes.
+   Só variáveis de cor (var(--uby-*)): vale para o tema claro e para o night. */
+
+/* ---------- Central de lançamentos ---------- */
+.lan-bar{justify-content:space-between}
+.lan-bar .search{flex:1 1 240px;max-width:380px}
+.lan-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.lan-card{display:flex;flex-direction:column;gap:10px;min-width:0;padding:14px;border:1px solid var(--uby-line);border-radius:12px;background:var(--uby-surface);transition:border-color .2s ease,box-shadow .2s ease,transform .2s ease}
+.lan-card[hidden],.lan-group[hidden]{display:none}
+.lan-card:hover,.lan-card:focus-visible{border-color:var(--uby-green);box-shadow:var(--uby-shadow);outline:none}
+.lan-top{display:flex;gap:11px;align-items:flex-start}
+.lan-top h3{margin:0 0 4px;font-size:14px;line-height:1.25;color:var(--uby-ink)}
+.lan-ico{flex:0 0 36px;height:36px;display:grid;place-items:center;border-radius:10px;background:var(--uby-green-soft);color:var(--uby-green);font-style:normal;font-size:16px;font-weight:800}
+.lan-card p{margin:0;color:var(--uby-muted);font-size:12px;line-height:1.5}
+.lan-chips{display:flex;flex-wrap:wrap;gap:6px}
+.lan-chip{padding:4px 9px;border:1px solid var(--uby-line-strong);border-radius:999px;background:var(--uby-surface-soft);color:var(--uby-ink);font-size:11px;font-weight:700;text-decoration:none}
+.lan-chip:hover{border-color:var(--uby-green);color:var(--uby-green)}
+.lan-foot{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:8px 12px;margin-top:auto;padding-top:10px;border-top:1px dashed var(--uby-line)}
+.lan-foot>small{flex:1 1 100%;color:var(--uby-muted);font-size:10.5px;line-height:1.4}
+.lan-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px 12px;margin-left:auto}
+.lan-actions a.jump{color:var(--uby-green);font-size:11px;font-weight:700}
+
+/* ---------- Importar planilhas ---------- */
+.callout.imp-real{border-left-color:var(--uby-red);background:var(--uby-red-soft)}
+.callout.imp-real a.jump{text-decoration:underline;text-underline-offset:2px}
+.imp-drop{display:grid;place-items:center;gap:6px;padding:26px 16px;border:2px dashed var(--uby-line-strong);border-radius:12px;background:var(--uby-surface-soft);cursor:pointer;text-align:center;transition:border-color .2s ease,background-color .2s ease}
+.imp-drop.main{border-color:var(--uby-green)}
+.imp-drop:hover,.imp-drop:focus-within{border-color:var(--uby-green);background:var(--uby-green-soft)}
+.imp-drop>span{font-size:24px;line-height:1}
+.imp-drop small{color:var(--uby-muted)}
+.imp-fresh-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+.imp-fresh{display:grid;gap:4px;align-content:start;min-width:0;padding:11px 12px;border:1px solid var(--uby-line);border-left:3px solid var(--uby-line-strong);border-radius:10px;background:var(--uby-surface)}
+.imp-fresh.ok{border-left-color:var(--uby-green)}
+.imp-fresh.warn{border-left-color:var(--uby-amber)}
+.imp-fresh.bad{border-left-color:var(--uby-red)}
+.imp-fresh.sel{box-shadow:inset 0 0 0 1px var(--uby-green);background:var(--uby-green-soft)}
+.imp-fresh[data-go]:hover{border-color:var(--uby-green);border-left-width:3px}
+.imp-fresh-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px;margin-bottom:2px}
+.imp-fresh-top strong{font-size:12.5px;color:var(--uby-ink)}
+.imp-fresh small{color:var(--uby-muted);font-size:11px;line-height:1.4}
+.imp-fresh small b{color:var(--uby-ink);font-weight:650}
+.imp-fresh-out{font-style:italic}
+.imp-see{margin:0 0 8px;font-size:11.5px;color:var(--uby-muted)}
+.imp-see a.jump,.imp-files+p a.jump,.section-head .meta a.jump{color:var(--uby-green);font-weight:700}
+.imp-files td{vertical-align:top}
+.imp-files td.imp-fname{white-space:normal;overflow-wrap:anywhere;min-width:220px;max-width:460px;font-weight:650}
+.imp-files td small{display:block;color:var(--uby-muted)}
+
+/* ---------- Backups e restauração ---------- */
+.bk-pick{display:grid;gap:4px;min-width:min(280px,100%);color:var(--uby-muted);font-size:10px;font-weight:800;letter-spacing:.04em;text-transform:uppercase}
+.bk-pick .select{width:100%}
+.bk-sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:12px}
+.bk-sum .mini{display:grid;gap:2px;align-content:start}
+.bk-sum .mini strong{font-size:14px;color:var(--uby-ink)}
+.bk-sum .mini small{color:var(--uby-muted);font-size:11px}
+a.bk-go{text-decoration:none;color:inherit}
+a.bk-go strong{color:var(--uby-green)}
+a.bk-go:hover{border-color:var(--uby-green)}
+.bk-table{max-height:min(640px,68vh)}
+.bk-table td small{display:block;color:var(--uby-muted)}
+.bk-foot{margin:8px 2px 0;color:var(--uby-muted);font-size:11px}
+.bk-msg{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 14px;padding:11px 14px;border:1px solid var(--uby-line);border-left:3px solid var(--uby-line-strong);border-radius:10px;background:var(--uby-surface);font-size:12.5px;overflow-wrap:anywhere}
+.bk-msg.ok{border-left-color:var(--uby-green);background:var(--uby-green-soft)}
+.bk-msg.bad{border-left-color:var(--uby-red);background:var(--uby-red-soft)}
+.bk-msg.warn{border-left-color:var(--uby-amber);background:var(--uby-amber-soft)}
+.bk-msg .spinner{width:16px;height:16px;margin:0;border-width:2px}
+
+/* ---------- Ajustes ---------- */
+#ajPush .section-head a.jump,.callout a.jump{color:var(--uby-green);font-weight:700}
+.aj-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(360px,100%),1fr));gap:18px;margin-bottom:18px}
+.aj-grid>.section{margin:0}
+.aj-themes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.aj-theme{display:grid;gap:4px;justify-items:start;padding:12px;border:1.5px solid var(--uby-line-strong);border-radius:12px;background:var(--uby-surface);color:var(--uby-ink);font:inherit;text-align:left;cursor:pointer;transition:border-color .2s ease,box-shadow .2s ease}
+.aj-theme:hover{border-color:var(--uby-green)}
+.aj-theme.on{border-color:var(--uby-green);box-shadow:0 0 0 3px var(--uby-green-soft)}
+.aj-theme.on strong::after{content:" ✓";color:var(--uby-green)}
+.aj-theme small{color:var(--uby-muted);font-size:11px}
+/* Miniatura do tema: cores da própria identidade (claro = papel + verde UBY; night = Midnight + Volt). */
+.aj-theme i{display:flex;align-items:flex-end;gap:5px;width:100%;height:58px;margin-bottom:6px;padding:9px;border-radius:8px;border:1px solid var(--uby-line)}
+.aj-theme i b{flex:1;border-radius:3px}
+.aj-theme i b:nth-child(1){height:45%}.aj-theme i b:nth-child(2){height:100%}.aj-theme i b:nth-child(3){height:70%}
+.aj-theme.light i{background:#f6f6f0}.aj-theme.light i b{background:#187457}.aj-theme.light i b:nth-child(2){background:#173c30}
+.aj-theme.night i{background:#0a1628}.aj-theme.night i b{background:#00e07a}.aj-theme.night i b:nth-child(2){background:#00e5ff}
+.aj-rows{display:grid;gap:0}
+.aj-rows.cols{grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:0 24px}
+.aj-row{display:grid;grid-template-columns:minmax(110px,.8fr) minmax(0,1.4fr);gap:2px 12px;padding:9px 0;border-bottom:1px solid var(--uby-line);font-size:12.5px}
+.aj-row>span{color:var(--uby-muted)}
+.aj-row>strong{color:var(--uby-ink);font-weight:650;overflow-wrap:anywhere}
+.aj-row>small{grid-column:2;color:var(--uby-muted);font-size:11px}
+.aj-rows.cols .aj-row{grid-template-columns:minmax(0,1fr);align-content:start}
+.aj-rows.cols .aj-row>small{grid-column:1}
+.aj-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-top:14px}
+.aj-actions a.jump{color:var(--uby-green);font-weight:700;font-size:12px}
+.aj-hint{margin:12px 0 0;color:var(--uby-muted);font-size:11.5px;line-height:1.5}
+
+@media(max-width:760px){
+  .lan-grid,.imp-fresh-grid{grid-template-columns:minmax(0,1fr)}
+  .lan-bar .search{max-width:none}
+  .aj-row{grid-template-columns:minmax(0,1fr)}
+  .aj-row>small{grid-column:1}
+  .bk-table{max-height:none}
+}

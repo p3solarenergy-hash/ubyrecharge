@@ -9,7 +9,7 @@
   <title>UBY Recharge — Meus documentos</title>
   <link rel="icon" href="assets/app-icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&family=Poppins:wght@500;600;700;800&display=swap">
-  <link rel="stylesheet" href="app/app.css?v=40">
+  <link rel="stylesheet" href="app/app.css?v=42">
   <script>
     // Mesmo tema da plataforma (index.html): claro por padrão, night se a pessoa escolheu.
     try { if (localStorage.getItem("uby-theme-v1") === "night") document.documentElement.dataset.theme = "night"; } catch (e) {}
@@ -20,8 +20,13 @@
     .portal-top{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:18px}
     .portal-top img{height:34px}
     .doc-list{display:grid;gap:8px}
-    .doc-row{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
-    .doc-row small{font-size:12px}
+    .doc-row{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:11px 12px}
+    .doc-row strong{font-size:13px}
+    .doc-row small{color:var(--uby-muted);font-size:12px}
+    .doc-month{margin:14px 2px 2px;color:var(--uby-muted);font-size:10.5px;font-weight:850;letter-spacing:.08em;text-transform:uppercase}
+    .doc-month:first-child{margin-top:0}
+    .portal-foot{margin:18px 2px 0;color:var(--uby-muted);font-size:11.5px;text-align:center}
+    @media(max-width:600px){.doc-row .btn{width:100%}.viewer iframe{height:70vh}}
     .viewer{margin-top:18px}
     .viewer iframe{width:100%;height:80vh;border:1px solid var(--uby-line);border-radius:12px;background:#fff}
   </style>
@@ -41,6 +46,7 @@
         <div style="display:flex;gap:8px"><button class="btn primary" id="print" type="button">Imprimir / salvar PDF</button><button class="btn" id="close" type="button">Fechar</button></div></div>
       <iframe id="frame" title="Documento" sandbox="allow-same-origin allow-modals"></iframe>
     </section>
+    <p class="portal-foot">Dúvidas sobre um documento? Fale com a equipe da UBY Recharge.</p>
   </main>
   <script src="app/core/config-supabase.js?v=1"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -64,7 +70,9 @@
           const latest = new Map();
           docs.forEach(d => { const k = `${d.tipo}|${d.competencia}|${d.destinatario_email || ""}`; if (!latest.has(k) || latest.get(k).versao < d.versao) latest.set(k, d); });
           const rows = [...latest.values()].sort((a, b) => b.competencia.localeCompare(a.competencia));
-          list.innerHTML = rows.length ? rows.map(d => `<div class="list-row doc-row"><span><strong>${esc(d.titulo || TYPE[d.tipo])}</strong><br><small>${esc(TYPE[d.tipo] || d.tipo)} · ${esc(monthName(d.competencia))} · publicado em ${esc(new Date(d.criado_em).toLocaleDateString("pt-BR"))}${d.versao > 1 ? ` · versão ${d.versao}` : ""}</small></span>
+          // Agrupado por mês de competência (o mais recente primeiro).
+          let lastMonth = "";
+          list.innerHTML = rows.length ? rows.map(d => `${d.competencia !== lastMonth ? `<p class="doc-month">${esc(monthName(lastMonth = d.competencia))}</p>` : ""}<div class="list-row doc-row"><span><strong>${esc(d.titulo || TYPE[d.tipo])}</strong><br><small>${esc(TYPE[d.tipo] || d.tipo)} · ${esc(monthName(d.competencia))} · publicado em ${esc(new Date(d.criado_em).toLocaleDateString("pt-BR"))}${d.versao > 1 ? ` · versão ${d.versao}` : ""}</small></span>
             <button class="btn" type="button" data-open="${esc(d.id)}">Abrir</button></div>`).join("")
             : `<div class="note">Ainda não há documentos publicados para o seu e-mail (${esc(session.email)}). Eles aparecem aqui assim que a UBY aprova e publica o fechamento do mês.</div>`;
           list.querySelectorAll("[data-open]").forEach(b => b.onclick = () => open(b.dataset.open));
@@ -76,7 +84,10 @@
         const viewer = document.getElementById("viewer");
         viewer.hidden = false;
         document.getElementById("docTitle").textContent = "Abrindo…";
-        const d = await window.UBY_SUPABASE.documentHtml(id);
+        document.getElementById("docMeta").textContent = "";
+        let d;
+        try { d = await window.UBY_SUPABASE.documentHtml(id); }
+        catch (err) { document.getElementById("docTitle").textContent = "Não foi possível abrir este documento"; document.getElementById("docMeta").textContent = `${err.message || err}. Tente de novo em instantes.`; return; }
         document.getElementById("docTitle").textContent = d.titulo || TYPE[d.tipo];
         document.getElementById("docMeta").textContent = `${TYPE[d.tipo] || d.tipo} · ${monthName(d.competencia)} · versão ${d.versao}`;
         document.getElementById("frame").srcdoc = d.html;

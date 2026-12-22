@@ -262,7 +262,9 @@
           ${r.key === "energyCostPerKWh" ? `<p class="source-line">${esc(f.energySummary)}</p>` : ""}</section>`;
     const toolbar = `
       <div class="toolbar cc-bar">
-        <select class="select" id="pmCharger" style="min-width:280px" aria-label="Carregador">${groups.map(([label, test]) => { const g = list.filter(test); return g.length ? `<optgroup label="${esc(label)}">${g.map(c => `<option value="${esc(c.key)}" ${c.key === ui.charger ? "selected" : ""}>${esc(c.station)} · ${esc(c.workName)}</option>`).join("")}</optgroup>` : ""; }).join("")}</select>
+        <span class="pm-pick"><button class="btn ghost pm-nav" type="button" data-charger-step="-1" title="Carregador anterior" aria-label="Carregador anterior" ${list.length > 1 ? "" : "disabled"}>‹</button>
+        <select class="select" id="pmCharger" aria-label="Carregador">${groups.map(([label, test]) => { const g = list.filter(test); return g.length ? `<optgroup label="${esc(label)}">${g.map(c => `<option value="${esc(c.key)}" ${c.key === ui.charger ? "selected" : ""}>${esc(c.station)} · ${esc(c.workName)}</option>`).join("")}</optgroup>` : ""; }).join("")}</select>
+        <button class="btn ghost pm-nav" type="button" data-charger-step="1" title="Próximo carregador" aria-label="Próximo carregador" ${list.length > 1 ? "" : "disabled"}>›</button></span>
         <select class="select" id="pmMonth" aria-label="Competência">${data.months.slice().reverse().map(m => `<option value="${m}" ${m === ui.month ? "selected" : ""}>Competência ${esc(UBY.state.api?.monthName?.(m) || m)}</option>`).join("")}</select>
         <span class="spacer"></span>
         ${dirty ? `<span class="badge warn">contrato ou custos não salvos</span>` : ""}
@@ -456,7 +458,7 @@
     const seloModel = c.included ? c.model : (m => ["management_only", "p3_society"].includes(m) ? m : "fora_da_operacao")(((st, n) => (st.find(x => String(x.workId) === String(c.workId) && n && window.UBY_SEGUROS_REGRAS.normEstacao(x.station) === n) || st.find(x => String(x.workId) === String(c.workId)) || {}).model)(UBY.data("financeStations") || [], window.UBY_SEGUROS_REGRAS ? UBY_SEGUROS_REGRAS.normEstacao(c.station) : ""));
     return `${window.UBY_SEGUROS ? UBY_SEGUROS.carimboHtml({ workId: c.workId, station: c.station, model: seloModel }) : ""}${p.toolbar}
       <nav class="cc-jump" aria-label="Ir para">${CC_SECTIONS.map(([id, l]) => `<button type="button" data-jump="cc-${id}">${l}</button>`).join("")}</nav>
-      ${head("resultado", "Resultado", `${esc(c.station)} · ${esc(UBY.state.api?.monthName?.(ui.month) || ui.month)}`, "", `<a class="btn ghost link-btn" href="#/financeiro/estacao/${encodeURIComponent(c.workId)}">DRE completo do carregador →</a>`)}
+      ${head("resultado", "Resultado", `${esc(c.station)} · ${esc(UBY.state.api?.monthName?.(ui.month) || ui.month)}`, "", `<div class="pm-head-actions"><a class="btn ghost link-btn" href="${UBY.unitHref(c.workId, c.station)}" title="Ocupação, sessões e conectores deste carregador">Operação do carregador →</a><a class="btn ghost link-btn" href="#/financeiro/estacao/${encodeURIComponent(c.workId)}">DRE completo do carregador →</a></div>`)}
       ${p.cards}
       ${head("contrato", "Contrato", "Modelo, splits e investimento", "Gestão, plataforma, área, royalty e investimento desta competência. Grava em \"Salvar competência\".")}
       ${p.contract}
@@ -532,6 +534,10 @@
           `#/parametros/energia/${key}/${enc("inv:new")}`, "Lançar fatura");
         else if (!(f.energyCost > 0) && !UBY.data("areaAccount", s.workId, s.station)?.config?.energyByHost) add("Energia", "bad", `${s.station}: energia sem custo`, `${fmt.kwh(f.energy)} vendidos e custo de energia R$ 0,00 — a margem fica inflada.`,
           `#/parametros/carregador/${key}/energyCostPerKWh/${mk}`, "Cadastrar energia");
+        const am = (UBY.data("areaAccount", s.workId, s.station)?.months || []).find(x => x.key === mk);
+        if (am && Math.abs(am.paidGap || 0) > 0.05) add("Repasse à área", "warn", `${s.station}: repasse pago ${fmt.brl(am.paidAmount)}, calculado hoje ${fmt.brl(am.dueAmount)}`,
+          `Diferença de ${fmt.brl(Math.abs(am.paidGap))} ${am.paidGap > 0 ? "a menos" : "a mais"}: a energia ou o faturamento do mês mudou depois do pagamento. Confira a tarifa do mês; se o valor pago estava certo, corrija a tarifa, senão desfaça o pagamento e lance a diferença.`,
+          `#/parametros/area/${key}`, "Conferir repasse");
         if (!(f.platform > 0)) add("Custos do carregador", "warn", `${s.station}: App / plataforma zerado`, "Nenhum percentual de plataforma nesta competência. Se o ponto paga app, cadastre.",
           `#/parametros/carregador/${key}/platformPct/${mk}`, "Conferir");
         if (!(f.management > 0)) add("Custos do carregador", "warn", `${s.station}: gestão P3 zerada`, "Nenhum percentual de gestão nesta competência.",
@@ -546,7 +552,7 @@
     // 4. Custos da matriz sem destino
     safe(() => {
       const s = UBY.data("matrix", mk).summary;
-      if (s.pending > 0.009) add("Custos da matriz", "warn", `${fmt.brl(s.pending)} de custos da matriz sem destino`, "Esse valor não está rateado para nenhum carregador.", `#/parametros/matriz/-//${mk}`, "Ajustar rateio");
+      if (s.pending > 0.009) add("Custos centrais", "warn", `${fmt.brl(s.pending)} de custos centrais sem destino`, "Esse valor não está rateado para nenhum carregador.", `#/parametros/matriz/-//${mk}`, "Ajustar rateio");
     });
     // 5. Pagamentos: vencidos sem baixa e possíveis duplicidades (mês do fechamento e o seguinte)
     safe(() => {
@@ -564,11 +570,11 @@
     // 6. Fechamento dos cotistas
     safe(() => {
       const m = (UBY.data("investorDistribution").months || []).find(x => x.key === mk);
-      if (m && !/aprovado|pago|paid/i.test(m.status || "")) add("Fechamento", "warn", `Fechamento de ${mName(mk)} ainda não aprovado`, `Pool dos cotistas ${fmt.brl(m.investorPool)} (${fmt.brl(m.perQuota)} por cota, ${m.eligibleQuotas} cotas). Aprove depois de resolver o resto da lista.`, "#/parametros/fechamentos", "Aprovar");
+      if (m && !/aprovado|pago|paid/i.test(m.status || "")) add("Fechamento", "warn", `Fechamento de ${mName(mk)} ainda não aprovado`, `Pool dos cotistas ${fmt.brl(m.investorPool)} (${fmt.brl(m.perQuota)} por cota, ${m.eligibleQuotas} cotas). Aprove depois de resolver o resto da lista.`, embedded ? "#fc-aprovar" : "#/parametros/fechamentos", "Aprovar");
     });
 
     extra.forEach(i => add(i.cat, i.status, i.title, i.detail, i.href, i.action));
-    const cats = ["Recargas", "Energia", "Custos do carregador", "Impostos", "Custos da matriz", "Pagamentos", "Recebidos", "Fechamento"];
+    const cats = ["Recargas", "Energia", "Custos do carregador", "Impostos", "Custos centrais", "Pagamentos", "Recebidos", "Fechamento"];
     cats.filter(c => !items.some(i => i.cat === c)).forEach(c => add(c, "ok", `${c}: tudo certo`, "", "", ""));
     const order = { bad: 0, warn: 1, ok: 2 };
     items.sort((a, b) => order[a.status] - order[b.status] || cats.indexOf(a.cat) - cats.indexOf(b.cat));
@@ -626,15 +632,15 @@
     return `
       <div class="toolbar"><label>Competência <select class="select" id="pmMatrixMonth">${data.months.slice().reverse().map(m => `<option value="${m}" ${m === mk ? "selected" : ""}>${esc(UBY.state.api?.monthName?.(m) || m)}</option>`).join("")}</select></label>
         <span class="spacer"></span><small>${costs.length} custo(s) cadastrados · rateio só entre ativos UBY</small></div>
-      <div class="split" style="margin-bottom:14px">
-        <section class="section" style="margin:0"><div class="section-head"><div><p class="kicker">Matriz UBY</p><h2>Custos centrais</h2></div></div>
+      <div class="split pm-stack" style="margin-bottom:14px">
+        <section class="section" style="margin:0"><div class="section-head"><div><p class="kicker">Matriz UBY</p><h2>Custos cadastrados</h2>${(() => { try { const sm = UBY.data("matrix", mk).summary; return `<p>Em ${esc(UBY.state.api?.monthName?.(mk) || mk)}: ${fmt.int(sm.active)} custo(s) valendo · ${fmt.brl(sm.planned)} previstos · ${fmt.brl(sm.allocated)} rateados entre os carregadores${sm.pending > 0.009 ? ` · <strong style="color:var(--uby-red)">${fmt.brl(sm.pending)} sem destino</strong>` : ""}. ${UBY.jump("#/financeiro/matriz", "Ver o rateio no financeiro →")}</p>`; } catch (_) { return ""; } })()}</div></div>
           <div class="table-wrap" style="max-height:520px"><table><thead><tr><th>Custo</th><th>Tipo</th><th class="num">Valor</th><th class="num">Nesta competência</th><th>Rateio</th><th></th></tr></thead>
             <tbody>${costs.map(c => { const on = w.matrizApplies(c, mk); return `<tr class="${c.enabled ? "" : "muted"}"><td><strong>${esc(c.name)}</strong><small>${esc(c.category)}${c.supplier ? ` · ${esc(c.supplier)}` : ""}${c.enabled ? "" : " · desativado"}</small></td>
               <td>${esc(w.matrizKindLabel(c.costKind))}${c.costKind === "installment" ? `<small>${c.installments} parcela(s) · resultado em ${w.matrizCoverageMonths(c)} mês(es)</small>` : ""}<small>${esc(c.startMonth || "")}${c.endMonth ? ` até ${esc(c.endMonth)}` : ""} · dia ${c.dueDay}</small></td>
               <td class="num">${fmt.brl(c.amount)}</td><td class="num">${on ? fmt.brl(w.matrizCompetencyAmount(c)) : "—"}</td><td>${esc(w.matrizMethodLabel(c.allocation))}<small>${(c.targets || []).length} destino(s)</small></td>
-              <td style="white-space:nowrap"><button class="btn ghost" data-cost-edit="${esc(c.id)}" type="button">Editar</button>${c.enabled ? `<button class="btn ghost" data-cost-off="${esc(c.id)}" type="button" ${canWrite(w) && !busy ? "" : "disabled"}>Desativar</button>` : ""}<button class="btn ghost" data-cost-del="${esc(c.id)}" type="button" style="color:var(--uby-red)" ${canWrite(w) && !busy ? "" : "disabled"}>Excluir</button></td></tr>`; }).join("") || `<tr><td colspan="6" class="empty">Nenhum custo cadastrado.</td></tr>`}</tbody></table></div>
+              <td class="pm-actions"><button class="btn ghost" data-cost-edit="${esc(c.id)}" type="button">Editar</button>${c.enabled ? `<button class="btn ghost" data-cost-off="${esc(c.id)}" type="button" ${canWrite(w) && !busy ? "" : "disabled"}>Desativar</button>` : ""}<button class="btn ghost" data-cost-del="${esc(c.id)}" type="button" style="color:var(--uby-red)" ${canWrite(w) && !busy ? "" : "disabled"}>Excluir</button></td></tr>`; }).join("") || `<tr><td colspan="6" class="empty">Nenhum custo cadastrado.</td></tr>`}</tbody></table></div>
         </section>
-        <section class="section" style="margin:0"><div class="section-head"><div><p class="kicker">${editing ? "Editando" : "Novo custo"}</p><h2>${editing ? esc(editing.name) : "Adicionar custo da matriz"}</h2><p>${editing ? "Destinos novos passam a valer da competência escolhida em diante." : "O rateio fica gravado por competência e destino."}</p></div></div>
+        <section class="section" style="margin:0"><div class="section-head"><div><p class="kicker">${editing ? "Editando" : "Novo custo"}</p><h2>${editing ? esc(editing.name) : "Adicionar custo central"}</h2><p>${editing ? "Destinos novos passam a valer da competência escolhida em diante." : "O rateio fica gravado por competência e destino."}</p></div></div>
           <div class="grid g2" style="gap:8px">
             ${inp("name", "Nome do custo")}${inp("amount", "Valor por parcela ou competência (R$)", "number", 'step="0.01" min="0"')}
             ${sel("category", "Categoria", cats.map(c => [c, c]))}${inp("supplier", "Fornecedor")}
@@ -727,6 +733,9 @@
     if (billSched(b)) return `#/parametros/programados/-/${encodeURIComponent(`pay:${b.billId}`)}/${b.monthKey}`;
     return `#/parametros/matriz/-/${encodeURIComponent(`cost:${b.billId}`)}/${b.monthKey}`;
   };
+  // Conta ↔ extrato: a conta na conciliação (mês dela) e a conta na lista de Contas a pagar.
+  const billBankHref = b => `#/parametros/pagamentos/-/${encodeURIComponent(`bill:${b.key}`)}/${b.monthKey}`;
+  const billListHref = b => `#/parametros/contas/-/${encodeURIComponent(`bill:${b.key}`)}`;
   // Categoria (plano de contas simplificado) e centro de custo de cada conta.
   const billCategory = b => b.kind === "energia" ? "Energia" : b.kind === "area" ? "Repasse à área" : /impost|tribut|pis\/cofins|irpj|csll/i.test(`${b.category} ${b.name}`) ? "Impostos" : (b.category || "Outros custos");
   const billCenter = b => b.station ? String(b.station).replace(/^UBY RECHARGE\s*-\s*/i, "") : "Rede UBY · central";
@@ -745,6 +754,13 @@
     const f = ui.cf || (ui.cf = { view: "abertas", month: today.slice(0, 7), cat: "", cc: "", sup: "", q: "" });
     const dueOf = b => String(b.due || "").slice(0, 10);
     const paidOf = b => String(b.paidAt || "").slice(0, 10);
+    // Link de outra tela: abre a visão pedida ou a visão em que a conta aparece (sem filtros que a escondam).
+    if (ui.cfWant) {
+      const want = ui.cfWant; ui.cfWant = null;
+      if (want.view && ["vencidas", "hoje", "7dias", "abertas", "mes", "pagas"].includes(want.view)) { f.view = want.view; f.day = ""; }
+      const wb = want.bill ? bs.bills.find(b => b.key === want.bill) : null;
+      if (wb) { Object.assign(f, { view: wb.paid ? "pagas" : "abertas", month: (wb.paid ? paidOf(wb) : dueOf(wb)).slice(0, 7) || f.month, cat: "", cc: "", sup: "", q: "", day: "" }); }
+    }
     // Agendada no banco: não conta como vencida; passada a data, pede a confirmação pelo extrato (ou a baixa).
     const schedOf = b => (bs.p.scheduled || {})[b.key] || null;
     const sit = b => b.paid ? "paga" : schedOf(b) ? (schedOf(b).date <= today ? "debitar" : "agendada") : dueOf(b) < today ? "vencida" : dueOf(b) === today ? "hoje" : dueOf(b) <= in7 ? "7dias" : "aberta";
@@ -785,7 +801,7 @@
     const opts = (list, cur) => list.map(v => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(v)}</option>`).join("");
     const uniq = fn => [...new Set(all.map(fn))].sort((a, b) => a.localeCompare(b, "pt-BR"));
     const recOf = b => { const r = bs.byKey.get(b.key); if (!r || r.status === "aberto" || r.status === "sem-extrato") return bs.covered(b) && r ? r : null; return r; };
-    const recTxt = b => { const r = recOf(b); if (!bs.tx.length || !r) return ""; const [cls, label] = REC[r.status]; return `<span class="badge ${cls}" style="font-size:10px">${label}</span>`; };
+    const recTxt = b => { const r = recOf(b); if (!bs.tx.length || !r) return ""; const [cls, label] = REC[r.status]; return `<a class="pm-badge-link" href="${billBankHref(b, r)}" title="Abrir esta conta na conciliação com o extrato"><span class="badge ${cls}" style="font-size:10px">${label}</span></a>`; };
     const sel = ui.cfSel || (ui.cfSel = new Set());
     [...sel].forEach(key => { if (!rows.some(b => b.key === key && !b.paid)) sel.delete(key); });
     const panel = b => {
@@ -833,7 +849,7 @@
       const rate = v => `R$ ${Number(v).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 6 })}/kWh`;
       return `<section class="section" id="cfReceber"><div class="section-head"><div><p class="kicker">Financeiro</p><h2>Contas a receber</h2>
           <p>Repasse da Spott à UBY: o fechamento de cada mês cai no dia 10 do mês seguinte. Previsto = faturamento − Spott − P3 − área paga na origem + royalties (a mesma conta do Fechamento), conferido com a entrada da Spott no extrato. E o reembolso de energia de quem usa o medidor do carregador (ex.: lava car).</p></div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap"><a class="btn" href="#/parametros/fechamento">Fechamento</a><a class="btn" href="#/parametros/pagamentos">🏦 Extrato</a></div></div>
+          <div class="pm-head-actions"><a class="btn" href="#/parametros/fechamento/-/sec:recebidos">Conferir no fechamento →</a><a class="btn" href="#/parametros/pagamentos/-/sec:extrato">🏦 Extrato</a></div></div>
         <div class="grid g4" style="margin-bottom:12px">
           ${kpi("A receber", fmt.brl(open.reduce((s, r) => s + r.uby, 0) + rbList.reduce((s, r) => s + r.amount, 0)), [open.length || !rbList.length ? `${fmt.int(open.length)} competência(s) fechada(s)` : "", rbList.length ? `${fmt.int(rbList.length)} reembolso(s) de energia` : ""].filter(Boolean).join(" + "), "", "lead")}
           ${kpi("Próximo recebimento", next ? fmt.brl(next.current ? next.projected : next.uby) : "—", next ? `${esc(fmtDay(next.due))} · ${esc(mName(next.mk))}${next.current ? " (projeção)" : ""}` : "")}
@@ -852,7 +868,7 @@
             <td><button class="btn primary" type="button" data-rb-recv="${esc(r.id)}" ${can}>Marcar recebido</button></td></tr>`).join("")}
         </tbody></table></div>` : ""}
         ${rows.length ? `${rbList.length ? `<h3 style="margin:4px 0 8px;font-size:13px">Repasse da Spott</h3>` : ""}<div class="table-wrap"><table><thead><tr><th>Competência</th><th>Vencimento</th><th class="num">Previsto</th><th class="num">Recebido</th><th>Situação</th></tr></thead><tbody>
-          ${rows.map(r => `<tr${r.st[0] === "bad" ? ' style="background:rgba(183,84,80,.06)"' : ""}><td><strong>${esc(mName(r.mk))}</strong><small>Spott · repasse UBY</small></td><td>${esc(fmtDay(r.due))}</td>
+          ${rows.map(r => `<tr${r.st[0] === "bad" ? ' class="row-late"' : ""}><td><a class="edit-link" href="#/parametros/fechamento/-/sec:recebidos/${esc(r.mk)}" title="Abrir a conferência deste mês no fechamento"><strong>${esc(mName(r.mk))}</strong><span aria-hidden="true"> ↗</span></a><small>Spott · repasse UBY</small></td><td>${esc(fmtDay(r.due))}</td>
             <td class="num"><strong>${fmt.brl(r.current ? r.projected : r.uby)}</strong>${r.current ? `<small>${fmt.brl(r.uby)} em ${fmt.int(r.elapsed)} dia(s) · projeção pelo ritmo</small>` : ""}</td>
             <td class="num">${r.ubyGot == null ? "—" : `${fmt.brl(r.ubyGot)}<small>${r.ubyManual ? "informado" : `extrato · ${esc(mName(r.nx))}`}</small>`}</td>
             <td><span class="badge ${r.st[0]}">${esc(r.st[1])}</span></td></tr>`).join("")}
@@ -900,7 +916,7 @@
       // O que pede ação: vencidas, agendadas a confirmar e o que vence em 7 dias sem estar agendado.
       const action = all.filter(b => !b.paid && (sit(b) === "vencida" || sit(b) === "debitar" || (!schedOf(b) && dueOf(b) >= today && dueOf(b) <= in7))).sort((a, b) => dueOf(a).localeCompare(dueOf(b)));
       const why = b => sit(b) === "vencida" ? ["bad", "Vencida"] : sit(b) === "debitar" ? ["warn", "Confirmar no extrato"] : docsOf(b).length ? ["warn", "Agendar no banco"] : ["neutral", "Sem boleto · agendar"];
-      return `<section class="section"><div class="section-head"><div><p class="kicker">Próximos 30 dias</p><h2>Agenda de pagamentos</h2><p>Tudo que vence até ${esc(fmtDay(end))}. Clique num dia ou numa categoria para ver as contas na lista abaixo.</p></div></div>
+      return `<section class="section" id="cfAgenda"><div class="section-head"><div><p class="kicker">Próximos 30 dias</p><h2>Agenda de pagamentos</h2><p>Tudo que vence até ${esc(fmtDay(end))}. Clique num dia ou numa categoria para ver as contas na lista abaixo.</p></div></div>
         <div class="grid g4" style="margin-bottom:12px">
           ${kpi("A pagar em 30 dias", fmt.brl(sum(open30)), `${fmt.int(open30.length)} conta(s)`, "", "lead")}
           ${kpi("Já agendado no banco", fmt.brl(sum(scheduled)), `${fmt.pct1(pctSched)} do total · ${fmt.int(scheduled.length)} conta(s)`)}
@@ -926,7 +942,7 @@
       if (!plan.lines.length && !res.report.removed.length) return "";
       const rp = res.report, pending = rp.added.length + rp.updated.length + rp.removed.length;
       const st = id => rp.added.includes(id) ? ["warn", "ainda não lançada"] : rp.updated.includes(id) ? ["warn", "desatualizada"] : rp.locked.includes(id) ? ["neutral", "guia real (valor travado)"] : rp.paid.includes(id) ? ["ok", "paga"] : ["ok", "em dia"];
-      return `<section class="section"><div class="section-head"><div><p class="kicker">Impostos</p><h2>Guias projetadas sobre o recebido</h2>
+      return `<section class="section" id="cfImpostos"><div class="section-head"><div><p class="kicker">Impostos</p><h2>Guias projetadas sobre o recebido</h2>
           <p>Uma linha por guia, calculada sobre o que entrou na conta (Spott, Raio, Move e cartão): PIS/COFINS no mês (3,65%) e IRPJ/CSLL no trimestre (7,68%). Atualiza sozinha quando você anexa o extrato ou corrige a origem de uma entrada. Quando a guia real sair, edite o valor da linha: ele fica travado.</p></div>
           <div style="flex:none"><button class="btn primary" id="pmTaxSync" type="button" style="white-space:nowrap" ${can} ${pending ? "" : "disabled"}>Atualizar linhas de imposto${pending ? ` (${pending})` : ""}</button></div></div>
         <div class="table-wrap"><table><thead><tr><th>Guia</th><th class="num">Recebido (base)</th><th class="num">Valor projetado</th><th>Vencimento</th><th>Situação</th></tr></thead><tbody>
@@ -955,19 +971,23 @@
           ${docsOf(b).length ? `<small>Já anexado: ${docsOf(b).map(d => esc(d.file_name || d.document_type)).join(", ")}</small>` : ""}</div>
         </div><div style="margin-top:8px"><button class="btn ghost" data-c-doc-close type="button">Fechar</button></div></td></tr>`;
     };
+    // Cartões do topo: um clique abre a lista já na visão do cartão.
+    const kpiGo = (v, label, value, sub, cls = "") => `<article class="kpi kpi-go ${cls}${f.view === v ? " on" : ""}" data-cf-view="${v}" tabindex="0" role="button" title="Ver estas contas na lista"><span class="k">${esc(label)}</span><strong class="v">${value}</strong><span class="s">${sub}</span></article>`;
+    const agenda = agendaPanel(), receber = receivePanel();
     return `
       <div class="grid g5" style="margin-bottom:14px">
-        ${kpi("Vencido", fmt.brl(sum(k.late)), `${fmt.int(k.late.length)} conta(s)`, "", k.late.length ? "bad" : "")}
-        ${kpi("Vence hoje", fmt.brl(sum(k.today)), `${fmt.int(k.today.length)} conta(s)`, "", k.today.length ? "warn" : "")}
-        ${kpi("Próximos 7 dias", fmt.brl(sum(k.week)), `${fmt.int(k.week.length)} conta(s)`)}
-        ${kpi("Total em aberto", fmt.brl(sum(k.open)), `${fmt.int(k.open.length)} conta(s)`, "", "lead")}
-        ${kpi(`Pago em ${esc(UBY.state.api?.monthName?.(f.month) || f.month)}`, fmt.brl(sum(k.paid)), `${fmt.int(k.paid.length)} conta(s)`)}
+        ${kpiGo("vencidas", "Vencido", fmt.brl(sum(k.late)), `${fmt.int(k.late.length)} conta(s)`, k.late.length ? "bad" : "")}
+        ${kpiGo("hoje", "Vence hoje", fmt.brl(sum(k.today)), `${fmt.int(k.today.length)} conta(s)`, k.today.length ? "warn" : "")}
+        ${kpiGo("7dias", "Próximos 7 dias", fmt.brl(sum(k.week)), `${fmt.int(k.week.length)} conta(s)`)}
+        ${kpiGo("abertas", "Total em aberto", fmt.brl(sum(k.open)), `${fmt.int(k.open.length)} conta(s)`, "lead")}
+        ${kpiGo("pagas", `Pago em ${UBY.state.api?.monthName?.(f.month) || f.month}`, fmt.brl(sum(k.paid)), `${fmt.int(k.paid.length)} conta(s)`)}
       </div>
-      ${agendaPanel()}
-      ${receivePanel()}
+      <nav class="cc-jump" aria-label="Ir para">${[agenda ? ["cfAgenda", "Agenda de 30 dias"] : null, receber ? ["cfReceber", "Contas a receber"] : null, taxPanel ? ["cfImpostos", "Impostos"] : null, ["cfList", `Lista de contas (${fmt.int(k.open.length)} em aberto)`]].filter(Boolean).map(([id, l]) => `<button type="button" data-jump="${id}">${esc(l)}</button>`).join("")}</nav>
+      ${agenda}
+      ${receber}
       ${taxPanel}
-      <section class="section" id="cfList"><div class="section-head"><div><p class="kicker">Financeiro</p><h2>Contas a pagar</h2><p>Todas as contas numa lista só: internet, aluguel, seguro, energia (Copel e arrendamento), repasses às áreas e impostos. Pague aqui (com o valor real, se teve desconto ou juros), em lote, ou concilie com o extrato.</p></div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap"><a class="btn primary" href="#/parametros/pagamentos">＋ Nova conta</a><a class="btn" href="#/parametros/pagamentos">🏦 Conciliar extrato</a></div></div>
+      <section class="section" id="cfList" data-focus="sec:lista"><div class="section-head"><div><p class="kicker">Financeiro</p><h2>Contas a pagar</h2><p>Todas as contas numa lista só: internet, aluguel, seguro, energia (Copel e arrendamento), repasses às áreas e impostos. Pague aqui (com o valor real, se teve desconto ou juros), em lote, ou concilie com o extrato.</p></div>
+          <div class="pm-head-actions"><a class="btn primary" href="#/parametros/pagamentos/-/sec:nova" title="Conta recorrente de um carregador">＋ Nova conta</a><a class="btn" href="#/parametros/boleto" title="Ler um boleto, fatura ou nota e lançar">📄 Lançar boleto</a><a class="btn" href="#/parametros/pagamentos/-/sec:extrato">🏦 Conciliar extrato</a></div></div>
         <div class="seg" id="cfView" style="margin-bottom:10px">${VIEWS.map(([v, l, fn]) => `<button type="button" data-v="${v}" class="${f.view === v ? "on" : ""}">${esc(l)}${["vencidas", "hoje", "7dias"].includes(v) ? ` <b>${all.filter(fn).length}</b>` : ""}</button>`).join("")}</div>
         <div class="toolbar" style="box-shadow:none;margin-bottom:10px">
           ${["mes", "pagas"].includes(f.view) ? `<input class="select" type="month" data-cff="month" value="${esc(f.month)}">` : ""}
@@ -975,12 +995,12 @@
           <select class="select" data-cff="cc"><option value="">Todos os centros de custo</option>${opts(uniq(billCenter), f.cc)}</select>
           <select class="select" data-cff="sup"><option value="">Todos os fornecedores</option>${opts(uniq(b => b.supplier || "—"), f.sup)}</select>
           <input class="search" data-cff="q" placeholder="Buscar conta, fornecedor…" value="${esc(f.q)}">
-          <span class="spacer"></span><small>${fmt.int(rows.length)} conta(s) · ${fmt.brl(sum(rows))}</small></div>
+          <span class="spacer"></span>${f.cat || f.cc || f.sup || f.q ? `<button class="btn ghost" data-cf-clear type="button">Limpar filtros</button>` : ""}<small>${fmt.int(rows.length)} conta(s) · ${fmt.brl(sum(rows))}</small></div>
         ${sel.size ? `<div class="note" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><strong>${fmt.int(sel.size)} selecionada(s) · ${fmt.brl(selTotal)}</strong>
           pagas em <input class="select" type="date" id="cfBulkDate" value="${esc(today)}" style="width:150px">
           <button class="btn primary" id="cfBulkPay" type="button" ${can}>Marcar como pagas (valor previsto)</button><button class="btn ghost" id="cfBulkClear" type="button">Limpar seleção</button></div>` : ""}
         <div class="table-wrap"><table><thead><tr><th style="width:28px"><input type="checkbox" id="cfAll" ${rows.some(b => !b.paid) && rows.filter(b => !b.paid).every(b => sel.has(b.key)) ? "checked" : ""}></th><th>Vencimento</th><th>Conta</th><th>Centro de custo</th><th>Categoria</th><th class="num">Valor</th><th>Situação</th><th>Extrato</th><th></th></tr></thead>
-          <tbody>${rows.map(b => `<tr${sit(b) === "vencida" ? ' style="background:rgba(183,84,80,.06)"' : ""}>
+          <tbody>${rows.map(b => `<tr data-focus="bill:${esc(b.key)}"${sit(b) === "vencida" ? ' class="row-late"' : ""}>
             <td>${b.paid ? "" : `<input type="checkbox" data-cf-sel="${esc(b.key)}" ${sel.has(b.key) ? "checked" : ""}>`}</td>
             <td><strong>${fmtDay(dueOf(b))}</strong>${sit(b) === "vencida" ? `<small style="color:var(--uby-red)">há ${Math.round((new Date(`${today}T12:00:00`) - new Date(`${dueOf(b)}T12:00:00`)) / 86400000)} dia(s)</small>` : ""}</td>
             <td style="white-space:normal"><a class="edit-link" href="${billEditHref(b)}" title="Abrir onde esta conta é editada"><strong>${esc(b.name)}</strong><span aria-hidden="true"> ✎</span></a><small>${esc(billKindLabel(b))}${b.supplier ? ` · ${esc(b.supplier)}` : ""}</small>${docsOf(b).map(d => `<button class="btn ghost" data-doc-open="${esc(d.id)}" type="button" title="${esc(d.file_name || "documento")}" style="height:22px;padding:0 7px;font-size:11px;margin-top:3px">📄 ${esc({ boleto: "Boleto", nota_fiscal: "NF", fatura: "Fatura", recibo: "Comprovante", contrato: "Contrato" }[d.document_type] || "Documento")}</button>`).join(" ")}${dupBox(b)}</td>
@@ -990,7 +1010,7 @@
             <td><span class="badge ${SIT[sit(b)][0]}">${SIT[sit(b)][1]}</span>${b.paid && paidOf(b) ? `<small>em ${fmtDay(paidOf(b))}</small>` : !b.paid && schedOf(b) ? `<small>débito em ${fmtDay(schedOf(b).date)}</small>` : ""}</td>
             <td>${recTxt(b)}</td>
             <td style="white-space:nowrap"><button class="btn ghost" data-c-doc="${esc(b.key)}" type="button" title="Anexar boleto/NF${b.paid ? "" : " e agendar no banco"}">📎${b.paid ? "" : " Agendar"}</button> ${b.paid ? `<button class="btn ghost" data-c-unpay="${esc(b.key)}" type="button" ${can}>Desfazer</button>` : `<button class="btn primary" data-c-pay="${esc(b.key)}" type="button" ${can}>Pagar</button>`}</td></tr>
-            ${ui.cPay === b.key && !b.paid ? panel(b) : ""}${ui.cDoc === b.key ? docPanel(b) : ""}`).join("") || `<tr><td colspan="9" class="empty">Nenhuma conta nesta visão.</td></tr>`}</tbody>
+            ${ui.cPay === b.key && !b.paid ? panel(b) : ""}${ui.cDoc === b.key ? docPanel(b) : ""}`).join("") || `<tr><td colspan="9" class="empty">${f.cat || f.cc || f.sup || f.q ? `Nenhuma conta com estes filtros em "${esc(view[1])}". <button class="btn ghost" data-cf-clear type="button">Limpar filtros</button>` : f.view === "vencidas" ? "Nenhuma conta vencida. Tudo em dia." : f.view === "hoje" ? "Nada vence hoje." : `Nenhuma conta em "${esc(view[1])}".`}</td></tr>`}</tbody>
           <tfoot><tr><td colspan="5">Total da visão</td><td class="num">${fmt.brl(sum(rows))}</td><td colspan="3"></td></tr></tfoot></table></div>
       </section>`;
   }
@@ -1079,6 +1099,11 @@
         <button class="btn ghost" data-bank-new-cancel type="button">Cancelar</button></div>
         <small class="source-line">Entra como pagamento avulso de ${esc(UBY.state.api?.monthName?.(t.date.slice(0, 7)) || t.date.slice(0, 7))} (calendário de caixa, já pago). Não muda o resultado: o custo do mês continua vindo das regras em Carregadores.</small></td></tr>`;
     };
+    const kGo = (label, value, sub, cls, href, title) => `<article class="kpi kpi-go ${cls}"${UBY.goAttr(href, title)}><span class="k">${esc(label)}</span><strong class="v">${value}</strong>${sub ? `<span class="s">${esc(sub)}</span>` : ""}</article>`;
+    const pendOut = outs.filter(t => t.state === "confirmar" || t.state === "sem-conta").length;
+    // Nome da conta conciliada: leva para ela na lista de Contas a pagar.
+    const billLink = k => { const b = bs.bills.find(x => x.key === k); return b ? `<a class="edit-link" href="${billListHref(b)}" title="Ver esta conta em Contas a pagar">${esc(billName(k))}<span aria-hidden="true"> ↗</span></a>` : esc(billName(k)); };
+    const stList = (bs.p.statements || []).slice().reverse();
     const infl = window.UBY_BANK ? window.UBY_BANK.inflows(bs.tx, bs.p.links || {}) : {};
     // Entradas do mês, com a origem corrigível à mão (fica guardada no extrato).
     const SRCS = window.UBY_BANK?.INFLOW_SOURCES || ["Spott", "Move", "Raio", "Cartão (vendas)", "Rendimentos", "Outras entradas", "Não é da UBY (devolver)"];
@@ -1114,10 +1139,11 @@
     return `
       <div class="toolbar"><label>Vencimentos de <input class="select" id="pmCentralMonth" type="month" value="${esc(mk)}"></label>
         <span class="spacer"></span><small>Energia, repasses às áreas, custos da matriz e pagamentos programados · para cotistas, veja Cotas e fechamentos</small></div>
-      <div class="grid g5" style="margin-bottom:14px">${kpi("A pagar no mês", fmt.brl(tot.total), `${rows.length} conta(s)`, "", "lead")}${kpi("Em aberto", fmt.brl(tot.open))}${kpi("Vencido", fmt.brl(tot.late), "", "", tot.late ? "bad" : "")}${kpi("Pago", fmt.brl(tot.paid))}${kpi("Conferido no extrato", bs.tx.length ? `${conf} de ${nRec.length}` : "—", bs.tx.length ? `extratos de ${fmtDay(bs.from)} a ${fmtDay(bs.to)}` : "anexe o extrato abaixo")}</div>
-      <section class="section"><div class="section-head"><div><p class="kicker">Contas do mês</p><h2>Pagamentos</h2><p>Marque como pago aqui mesmo. Quando houver extrato, a coluna Extrato mostra se o pagamento apareceu no banco, com a data e o valor.</p></div></div>
+      <div class="grid g5" style="margin-bottom:14px">${kpi("A pagar no mês", fmt.brl(tot.total), `${rows.length} conta(s)`, "", "lead")}${kGo("Em aberto", fmt.brl(tot.open), `${fmt.int(rows.filter(r => !r.paid).length)} conta(s)`, "", "#/parametros/contas/-/view:abertas", "Ver todas as contas em aberto")}${kGo("Vencido", fmt.brl(tot.late), tot.late ? "dar baixa ou agendar" : "nada vencido", tot.late ? "bad" : "", "#/parametros/contas/-/view:vencidas", "Ver as contas vencidas")}${kGo("Pago", fmt.brl(tot.paid), `${fmt.int(rows.filter(r => r.paid).length)} conta(s)`, "", "#/parametros/contas/-/view:pagas", "Ver as contas pagas no mês")}${kpi("Conferido no extrato", bs.tx.length ? `${conf} de ${nRec.length}` : "—", bs.tx.length ? `extratos de ${fmtDay(bs.from)} a ${fmtDay(bs.to)}` : "anexe o extrato abaixo")}</div>
+      <nav class="cc-jump" aria-label="Ir para">${[["pgContas", `Contas do mês (${fmt.int(rows.length)})`], ["pmPayAddBox", "＋ Lançar conta"], ["pgExtrato", "Extratos anexados"], bs.tx.length ? ["pgConc", `Conciliar saídas${pendOut ? ` (${fmt.int(pendOut)} pendente${pendOut > 1 ? "s" : ""})` : ""}`] : null, bs.tx.length ? ["pgEntradas", "Entradas por origem"] : null].filter(Boolean).map(([id, l]) => `<button type="button" data-jump="${id}">${esc(l)}</button>`).join("")}</nav>
+      <section class="section" id="pgContas"><div class="section-head"><div><p class="kicker">Contas do mês</p><h2>Pagamentos</h2><p>Marque como pago aqui mesmo. Quando houver extrato, a coluna Extrato mostra se o pagamento apareceu no banco, com a data e o valor.</p></div></div>
         <div class="table-wrap"><table><thead><tr><th>Vencimento</th><th>Conta</th><th>De onde</th><th class="num">Valor</th><th>Situação</th><th>Extrato</th><th></th></tr></thead>
-          <tbody>${rows.map(b => `<tr><td><strong>${fmtDay(b.due)}</strong></td>
+          <tbody>${rows.map(b => `<tr data-focus="bill:${esc(b.key)}"${!b.paid && b.status === "overdue" ? ' class="row-late"' : ""}><td><strong>${fmtDay(b.due)}</strong></td>
             <td style="white-space:normal"><strong><a class="edit-link" href="${billHref(b)}" title="Abrir onde esta conta é editada">${esc(b.name)}<span aria-hidden="true"> ✎</span></a></strong><small>${esc(kindLabel(b))}${b.supplier ? ` · ${esc(b.supplier)}` : ""}</small>
               ${(() => { const d = dupsOf(b); if (!d.length) return ""; return `<div style="margin-top:4px"><span class="badge warn">possível duplicidade</span><small>mesmo carregador e mesmo valor que: ${d.map(o => `"${esc(o.name)}"`).join(", ")}${!sched(b) && d.some(sched) ? " · remova o pagamento programado e mantenha este" : ""}</small>
                 ${sched(b) ? `<button class="btn ghost" data-pay-end="${esc(b.billId)}" data-month="${esc(mk)}" type="button" style="color:var(--uby-red);margin-top:4px" ${can}>Remover este (daqui em diante)</button>` : ""}</div>`; })()}</td>
@@ -1133,8 +1159,8 @@
         if (ui.payEditing) { ui.payEditing = ""; ui.payForm = null; }
         const pf = ui.payForm || (ui.payForm = { target: "", name: "", supplier: "", category: "Internet / dados", amount: "", dueDay: 11, startMonth: mk, endMonth: "" });
         const pinp = (k, label, type = "text", extra = "") => field(label, `<input class="select" data-pf="${k}" type="${type}" value="${esc(pf[k] ?? "")}" ${extra} style="width:100%">`);
-        return `<details class="section" ${ui.payAddOpen ? "open" : ""} id="pmPayAddBox"><summary style="cursor:pointer;font-weight:850;color:var(--uby-forest)">＋ Lançar conta nova de um carregador (internet, aluguel, manutenção…)</summary>
-          <p style="margin:10px 0">Pagamento recorrente: entra aqui em Pagamentos todo mês, no dia do vencimento. Para custo dividido entre carregadores, parcelado ou seguro, use <a href="#/parametros/matriz">Custos da matriz</a>; para energia, <a href="#/parametros/energia">Faturas de energia</a>.</p>
+        return `<details class="section" ${ui.payAddOpen ? "open" : ""} id="pmPayAddBox" data-focus="sec:nova"><summary style="cursor:pointer;font-weight:850;color:var(--uby-forest)">＋ Lançar conta nova de um carregador (internet, aluguel, manutenção…)</summary>
+          <p style="margin:10px 0">Pagamento recorrente: entra aqui em Pagamentos todo mês, no dia do vencimento. Para custo dividido entre carregadores, parcelado ou seguro, use <a href="#/parametros/matriz">Custos centrais</a>; para energia, <a href="#/parametros/energia">Faturas de energia</a> (na página do carregador); para boleto ou nota em PDF, <a href="#/parametros/boleto">Lançar boleto</a>.</p>
           <div class="grid g4" style="gap:8px">
             ${field("Carregador", `<select class="select" data-pf="target"><option value="">Selecione</option>${targets.map(t => `<option value="${esc(t.value)}" ${pf.target === t.value ? "selected" : ""}>${esc(t.text)}</option>`).join("")}</select>`)}
             ${pinp("name", "Conta")}${pinp("supplier", "Fornecedor")}
@@ -1143,13 +1169,13 @@
           </div>
           <button class="btn primary" id="pmPayAdd" type="button" style="margin-top:12px" ${can}>Lançar conta</button></details>`;
       })()}
-      <section class="section"><div class="section-head"><div><p class="kicker">Conferência</p><h2>Extrato do banco</h2>
+      <section class="section" id="pgExtrato" data-focus="sec:extrato"><div class="section-head"><div><p class="kicker">Conferência</p><h2>Extrato do banco</h2>
           <p>Anexe o extrato (Excel, CSV ou OFX; o do PagSeguro em Excel funciona direto; da Stripe, o CSV de Saldo → Exportar). Os saques da Stripe para o banco não contam de novo como recebimento. Pode anexar períodos que se sobrepõem: lançamentos repetidos não duplicam. As saídas são casadas com as contas pelo valor e pela data; o que não casar sozinho você vincula abaixo.</p></div></div>
         <label class="imp-field" style="display:block;border:1.5px dashed var(--uby-line, #c9d6cf);border-radius:10px;padding:10px 12px;margin-bottom:10px;cursor:pointer">
           <span style="font-size:12px;font-weight:800">🏦 Anexar extrato</span><small style="display:block;color:var(--uby-muted)">.xlsx, .xls, .csv ou .ofx</small>
           <input id="pmBankFile" type="file" accept=".xlsx,.xls,.csv,.ofx,.txt" style="margin-top:6px;width:100%" ${can}></label>
         ${data.bankError ? `<div class="note" style="border-color:var(--uby-red)">Não consegui ler os extratos guardados: ${esc(data.bankError)}</div>` : ""}
-        ${(bs.p.statements || []).length ? `<div class="list" style="margin-bottom:12px">${bs.p.statements.slice().reverse().map(s => `<div class="list-row"><span><strong>${esc(s.fileName || "extrato")}</strong> · ${esc(s.bank || "")}${s.account ? ` · conta ${esc(s.account)}` : ""}<br><small>${fmtDay(s.from)} a ${fmtDay(s.to)} · ${fmt.int(s.count)} lançamento(s), ${fmt.int(s.added)} novo(s) · anexado ${esc(fmt.dt(s.importedAt))}</small></span><button class="btn ghost" data-bank-del-st="${esc(s.id)}" type="button" style="color:var(--uby-red)" ${can}>Remover</button></div>`).join("")}</div>` : ""}
+        ${stList.length ? `<details class="pm-fold" id="pgStBox" ${ui.bankStOpen ? "open" : ""}><summary><strong>${fmt.int(stList.length)} extrato(s) anexado(s)</strong><small>cobrem de ${fmtDay(bs.from)} a ${fmtDay(bs.to)} · ${fmt.int(bs.tx.length)} lançamento(s) · último anexado ${esc(fmt.dt(stList[0].importedAt))}</small></summary><div class="list pm-scroll" style="margin:8px 0 0">${stList.map(s => `<div class="list-row"><span><strong>${esc(s.fileName || "extrato")}</strong> · ${esc(s.bank || "")}${s.account ? ` · conta ${esc(s.account)}` : ""}<br><small>${fmtDay(s.from)} a ${fmtDay(s.to)} · ${fmt.int(s.count)} lançamento(s), ${fmt.int(s.added)} novo(s) · anexado ${esc(fmt.dt(s.importedAt))}</small></span><button class="btn ghost" data-bank-del-st="${esc(s.id)}" type="button" style="color:var(--uby-red)" ${can}>Remover</button></div>`).join("")}</div></details>` : `<div class="note" style="margin-bottom:12px">Nenhum extrato anexado ainda. Com o extrato, a coluna "Extrato" das contas mostra o que já saiu do banco e a conferência dos recebidos da Spott fica automática.</div>`}
         ${bs.tx.length ? `
           ${(() => {
             // Conciliação: cada saída do banco é conciliada (conta paga), sugestão a confirmar, sem conta ou "não é conta".
@@ -1161,7 +1187,7 @@
               return `${names}<small><span class="badge warn">é esta?</span> ${esc(why)}</small>`;
             };
             const hint = t => t.hint ? `<small style="display:block;margin-bottom:4px">Parece: <strong>${esc(t.hint.name)}</strong>${t.hint.supplier ? ` · ${esc(t.hint.supplier)}` : ""} (${esc(t.hint.station || "—")}, ${fmt.brl(t.hint.amount)}) — valor não bate. Se for de outro carregador, lance como conta nova.</small>` : "";
-            const cell = t => t.state === "conciliado" ? `${t.bills.map(k => `<small>${esc(billName(k))}</small>`).join("")}<span class="badge ok">conciliado</span>${t.parts > 1 ? `<small>paga em ${t.parts} pagamentos · total ${fmt.brl(t.groupTotal)}${Math.abs(t.diff) > 0.009 ? ` · previsto ${fmt.brl(t.expected)}` : ""}</small>` : Math.abs(t.diff) > 0.009 ? `<small>pago ${fmt.brl(t.value)} · previsto ${fmt.brl(t.expected)}</small>` : ""}`
+            const cell = t => t.state === "conciliado" ? `${t.bills.map(k => `<small>${billLink(k)}</small>`).join("")}<span class="badge ok">conciliado</span>${t.parts > 1 ? `<small>paga em ${t.parts} pagamentos · total ${fmt.brl(t.groupTotal)}${Math.abs(t.diff) > 0.009 ? ` · previsto ${fmt.brl(t.expected)}` : ""}</small>` : Math.abs(t.diff) > 0.009 ? `<small>pago ${fmt.brl(t.value)} · previsto ${fmt.brl(t.expected)}</small>` : ""}`
               : t.state === "confirmar" ? sugg(t)
               : t.state === "ignorado" ? `<span class="badge neutral">não é conta</span>${t.note ? `<small>${esc(t.note)}</small>` : ""}`
               : `${hint(t)}<select class="select" data-bank-link="${esc(t.id)}" style="max-width:360px" ${can}>${linkOptions(t)}</select>`;
@@ -1169,20 +1195,20 @@
                 <select class="select" data-bank-link="${esc(t.id)}" style="max-width:180px;margin-top:4px" ${can}>${linkOptions(t).replace("Vincular a uma conta…", "Não, é outra…")}</select>`
               : (bs.p.links || {})[t.id] ? `<button class="btn ghost" data-bank-unlink="${esc(t.id)}" type="button" ${can}>Desfazer</button>` : "";
             return `
-          <h3 style="margin:14px 0 8px;font-size:13px">Conciliação · saídas do banco em ${esc(UBY.state.api?.monthName?.(mk) || mk)}</h3>
+          <h3 id="pgConc" class="pm-anchor" style="margin:14px 0 8px;font-size:13px">Conciliação · saídas do banco em ${esc(UBY.state.api?.monthName?.(mk) || mk)}</h3>
           <div class="toolbar" style="box-shadow:none;margin-bottom:8px">
             <span class="badge ok">${fmt.int(n("conciliado"))} conciliada(s)</span><span class="badge warn">${fmt.int(n("confirmar"))} a confirmar</span><span class="badge bad">${fmt.int(n("sem-conta"))} sem conta</span>${n("ignorado") ? `<span class="badge neutral">${fmt.int(n("ignorado"))} não é conta</span>` : ""}
             <span class="spacer"></span>
             ${exact.length ? `<button class="btn primary" id="pmBankConfirmExact" type="button" ${can}>Confirmar as ${exact.length} de valor exato</button>` : ""}</div>
           <div class="table-wrap"><table><thead><tr><th>Data</th><th>Descrição no extrato</th><th class="num">Valor</th><th>Conta</th><th></th></tr></thead><tbody>
-            ${outs.map(t => `<tr${t.state === "confirmar" ? ' style="background:var(--uby-amber-soft,#fbf3e4)"' : ""}><td>${fmtDay(t.date)}</td><td>${esc(t.description)}<small>${esc(t.type || "")}</small></td><td class="num"><strong>${fmt.brl(t.value)}</strong></td>
+            ${outs.map(t => `<tr${t.state === "confirmar" ? ' style="background:var(--uby-amber-soft)"' : ""}><td>${fmtDay(t.date)}</td><td>${esc(t.description)}<small>${esc(t.type || "")}</small></td><td class="num"><strong>${fmt.brl(t.value)}</strong></td>
               <td style="white-space:normal">${cell(t)}</td>
               <td style="white-space:nowrap">${act(t)}</td></tr>
               ${ui.bankNew === t.id && !t.bills.length ? newPanel(t) : ""}`).join("") || `<tr><td colspan="5" class="empty">Nenhuma saída no extrato neste mês.</td></tr>`}
           </tbody></table></div>
           <p class="source-line">Confirmar marca a conta como paga na data e no valor do banco (desconto ou juros ficam registrados) e ensina a plataforma: na próxima vez, o mesmo lançamento já vem sugerido para essa conta.</p>`;
           })()}
-          <h3 style="margin:18px 0 8px;font-size:13px">Entradas por mês e origem</h3>
+          <h3 id="pgEntradas" class="pm-anchor" style="margin:18px 0 8px;font-size:13px">Entradas por mês e origem</h3>
           <div class="table-wrap"><table><thead><tr><th>Mês</th>${inflSrc.map(s => `<th class="num">${esc(s)}</th>`).join("")}<th class="num" title="Fornecedores de recebimento + cartão: a base das NFs e dos impostos">Faturamento (NFs)</th><th class="num">Total da UBY</th></tr></thead><tbody>
             ${inflMonths.map(m => `<tr><td><strong>${esc(UBY.state.api?.monthName?.(m) || m)}</strong></td>${inflSrc.map(s => `<td class="num">${infl[m][s] ? fmt.brl(infl[m][s]) : "—"}</td>`).join("")}<td class="num"><strong>${fmt.brl(revOf(m))}</strong></td><td class="num"><strong>${fmt.brl(Object.entries(infl[m]).filter(([k]) => k !== "Não é da UBY (devolver)").reduce((a, [, v]) => a + v, 0))}</strong></td></tr>`).join("")}
           </tbody></table></div>
@@ -1202,7 +1228,7 @@
           </tbody></table></div>
           <p class="source-line">Plataforma = recargas importadas de cada carregador − taxa da plataforma (Spott/Raio) − gestão da P3 − parte do local paga na origem (Aurora, Posto Central), pelos percentuais cadastrados em Carregadores; nos carregadores de terceiros entra o royalty da UBY. A NF sai pelo que entrou no extrato; a diferença mostra quando um split ou repasse não veio como cadastrado. Raio: taxa de 3% + R$ 0,49 (mínimo R$ 1,49) e 5% da P3 retidos por recarga; a conferência é pela data de entrada — Pix da Raio no dia seguinte, Stripe 2 dias úteis depois —, então a recarga do fim do mês conta no mês em que caiu e o que ainda não caiu aparece como "a cair".</p>` : ""}
           ${inMonth.length ? `<details style="margin-top:10px" ${inMonth.some(t => srcOf(t) === "Outras entradas") ? "open" : ""}><summary style="cursor:pointer;font-weight:800;font-size:12px">Entradas de ${esc(UBY.state.api?.monthName?.(mk) || mk)} (${inMonth.length}) · corrigir a origem</summary>
-            <div class="table-wrap" style="margin-top:8px"><table><thead><tr><th>Data</th><th>Descrição no extrato</th><th class="num">Valor</th><th>Origem</th></tr></thead><tbody>
+            <div class="table-wrap pm-scroll" style="margin-top:8px"><table><thead><tr><th>Data</th><th>Descrição no extrato</th><th class="num">Valor</th><th>Origem</th></tr></thead><tbody>
               ${inMonth.map(t => `<tr><td>${fmtDay(t.date)}</td><td>${esc(t.description)}<small>${esc(t.type || "")}</small></td><td class="num"><strong>${fmt.brl(t.amount)}</strong></td>
                 <td><select class="select" data-bank-src="${esc(t.id)}" ${can}>${SRCS.map(x => `<option ${srcOf(t) === x ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>${(bs.p.links || {})[t.id]?.source ? ' <small class="badge neutral">corrigida à mão</small>' : ""}</td></tr>`).join("")}
             </tbody></table></div></details>` : ""}
@@ -1378,19 +1404,19 @@
       <div class="toolbar"><label>Competência <select class="select" id="pmDocMonth">${data.months.slice().reverse().map(m => `<option value="${m}" ${m === mk ? "selected" : ""}>${esc(UBY.state.api?.monthName?.(m) || m)}</option>`).join("")}</select></label>
         <span class="spacer"></span><small>${docs.length} documento(s) · ${fmt.brl(total)} · pagos ${fmt.brl(paid)}</small></div>
       ${data.docsError ? `<div class="note">Não consegui ler os documentos: ${esc(data.docsError)}</div>` : ""}
-      <div class="split" style="margin-bottom:14px">
+      <div class="split pm-stack" style="margin-bottom:14px">
         <section class="section" style="margin:0"><div class="section-head"><div><p class="kicker">Caixa</p><h2>Documentos da competência</h2></div></div>
           <div class="table-wrap" style="max-height:520px"><table><thead><tr><th>Fornecedor</th><th>Vínculo</th><th>Vencimento</th><th class="num">Valor</th><th>Situação</th><th></th></tr></thead>
             <tbody>${docs.map(d => { const cost = costs.find(c => c.id === d.matrix_cost_id); const row = rows.find(r => String(r.workId) === String(d.work_id)); return `<tr>
               <td><strong>${esc(d.supplier || "Documento")}</strong><small>${esc([d.document_type, d.category, d.document_number, d.installment_number ? `parcela ${d.installment_number}${d.installment_total ? "/" + d.installment_total : ""}` : ""].filter(Boolean).join(" · "))}</small></td>
-              <td><small>${esc(cost ? `Matriz · ${cost.name}` : row ? `Carregador · ${row.station}` : d.scope === "matrix" ? "Matriz UBY" : "—")}</small></td>
+              <td style="white-space:normal"><small>${cost ? `<a class="edit-link" href="#/parametros/matriz/-/${encodeURIComponent(`cost:${cost.id}`)}/${esc(mk)}" title="Abrir este custo central">Custo central · ${esc(cost.name)}</a>` : row ? `<a class="edit-link" href="#/parametros/carregador/${encodeURIComponent(`${row.workId}|${row.station}`)}/sec:docs/${esc(mk)}" title="Abrir os documentos deste carregador">Carregador · ${esc(row.station)}</a>` : d.scope === "matrix" ? "Matriz UBY" : "—"}</small></td>
               <td>${d.due_date ? fmt.date(d.due_date + "T12:00:00") : "—"}</td><td class="num">${fmt.brl(d.amount)}</td>
               <td><span class="badge ${d.status === "paid" ? "ok" : d.status === "cancelled" ? "neutral" : "warn"}">${d.status === "paid" ? "Pago" : d.status === "cancelled" ? "Cancelado" : "Pendente"}</span></td>
               <td style="white-space:nowrap">${d.storage_path ? `<button class="btn ghost" data-doc-open="${esc(d.id)}" type="button">Abrir</button>` : "<small>sem arquivo</small>"}<button class="btn ghost" data-doc-del="${esc(d.id)}" type="button" style="color:var(--uby-red)" ${can}>Excluir</button></td></tr>`; }).join("") || `<tr><td colspan="6" class="empty">Nenhum documento nesta competência.</td></tr>`}</tbody></table></div>
         </section>
         <section class="section" style="margin:0"><div class="section-head"><div><p class="kicker">Novo documento</p><h2>Anexar NF, boleto ou fatura</h2><p>PDF, JPG, PNG ou WEBP de até 15 MB. O arquivo fica privado e só abre para quem está logado.</p></div></div>
           <div class="grid g2" style="gap:8px">
-            ${field("Vínculo", `<select class="select" data-df="link"><option value="">Matriz UBY (geral)</option><optgroup label="Custos da matriz">${costs.map(c => `<option value="cost|${esc(c.id)}" ${df.link === `cost|${c.id}` ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</optgroup><optgroup label="Carregadores">${rows.map(r => `<option value="work|${esc(r.workId)}" ${df.link === `work|${r.workId}` ? "selected" : ""}>${esc(r.station)}</option>`).join("")}</optgroup></select>`)}
+            ${field("Vínculo", `<select class="select" data-df="link"><option value="">Matriz UBY (geral)</option><optgroup label="Custos centrais">${costs.map(c => `<option value="cost|${esc(c.id)}" ${df.link === `cost|${c.id}` ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</optgroup><optgroup label="Carregadores">${rows.map(r => `<option value="work|${esc(r.workId)}" ${df.link === `work|${r.workId}` ? "selected" : ""}>${esc(r.station)}</option>`).join("")}</optgroup></select>`)}
             ${field("Tipo", `<select class="select" data-df="documentType">${[["boleto", "Boleto"], ["nota_fiscal", "Nota fiscal"], ["fatura", "Fatura"], ["recibo", "Recibo"], ["contrato", "Contrato"], ["outro", "Outro"]].map(([v, l]) => `<option value="${v}" ${df.documentType === v ? "selected" : ""}>${l}</option>`).join("")}</select>`)}
             ${inp("supplier", "Fornecedor")}${inp("category", "Categoria")}
             ${inp("documentNumber", "Número do documento")}${inp("amount", "Valor (R$)", "number", 'min="0" step="0.01"')}
@@ -1768,23 +1794,23 @@
     (snap.investors || []).forEach(i => { if (Math.abs(nz(i.value) - nz(live.get(i.name))) > 0.009) out.push(`${i.name}: aprovado ${fmt.brl(i.value)} · agora ${fmt.brl(live.get(i.name))}`); });
     return out;
   }
-  function closingsTab(w) {
+  function closingsTab(w, embedded = false) {
     let inv;
     try { inv = UBY.data("investorDistribution"); } catch (_) { return `<div class="note">Atualizando os números… abra a aba de novo em alguns segundos.</div>`; }
     const can = canWrite(w) && !busy ? "" : "disabled";
     const today = new Date().toISOString().slice(0, 10);
     const badge = s => `<span class="badge ${s === "pago" ? "ok" : s === "aprovado" ? "dc" : "neutral"}">${esc(s)}</span>`;
     return `
-      <section class="section"><div class="section-head"><div><p class="kicker">Governança</p><h2>Fechamentos da distribuição</h2>
-          <p>Aprovar uma competência congela os números daquele mês (resultado, impostos, reservas, pool e o repasse de cada cotista). Se a base mudar depois — planilha nova, parâmetro, custo —, a tela mostra a diferença entre o aprovado e o atual. Depois do pagamento, marque como pago com a data.</p></div></div>
+      ${embedded ? '<div style="margin-bottom:18px">' : `<section class="section"><div class="section-head"><div><p class="kicker">Governança</p><h2>Fechamentos da distribuição</h2>
+          <p>Aprovar uma competência congela os números daquele mês (resultado, impostos, reservas, pool e o repasse de cada cotista). Se a base mudar depois — planilha nova, parâmetro, custo —, a tela mostra a diferença entre o aprovado e o atual. Depois do pagamento, marque como pago com a data.</p></div></div>`}
         <div class="table-wrap"><table><thead><tr><th>Competência</th><th class="num">Resultado</th><th class="num">Impostos</th><th class="num">Pool cotistas</th><th class="num">Por cota</th><th>Situação</th><th>Aprovação</th><th>Documentos publicados</th><th></th></tr></thead>
-          <tbody>${inv.months.map((m, idx) => { const diff = closingDiff(inv, idx); return `<tr>
-            <td><strong>${esc(m.label)}</strong></td><td class="num">${fmt.brl(m.result)}</td><td class="num">${m.taxes ? fmt.brl(m.taxes) : `<span class="badge warn">sem imposto</span>`}</td>
+          <tbody>${inv.months.map((m, idx) => { const diff = closingDiff(inv, idx); return `<tr${embedded && m.key === ui.ckMonth ? ' class="pm-cur"' : ""}>
+            <td>${embedded && m.key !== ui.ckMonth ? `<a class="edit-link" href="#/parametros/fechamento/-/sec:falta/${esc(m.key)}" title="Ver o que falta para fechar este mês"><strong>${esc(m.label)}</strong></a>` : `<strong>${esc(m.label)}</strong>`}</td><td class="num">${fmt.brl(m.result)}</td><td class="num">${m.taxes ? fmt.brl(m.taxes) : `<span class="badge warn">sem imposto</span>`}</td>
             <td class="num">${fmt.brl(m.investorPool)}</td><td class="num">${fmt.brl(m.perQuota)}</td><td>${badge(m.status)}</td>
             <td style="white-space:normal;min-width:220px">${m.approvedAt ? `<small>aprovado ${fmt.dt(m.approvedAt)}${m.approvedBy ? ` por ${esc(m.approvedBy)}` : ""}${m.paidAt ? ` · pago em ${fmt.date(m.paidAt + "T12:00:00")}` : ""}</small>` : "<small>—</small>"}
               ${diff.length ? `<div class="note" style="margin-top:6px;border-color:var(--uby-red)"><strong>Mudou depois da aprovação</strong><br>${diff.map(esc).join("<br>")}</div>` : ""}</td>
             <td style="white-space:normal;min-width:170px">${docsCell(m.key)}</td>
-            <td style="white-space:nowrap">
+            <td class="pm-actions">
               <button class="btn ghost" data-close-report="${esc(m.key)}" type="button">Relatório</button>
               ${m.status !== "pendente" ? `<button class="btn" data-publish="${esc(m.key)}" type="button" ${can}>${(ui.docs || []).some(d => d.competencia === m.key && d.tipo === "fechamento" && !d.revogado_em) ? "Publicar nova versão" : "Publicar documentos"}</button>` : ""}
               ${m.status === "pendente" ? `<button class="btn primary" data-close="${esc(m.key)}|approve" type="button" ${can}>Aprovar</button>` : ""}
@@ -1794,7 +1820,7 @@
             </td></tr>`; }).join("") || `<tr><td colspan="9" class="empty">Nenhuma competência de distribuição.</td></tr>`}</tbody></table></div>
         <p class="source-line">Cada competência é dividida só entre as cotas habilitadas no primeiro dia do mês. Aprove em ordem: o prejuízo de um mês é compensado nos seguintes.</p>
         <p class="source-line">Publicar documentos guarda de forma definitiva o relatório do fechamento, o extrato de cada cotista com e-mail cadastrado e a prestação de contas de cada área com e-mail. Cotistas e áreas com acesso veem só os próprios documentos. Um documento publicado não muda: se o mês for reaprovado, publique uma nova versão. ${ui.docsError ? `<strong>${esc(ui.docsError)}</strong>` : ""}</p>
-      </section>`;
+      ${embedded ? "</div>" : "</section>"}`;
   }
   // Documentos já publicados por competência (lidos da tabela uby_documentos).
   function docsCell(mk) {
@@ -1877,7 +1903,7 @@
     // mudava só aqui, o relatório seguia com a data gravada e parecia que a mudança não tinha efeito).
     if (!ui.policyBase || ui.policyBase.ref !== e) ui.policyBase = { ref: e, json: JSON.stringify(e) };
     const unsaved = JSON.stringify(e) !== ui.policyBase.json;
-    const unsavedNote = unsaved ? `<div class="note" style="margin:10px 0;border-color:#e0a4a0;background:#fdf0ef;color:#8a2f2a"><strong>Alterações não salvas.</strong> Datas, valores e tipos alterados aqui só valem para relatórios, Financeiro e repasses depois de clicar em <strong>Salvar política e cotistas</strong>.</div>` : "";
+    const unsavedNote = unsaved ? `<div class="note" style="margin:10px 0;border-color:var(--uby-red);background:var(--uby-red-soft);color:var(--uby-ink)"><strong>Alterações não salvas.</strong> Datas, valores e tipos alterados aqui só valem para relatórios, Financeiro e repasses depois de clicar em <strong>Salvar política e cotistas</strong>.</div>` : "";
     const inp = (k, label, type = "number", extra = "") => field(label, `<input class="select" data-pol="${k}" type="${type}" value="${esc(e[k] ?? "")}" ${extra} style="width:100%">`);
     const derived = w.applyInvestorOperationStart(e.investors.map(i => deriveInvestor(i, e.quotaValue)));
     // A ordem só é recalculada ao abrir/salvar: reordenar a cada edição fazia a linha "fugir" e o vínculo caía no cotista errado.
@@ -1888,7 +1914,7 @@
     }
     const firstEligible = derived.map(d => d.eligibleFrom).filter(m => m && m < "2099").sort()[0] || "";
     const startWarn = firstEligible && e.distributionStartMonth && e.distributionStartMonth > firstEligible
-      ? `<div class="note" style="margin:10px 0;border-color:#e0a4a0"><strong>Atenção:</strong> "Distribuição a partir de" está em ${esc(UBY.state.api?.monthName?.(e.distributionStartMonth) || e.distributionStartMonth)}, mas há cotas habilitadas desde ${esc(UBY.state.api?.monthName?.(firstEligible) || firstEligible)}. Os meses anteriores ao início da distribuição não aparecem no histórico nem na rentabilidade dos cotistas.</div>` : "";
+      ? `<div class="note" style="margin:10px 0;border-color:var(--uby-red)"><strong>Atenção:</strong> "Distribuição a partir de" está em ${esc(UBY.state.api?.monthName?.(e.distributionStartMonth) || e.distributionStartMonth)}, mas há cotas habilitadas desde ${esc(UBY.state.api?.monthName?.(firstEligible) || firstEligible)}. Os meses anteriores ao início da distribuição não aparecem no histórico nem na rentabilidade dos cotistas.</div>` : "";
     const stationNames = (w.getUbyChargerRows(w.getGeneralUnitData()) || []).filter(r => r.included).map(r => r.station || r.stationName || r.workName).filter(Boolean);
     const quotasSum = derived.reduce((s, i) => s + Number(i.quotas || 0), 0);
     const investedSum = derived.reduce((s, i) => s + Number(i.investment || 0), 0);
@@ -1917,13 +1943,13 @@
           <tbody>${(UBY.state.months || []).slice().reverse().map(mk => { const v = e.taxByMonth[mk]; return `<tr><td>${esc(UBY.state.api?.monthName?.(mk) || mk)}</td><td class="num"><input class="select" type="number" min="0" step="0.01" data-tax-month="${esc(mk)}" value="${v === undefined ? "" : esc(v)}" placeholder="usar ${esc(e.taxRatePct || 0)}%" style="width:150px"></td><td><small>${v === undefined ? `alíquota de ${esc(e.taxRatePct || 0)}%` : "valor lançado"}</small></td></tr>`; }).join("")}</tbody></table></div>
       </section>
       <section class="section"><div class="section-head"><div><p class="kicker">Cotistas</p><h2>Cotistas: data do aporte e valor investido</h2><p>Informe só a data do aporte e o valor investido. A plataforma calcula as cotas (valor ÷ valor da cota da rodada, fixado na entrada do cotista) e o mês em que ele passa a participar: aporte no dia 1º entra no próprio mês; em qualquer outro dia, entra no mês seguinte. Se a cota for vinculada a um carregador, o dividendo só começa depois do início da operação dele (vale o mês mais tardio entre o aporte e o mês em que o carregador entrou em operação); o vínculo não rateia faturamento, só define a data. ${fmt.n1(quotasSum)} cota(s) · ${fmt.brl(investedSum)} investidos${derived.some(i => i.founder) ? ` · ${fmt.n1(derived.filter(i => i.newQuota && !i.founder).reduce((s, i) => s + Number(i.quotas || 0), 0))} cota(s) 11+ com taxa de ${esc(fmt.pct1(feePct))}` : ""}.</p></div>
-          <button class="btn" id="pmInvAdd" type="button">＋ Cotista</button></div>
+          <button class="btn" id="pmInvAdd" type="button" style="white-space:nowrap;flex:none">＋ Cotista</button></div>
         ${e.investors.some(i => i.newQuota) && !e.investors.some(i => i.founder) ? `<div class="note" style="margin:0 0 10px">Para mostrar as 2 cotas da REBP na rodada 1 em bloco separado, escolha "Rodada 1 · REBP (fundadora)" na linha delas. A taxa da desenvolvedora não depende dessa marcação.</div>` : ""}
         <datalist id="pmStationList">${stationNames.map(n => `<option value="${esc(n)}"></option>`).join("")}</datalist>
         <div class="table-wrap"><table><thead><tr><th>Cotista</th><th>E-mail (acesso aos extratos)</th><th>Data do aporte</th><th class="num">Valor investido (R$)</th><th class="num">Valor da cota</th><th class="num">Cotas</th><th>Tipo da cota</th><th>Carregador vinculado</th><th>Participa a partir de</th><th>Situação</th><th></th></tr></thead>
           <tbody>${quotaGroups(ui.rowOrder, e.investors, feePct).map(g => g.head ? `<tr><td colspan="11" style="${g.sep ? "border-top:2px dashed var(--uby-muted);" : ""}padding-top:${g.sep ? 14 : 6}px"><strong style="font-size:12px;letter-spacing:.04em;text-transform:uppercase">${esc(g.title)}</strong> <small style="display:inline;margin-left:6px">${esc(g.note)}</small></td></tr>` : g.keys.map(k => { const i = e.investors[k], d = derived[k]; return `<tr>
-            <td><input class="select" data-inv="${k}|name" value="${esc(i.name)}" style="width:100%"></td>
-            <td><input class="select" type="email" data-inv="${k}|email" value="${esc(i.email || "")}" placeholder="opcional" style="width:100%"></td>
+            <td><input class="select" data-inv="${k}|name" value="${esc(i.name)}" title="${esc(i.name)}" style="width:100%;min-width:170px"></td>
+            <td><input class="select" type="email" data-inv="${k}|email" value="${esc(i.email || "")}" placeholder="opcional" style="width:100%;min-width:170px"></td>
             <td><input class="select" type="date" data-inv="${k}|investedAt" value="${esc(i.investedAt || "")}"></td>
             <td class="num"><input class="select" type="number" min="0" step="0.01" data-inv="${k}|investment" value="${esc(i.investment || "")}" style="width:140px"></td>
             <td class="num"><input class="select" type="number" min="0" step="1000" data-inv="${k}|quotaValue" value="${esc(d.quotaValue)}" style="width:120px"><small>${Number(i.quotaValue) > 0 ? "desta cota" : "padrão da rodada"}</small></td>
@@ -2019,10 +2045,19 @@
     const ck = checklistTab(receivedItems(rows, mk), true);
     let inv = null;
     try { inv = UBY.data("investorDistribution").months.find(x => x.key === mk) || null; } catch (_) {}
+    // Passo a passo: o estado de cada etapa do mês escolhido, do que falta até a aprovação.
+    const nextOf = m => { const [y, mo] = m.split("-").map(Number); return `${mo === 12 ? y + 1 : y}-${String(mo === 12 ? 1 : mo + 1).padStart(2, "0")}`; };
+    const rcvOk = cur && cur.ubyGot != null && Math.abs(cur.ubyDiff) <= TOL, rcvBad = cur && cur.ubyGot != null && Math.abs(cur.ubyDiff) > TOL;
+    const st3 = String(inv?.status || "");
+    const steps = [
+      ["falta", 1, "Conferir o que falta", ck.open ? (ck.bad ? "bad" : "warn") : "ok", ck.open ? `${fmt.int(ck.open)} pendência(s)${ck.bad ? ` · ${fmt.int(ck.bad)} para resolver` : " para conferir"}` : "tudo certo"],
+      ["recebidos", 2, "Conferir os recebidos", mk < RCV_FROM ? "ok" : rcvOk ? (cur.p3Got == null ? "warn" : "ok") : rcvBad ? "bad" : "warn", mk < RCV_FROM ? "histórico, sem conferência" : !cur ? "sem dados do mês" : rcvBad ? `UBY com diferença de ${fmt.brl(cur.ubyDiff)}` : rcvOk ? (cur.p3Got == null ? "UBY bate · falta informar a P3" : "UBY e P3 conferidos") : "aguardando o extrato do mês seguinte"],
+      ["aprovar", 3, "Aprovar e publicar", /pago/i.test(st3) ? "ok" : /aprovado/i.test(st3) ? "warn" : "todo", !inv ? "sem distribuição neste mês" : /pago/i.test(st3) ? "aprovado e pago" : /aprovado/i.test(st3) ? "aprovado · falta marcar como pago" : ck.open ? "depois de resolver a lista" : "pronto para aprovar"]
+    ];
     const head = (id, kicker, title, sub, extra = "") => `<div class="cc-head" id="fc-${id}" data-focus="sec:${id}"><div><p class="kicker">${kicker}</p><h2>${title}</h2>${sub ? `<p>${sub}</p>` : ""}</div>${extra}</div>`;
     const okBadge = (diff, got, m) => m < RCV_FROM ? `<span class="badge neutral">histórico</span>` : got == null ? `<span class="badge neutral">a conferir</span>` : Math.abs(diff) <= TOL ? `<span class="badge ok">bate</span>${diff ? `<small>${fmt.brl(diff)} (arredondamento)</small>` : ""}` : `<span class="badge bad">${fmt.brl(diff)}</span>`;
     const recTable = rows.slice().reverse().map(r => `<tr class="${r.mk === mk ? "on" : ""}" ${r.mk === mk ? 'style="background:var(--uby-green-soft)"' : ""}>
-        <td><strong>${esc(mName(r.mk))}</strong></td>
+        <td>${r.mk === mk || !months.includes(r.mk) ? `<strong>${esc(mName(r.mk))}</strong>` : `<a class="edit-link" href="#/parametros/fechamento/-/sec:recebidos/${esc(r.mk)}" title="Abrir o fechamento deste mês"><strong>${esc(mName(r.mk))}</strong></a>`}</td>
         <td class="num">${fmt.brl(r.uby)}</td>
         <td class="num">${r.ubyGot == null ? `<small>${r.covered ? "sem entrada da Spott" : `extrato de ${esc(mName(r.nx))} pendente`}</small>` : `${fmt.brl(r.ubyGot)}<small>${r.ubyManual ? "informado" : `extrato · ${esc(mName(r.nx))}`}</small>`}</td>
         <td>${okBadge(r.ubyDiff, r.ubyGot, r.mk)}</td>
@@ -2038,15 +2073,16 @@
         ${kpi("Recebido pela P3", cur ? fmt.brl(cur.p3) : "—", cur ? (cur.p3Got == null ? "informe quanto caiu" : Math.abs(cur.p3Diff) <= TOL ? "bate com o informado" : `informado ${fmt.brl(cur.p3Got)} · diferença ${fmt.brl(cur.p3Diff)}`) : "")}
         ${kpi("Fechamento", inv ? esc(inv.status) : "—", inv ? `pool ${fmt.brl(inv.investorPool)} · ${fmt.brl(inv.perQuota)} por cota` : "")}
       </div>
-      <nav class="cc-jump" aria-label="Ir para">${[["falta", "1. O que falta"], ["recebidos", "2. Recebidos"], ["aprovar", "3. Aprovar e publicar"]].map(([id, l]) => `<button type="button" data-jump="fc-${id}">${l}</button>`).join("")}<a class="btn ghost link-btn" href="#/arquivo" style="height:28px">Documentos publicados →</a></nav>
+      <nav class="pm-steps" aria-label="Passo a passo do fechamento">${steps.map(([id, n, title, cls, txt]) => `<button type="button" class="pm-step ${cls}" data-jump="fc-${id}"><i>${cls === "ok" ? "✓" : n}</i><span><strong>${title}</strong><small>${esc(txt)}</small></span></button>`).join("")}</nav>
+      <div class="pm-steps-links">${UBY.jump("#/arquivo", "Documentos publicados →")}${UBY.jump("#/financeiro", "Resultado do mês →")}${UBY.jump("#/parametros/pagamentos/-/sec:extrato/" + nextOf(mk), "Extrato de " + esc(mName(nextOf(mk))) + " →", "Onde a entrada da Spott deste mês aparece")}</div>
       ${head("falta", "1 · Conferir", `O que falta em ${esc(mName(mk))}`, "Recargas, energia, custos, impostos, pagamentos e recebidos. Cada item leva para onde se resolve.")}
       ${ck.html}
       ${head("recebidos", "2 · Recebidos", "O que a plataforma calcula × o que caiu", "UBY: faturamento − Spott − P3 + royalties, conferido com a entrada da Spott no extrato do mês seguinte. P3: gestão dos ativos UBY + gestão de parceiros, conferida com o valor que você informa.")}
       ${data.bankError ? `<div class="note">Não consegui ler o extrato: ${esc(data.bankError)}</div>` : ""}
       <div class="table-wrap"><table><thead><tr><th>Competência</th><th class="num">UBY · plataforma</th><th class="num">UBY · caiu</th><th>UBY</th><th class="num">P3 · plataforma</th><th class="num">P3 · recebeu</th><th>P3</th></tr></thead><tbody>${recTable}</tbody></table></div>
       <p class="source-line">A conferência vale de ${esc(mName(RCV_FROM))} em diante; os meses anteriores (Move e transição para a Spott) ficam como histórico, sem correção. Diferença de até ${fmt.brl(TOL)} é arredondamento. Valor da P3 é gravado ao sair do campo. Diferença no recebido da UBY? Se faltou algo nas planilhas da Spott, lance uma receita extra "Ajuste de fechamento Spott" (avulso) no carregador, em Por carregador › Receitas extras: ela entra como recarga, com a taxa da Spott e o split.</p>
-      ${head("aprovar", "3 · Aprovar e publicar", "Fechamentos da distribuição", "Aprovar congela os números do mês; publicar guarda os documentos de forma definitiva.")}
-      ${closingsTab(w)}`;
+      ${head("aprovar", "3 · Aprovar e publicar", "Fechamentos da distribuição", "Aprovar uma competência congela os números daquele mês (resultado, impostos, reservas, pool e o repasse de cada cotista). Se a base mudar depois — planilha nova, parâmetro, custo —, a tela mostra a diferença entre o aprovado e o atual. Depois do pagamento, marque como pago com a data.")}
+      ${closingsTab(w, true)}`;
   }
 
   // ---------- lançar boleto (PDF/foto pelo "Compartilhar" do celular ou escolhido à mão) ----------
@@ -2291,6 +2327,10 @@
       if (ui.tab === "carregador" && ui.focus.startsWith("inv:")) { ui.enEditId = ui.focus.slice(4); ui.enDraft = null; }
       // Conta mensal: o carregador sai do próprio pagamento (achado quando o motor abrir).
       if (ui.tab === "carregador" && ui.focus.startsWith("pay:")) { ui.payEditing = ui.focus.slice(4); ui.payForm = null; ui.payLookup = ref ? "" : ui.payEditing; }
+      // Contas a pagar: #/parametros/contas/-/view:<visão> abre a lista já filtrada; bill:<chave> acha a conta.
+      if (ui.tab === "contas" && ui.focus.startsWith("view:")) { ui.cfWant = { view: ui.focus.slice(5) }; ui.focus = "sec:lista"; }
+      if (ui.tab === "contas" && ui.focus.startsWith("bill:")) ui.cfWant = { bill: ui.focus.slice(5) };
+      if (ui.tab === "pagamentos" && ui.focus === "sec:nova") ui.payAddOpen = true;
       if (month && (ui.tab === "pagamentos" || ui.tab === "fechamento")) { if (ui.tab === "pagamentos") ui.payMonth = month; else ui.ckMonth = month; }
     }
     target.innerHTML = `<div class="loading"><div class="spinner"></div><h2>Abrindo parâmetros e custos</h2><p>Carregando a plataforma original com a base completa. Na primeira vez leva alguns segundos.</p></div>`;
@@ -2378,6 +2418,8 @@
       carregador: ["Parâmetros e custos", "Centro de custos do carregador", "Tudo de um carregador numa página: resultado, contrato e splits, energia, repasse à área, custos e contas, operação e documentos."],
       matriz: ["Parâmetros e custos", "Custos centrais", "Custos divididos entre os carregadores UBY (aluguel da sede, contador, seguros gerais…), com o rateio gravado por competência."],
       programados: ["Parâmetros e custos", "Contas mensais", "Contas mensais da rede, por competência."],
+      documentos: ["Parâmetros e custos", "Documentos", "Notas, boletos, faturas e contratos guardados por competência, ligados ao custo ou ao carregador de cada um."],
+      cotas: ["Parâmetros e custos", "Cotas, impostos e rodadas", "Regras da distribuição: valor da cota, fundo de reserva, alíquota de imposto por competência e a lista de cotistas."],
       fechamento: ["Resultado e fechamento", "Fechamento do mês", "Tudo do fechamento numa página: o que falta, conferência dos recebidos da UBY e da P3, aprovação e documentos publicados."]
     }[ui.tab] || ["Parâmetros e custos", "Parâmetros e custos", "Documentos, fechamento do mês, cotas, impostos e rodadas. As contas e a gravação são as mesmas da plataforma original."];
     target.innerHTML = `
@@ -2401,7 +2443,8 @@
       || (want[0].startsWith("cost:") ? target.querySelector("#pmCostSave")?.closest("section") : null);
     if (!el) return;
     window.UBY_SCROLL_KEEP?.reset();
-    el.scrollIntoView({ block: "center" });
+    // Bloco mais alto que a tela: mostra o começo dele (no centro, o título ficava fora da vista).
+    el.scrollIntoView({ block: el.offsetHeight > window.innerHeight * 0.7 ? "start" : "center" });
     el.classList.add("focus-flash");
     const input = el.querySelector("input:not([type=checkbox]), select");
     if (input) input.focus({ preventScroll: true });
@@ -2409,12 +2452,19 @@
     setTimeout(() => el.classList.remove("focus-flash", "fade"), 4000);
   }
 
-  async function run(target, w, label, fn) {
+  // O resultado de cada gravação também aparece num aviso na tela (o registro fica no fim da página,
+  // longe de onde se clicou). onFail: devolve à tela o que estava digitado quando a gravação falha.
+  async function run(target, w, label, fn, onFail) {
     if (busy) return;
     busy = true;
     target.style.opacity = ".6";
-    try { const msg = await fn(); forgetMemo(); log(`${label}: ${msg || "salvo"}`, "ok"); refreshPanels(); }
-    catch (err) { log(`${label}: ${err.message}`, "bad"); }
+    try { const msg = await fn(); forgetMemo(); log(`${label}: ${msg || "salvo"}`, "ok"); refreshPanels(); try { UBY.toast?.(`${label}: ${msg || "salvo"}`, "ok"); } catch (_) {} }
+    catch (err) {
+      log(`${label}: ${err.message}`, "bad"); try { onFail?.(); } catch (_) {}
+      // A matriz é alterada na memória antes de ir para a nuvem: se a gravação falhou, relê a nuvem para a
+      // tela não mostrar como paga/alterada uma conta que não foi gravada (só leitura; se não der, segue).
+      try { await resyncMatrix(w); forgetMemo(); } catch (_) {} try { UBY.toast?.(`Não gravou — ${label}: ${err.message}`, "err", 9000); } catch (_) {}
+    }
     finally { busy = false; target.style.opacity = ""; }
     await draw(target, w);
   }
@@ -2427,6 +2477,8 @@
     // Contas a pagar: visão rápida, filtros, seleção e baixa em lote.
     target.querySelectorAll("#cfView button").forEach(b => b.onclick = () => { ui.cf.view = b.dataset.v; ui.cPay = ""; draw(target, w); });
     const toList = () => draw(target, w).then(() => target.querySelector("#cfList")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    target.querySelectorAll("[data-cf-view]").forEach(b => { const go = () => { ui.cf.view = b.dataset.cfView; ui.cf.day = ""; ui.cPay = ""; toList(); }; b.onclick = go; b.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } }; });
+    target.querySelectorAll("[data-cf-clear]").forEach(b => b.onclick = () => { Object.assign(ui.cf, { cat: "", cc: "", sup: "", q: "", day: "", view: ui.cf.view === "dia" ? "abertas" : ui.cf.view }); draw(target, w); });
     target.querySelectorAll("[data-cp-day]").forEach(b => b.onclick = () => { ui.cf.day = b.dataset.cpDay; ui.cf.view = "dia"; ui.cf.cat = ""; ui.cPay = ""; toList(); });
     target.querySelectorAll("[data-cp-cat]").forEach(b => b.onclick = () => { ui.cf.cat = ui.cf.cat === b.dataset.cpCat ? "" : b.dataset.cpCat; ui.cf.view = "abertas"; ui.cPay = ""; toList(); });
     target.querySelectorAll("select[data-cff], input[type=month][data-cff]").forEach(el => el.onchange = () => { ui.cf[el.dataset.cff] = el.value; draw(target, w); });
@@ -2441,8 +2493,13 @@
       run(target, w, `${list.length} conta(s) pagas em ${fmtDay(date)}`, async () => { for (const b of list) await setBillPaid(w, b, date); ui.cfSel.clear(); return "salvo"; });
     };
     if ($("#pmCentralMonth")) $("#pmCentralMonth").onchange = e => { if (/^\d{4}-\d{2}$/.test(e.target.value)) { ui.payMonth = e.target.value; ui.cPay = ""; draw(target, w); } };
-    target.querySelectorAll("[data-c-pay]").forEach(b => b.onclick = () => { ui.cPay = ui.cPay === b.dataset.cPay ? "" : b.dataset.cPay; draw(target, w); });
-    target.querySelectorAll("[data-c-cancel]").forEach(b => b.onclick = () => { ui.cPay = ""; draw(target, w); });
+    target.querySelectorAll("[data-c-pay]").forEach(b => b.onclick = () => { ui.cPay = ui.cPay === b.dataset.cPay ? "" : b.dataset.cPay; ui.cPayDraft = null; draw(target, w); });
+    target.querySelectorAll("[data-c-cancel]").forEach(b => b.onclick = () => { ui.cPay = ""; ui.cPayDraft = null; draw(target, w); });
+    // Painel reaberto depois de uma gravação que falhou: repõe o que estava digitado.
+    if (ui.cPayDraft && ui.cPayDraft.key === ui.cPay) {
+      const d = ui.cPayDraft, set = (sel, v) => { const el = target.querySelector(sel); if (el && v !== "" && v != null) el.value = v; };
+      set("[data-c-date]", d.date); set("[data-c-amount]", d.amount); set("[data-c-diff]", d.diff);
+    }
     target.querySelectorAll("[data-c-doc]").forEach(b => b.onclick = () => { ui.cDoc = ui.cDoc === b.dataset.cDoc ? "" : b.dataset.cDoc; ui.cPay = ""; draw(target, w); });
     target.querySelectorAll("[data-c-doc-close]").forEach(b => b.onclick = () => { ui.cDoc = ""; draw(target, w); });
     const saveSched = (bill, value) => run(target, w, `${value ? "Agendada no banco" : "Agendamento retirado"} · ${bill.name}`, async () => {
@@ -2481,8 +2538,9 @@
         if (!Number.isFinite(v) || v < 0) { alert("Informe o valor pago."); return; }
         opts.amount = v; opts.due = Number(amt.dataset.due); opts.diffMode = target.querySelector("[data-c-diff]")?.value;
       }
-      ui.cPay = "";
-      run(target, w, `${bill.name} pago em ${fmtDay(date)}`, () => setBillPaid(w, bill, date, opts));
+      ui.cPay = ""; ui.cPayDraft = null;
+      // Se a gravação falhar, o painel reabre com a data e o valor que estavam digitados.
+      run(target, w, `${bill.name} pago em ${fmtDay(date)}`, () => setBillPaid(w, bill, date, opts), () => { ui.cPay = bill.key; ui.cPayDraft = { key: bill.key, date, amount: amt ? amt.value : "", diff: opts.diffMode || "" }; });
     });
     target.querySelectorAll("[data-c-paybank]").forEach(btn => btn.onclick = () => {
       const [key, date, amount] = btn.dataset.cPaybank.split("|");
@@ -2860,8 +2918,16 @@
       });
     };
     // --- por carregador ---
+    // Anterior / próximo carregador, na ordem do seletor (mesma confirmação de alterações não salvas).
+    target.querySelectorAll("[data-charger-step]").forEach(b => b.onclick = () => {
+      const keys = [...(($("#pmCharger") || {}).options || [])].map(o => o.value);
+      if (keys.length < 2) return;
+      if ((dirty() || ui.enDraft) && !confirm("Descartar as alterações não salvas?")) return;
+      const i = keys.indexOf(ui.charger);
+      selectCharger(keys[(i + Number(b.dataset.chargerStep) + keys.length) % keys.length]); draw(target, w);
+    });
     if ($("#pmCharger")) $("#pmCharger").onchange = e => { if ((dirty() || ui.enDraft) && !confirm("Descartar as alterações não salvas?")) { e.target.value = ui.charger; return; } selectCharger(e.target.value); draw(target, w); };
-    target.querySelectorAll("[data-jump]").forEach(b => b.onclick = () => target.querySelector(`#${b.dataset.jump}`)?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    target.querySelectorAll("[data-jump]").forEach(b => b.onclick = () => { const el = target.querySelector(`#${b.dataset.jump}`); if (!el) return; if (el.tagName === "DETAILS") el.open = true; el.scrollIntoView({ behavior: "smooth", block: "start" }); });
     const ccCharger = () => data.chargers.find(x => x.key === ui.charger);
     if ($("#ccNewOpen")) $("#ccNewOpen").onclick = () => { ui.ncOpen = true; ui.focus = "nc"; draw(target, w); };
     if ($("#ccNewBox")) $("#ccNewBox").addEventListener("toggle", e => { ui.ncOpen = e.target.open; });
@@ -2993,6 +3059,7 @@
       });
     });
     if ($("#pmPayAddBox")) $("#pmPayAddBox").addEventListener("toggle", e => { ui.payAddOpen = e.target.open; });
+    if ($("#pgStBox")) $("#pgStBox").addEventListener("toggle", e => { ui.bankStOpen = e.target.open; });
     target.querySelectorAll("[data-pay-edit]").forEach(b => b.onclick = () => { ui.payEditing = b.dataset.payEdit; ui.payForm = null; ui.focus = `pay:${b.dataset.payEdit}`; draw(target, w); });
     if ($("#pmPayEditCancel")) $("#pmPayEditCancel").onclick = () => { ui.payEditing = ""; ui.payForm = null; draw(target, w); };
     if ($("#pmPayEditSave")) $("#pmPayEditSave").onclick = () => {
@@ -3138,7 +3205,7 @@
     };
     // --- fechamentos ---
     target.querySelectorAll("[data-close-report]").forEach(b => b.onclick = () => UBY.reports.competencia(b.dataset.closeReport));
-    if (ui.tab === "fechamento" && !ui.docs && !ui.docsLoading) { ui.docsLoading = true; loadDocs(w).finally(() => { ui.docsLoading = false; draw(target, w); }); }
+    if (ui.tab === "fechamento" && !ui.docs && !ui.docsLoading) { ui.docsLoading = true; const f0 = ui.focus; loadDocs(w).finally(() => { ui.docsLoading = false; if (f0 && !ui.focus && ui.tab === "fechamento") ui.focus = f0; draw(target, w); }); } // f0: o redesenho não perde o destaque do link
     target.querySelectorAll("[data-publish]").forEach(b => b.onclick = () => {
       const mk = b.dataset.publish;
       if (!confirm(`Publicar os documentos de ${UBY.state.api.monthName(mk)}? Eles ficam guardados de forma definitiva (não podem ser alterados, só substituídos por uma nova versão).`)) return;

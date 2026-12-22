@@ -179,7 +179,7 @@
         const official = await N.readCustomerRegistryCloud();
         if (!official) throw new Error("Base oficial indisponivel. Nenhum arquivo foi importado para evitar duplicidade.");
         N.writeJson(N.CUSTOMER_REGISTRY_LOCAL_KEY, { rows: N.customerRegistryRowsFromCloud(official.rows), total: official.total, updatedAt: new Date().toISOString(), source: "Supabase conferido antes da importacao" });
-      } catch (err) { return `Importacao nao executada: ${err.message}`; }
+      } catch (err) { return `Importação não executada: ${err.message}`; }
       const imported = [];
       for (const file of files) {
         const buffer = await file.arrayBuffer();
@@ -197,9 +197,9 @@
       try {
         if (merged.added.length) await N.saveCustomerRegistryCloud({ rows: merged.added });
         const confirmed = await N.confirmCustomerRegistryCloud(merged.added);
-        return `${imported.length} linha(s) lidas: ${merged.added.length} cliente(s) novo(s), ${merged.retained.length} ja existente(s) preservado(s). Base oficial: ${confirmed.total} cliente(s).`;
+        return `${imported.length} linha(s) lidas: ${merged.added.length} cliente(s) novo(s), ${merged.retained.length} já existente(s) preservado(s). Base oficial: ${confirmed.total} cliente(s).`;
       } catch (err) {
-        return `${imported.length} linha(s) lidas: ${merged.added.length} novo(s), ${merged.retained.length} ja existente(s) preservado(s). Banco pendente: ${err.message}`;
+        return `${imported.length} linha(s) lidas: ${merged.added.length} novo(s), ${merged.retained.length} já existente(s) preservado(s). Banco pendente: ${err.message}`;
       }
     });
   }

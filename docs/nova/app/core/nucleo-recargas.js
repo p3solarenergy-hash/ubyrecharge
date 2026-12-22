@@ -4601,9 +4601,9 @@ function monthlyEquivalentComparison(charges = [], historyCharges = charges, bou
 
 function occupationBand(value = 0) {
   const pct = Math.max(0, Number(value) || 0);
-  if (pct <= 5) return { className: 'occ-red', label: 'critica', range: 'ate 5%' };
-  if (pct <= 10) return { className: 'occ-yellow', label: 'atencao', range: 'de 5% a 10%' };
-  if (pct <= 20) return { className: 'occ-blue', label: 'em evolucao', range: 'de 10% a 20%' };
+  if (pct <= 5) return { className: 'occ-red', label: 'crítica', range: 'até 5%' };
+  if (pct <= 10) return { className: 'occ-yellow', label: 'atenção', range: 'de 5% a 10%' };
+  if (pct <= 20) return { className: 'occ-blue', label: 'em evolução', range: 'de 10% a 20%' };
   return { className: 'occ-green', label: 'forte', range: 'acima de 20%' };
 }
 
@@ -6760,7 +6760,7 @@ function applyRechargeRecord(record, sourceLabel) {
   }
   const updated = record.updatedAt ? new Date(record.updatedAt).toLocaleString('pt-BR') : 'agora';
   const filterNote = currentStationReportName ? ' Visualizacao filtrada por estacao; a base completa permanece preservada.' : stationMismatchMessage();
-  setStorageState(`Carregado de ${sourceLabel} para <strong>${targetName}</strong>: ${loadedFiles.length} arquivo(s), ${allCharges.length} recarga(s). Ultima atualizacao: ${updated}.${filterNote}`);
+  setStorageState(`Carregado de ${sourceLabel} para <strong>${targetName}</strong>: ${loadedFiles.length} arquivo(s), ${allCharges.length} recarga(s). Última atualização: ${updated}.${filterNote}`);
 }
 
 function setFeedback(msg, cls) {

@@ -155,11 +155,11 @@
     const meta = exact.periodMeta || settings.periodMeta || {};
     let versionSource, versionHelp;
     if (resolution.exact) {
-      versionSource = meta.inheritedFrom ? N.monthLabel(meta.inheritedFrom) : "Valores proprios do mes";
-      versionHelp = meta.inheritedFrom ? "base copiada e preservada nesta competencia" : "configuracao mensal ja registrada";
+      versionSource = meta.inheritedFrom ? N.monthLabel(meta.inheritedFrom) : "Valores próprios do mês";
+      versionHelp = meta.inheritedFrom ? "base copiada e preservada nesta competência" : "configuração mensal já registrada";
     } else if (resolution.previousMonth) {
-      versionSource = N.monthLabel(resolution.previousMonth); versionHelp = "valores herdados; serao fixados automaticamente";
-    } else { versionSource = "Configuracao inicial"; versionHelp = "primeira competencia financeira deste ponto"; }
+      versionSource = N.monthLabel(resolution.previousMonth); versionHelp = "valores herdados; serão fixados automaticamente";
+    } else { versionSource = "Configuração inicial"; versionHelp = "primeira competência financeira deste ponto"; }
     const rows = CAMPOS.map(c => {
       const cur = settings[c.key], before = prev ? prev[c.key] : undefined;
       const state = N.financeVersionStateInfo(N.financeSettingValuesEqual(cur, before), !!prev, resolution.exact);
@@ -252,7 +252,7 @@
     N.setEditorMonth(mk);
     const name = N.safeText(f.name || "").trim();
     const amount = Math.max(0, Number(f.amount || 0));
-    if (!name || !amount) throw new Error("Informe o nome e o valor de cada parcela ou competencia.");
+    if (!name || !amount) throw new Error("Informe o nome e o valor de cada parcela ou competência.");
     const targetRows = N.matrizEligibleRows(N.getGeneralUnitData(), N.financeMonthKey());
     const allTargets = targetRows.map(N.matrizScopeKey);
     const targetIds = (f.targets || []).length ? f.targets : allTargets;
@@ -286,7 +286,7 @@
     const list = N.loadMatrizCosts(); const item = list.find(c => c.id === id); if (!item) throw new Error("Custo não encontrado.");
     item.enabled = false; item.updatedAt = new Date().toISOString();
     await salvarMatriz(list);
-    return "Custo desativado. O historico anterior permanece preservado.";
+    return "Custo desativado. O histórico anterior permanece preservado.";
   }
   async function excluirCusto(id) {
     const item = N.loadMatrizCosts().find(c => c.id === id); if (!item) throw new Error("Custo não encontrado.");

@@ -263,6 +263,9 @@ async function handle(a: string, b: any, user: { id: string; email?: string }) {
   if (a === "responder") {
     const phone = telefone(b.telefone), texto = String(b.texto || "").trim();
     if (!texto) throw new Error("Escreva a resposta.");
+    // Quem respondeu SAIR não recebe mais nada, nem resposta manual (mesma regra de enviar_cliente).
+    const kSair = chavePhone(phone);
+    if (kSair && must(await db.from("wa_optout").select("chave").eq("chave", kSair).maybeSingle())) throw new Error("Este cliente pediu para não receber mensagens (respondeu SAIR). Não enviei.");
     await enviar(phone, texto.slice(0, 1500), null);
     must(await db.from("wa_respostas").insert({ telefone: phone, nome: "UBY", texto: texto.slice(0, 1000), pediu_sair: false, de_nos: true }));
     return { ok: true };

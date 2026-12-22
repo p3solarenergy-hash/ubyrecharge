@@ -26,15 +26,19 @@
     const needsMonth = ["unificado", "carregador", "todos", "area", "reembolso"].includes(ui.kind);
     const allowAcc = ui.kind === "unificado";
     const type = TYPES.find(t => t[0] === ui.kind);
+    // Sem o dado de que o relatório depende, avisa em vez de gerar um documento vazio.
+    const needsSomething = !months.length ? "Ainda não há meses com recargas importadas para gerar relatórios."
+      : ["cotista", "cotistas"].includes(ui.kind) && !inv.investors.length ? "Nenhum cotista cadastrado ainda. Cadastre em Parâmetros e custos → Cotas e impostos."
+      : ["carregador", "area", "todos"].includes(ui.kind) && !stations.length ? "Nenhum carregador com base financeira ainda." : "";
 
     target.innerHTML = `
       <div class="hero"><div><p class="eyebrow">Gestão e governança</p><h1>Gerador de relatórios</h1>
         <p class="lead">Relatórios oficiais a partir do motor financeiro auditado: o unificado da operação para a rede e os cotistas, e o individual de cada carregador para acompanhar o ponto ou prestar contas ao parceiro e à área.</p></div>
-        <div class="callout"><strong>Prévia para aprovação</strong><small>Os relatórios saem marcados como prévia até a competência ser aprovada/paga. Lance os impostos em Parâmetros e custos antes dos repasses.</small></div></div>
-      <div class="toolbar" style="flex-wrap:wrap;gap:10px">
-        <div class="seg" id="repKind">${TYPES.map(([v, l]) => `<button type="button" data-v="${v}" class="${ui.kind === v ? "on" : ""}">${l}</button>`).join("")}</div>
-      </div>
-      <section class="section"><div class="section-head"><div><p class="kicker">${esc(type[1])}</p><h2>O que entra</h2><p>${esc(type[2])}</p></div></div>
+        <div class="callout"><strong>Prévia para aprovação</strong><small>Os relatórios saem marcados como prévia até a competência ser aprovada/paga em <a href="#/parametros/fechamento">Fechamento do mês</a>. Lance os impostos em <a href="#/parametros/cotas">Cotas e impostos</a> antes dos repasses. As versões finais publicadas ficam em <a href="#/arquivo">Documentos publicados</a>.</small></div></div>
+      <section class="section"><div class="section-head"><div><p class="kicker">1 · Tipo</p><h2>Qual relatório você precisa?</h2></div></div>
+        <div class="rep-types" id="repKind">${TYPES.map(([v, l, d]) => `<button type="button" data-v="${v}" class="rep-type ${ui.kind === v ? "on" : ""}" aria-pressed="${ui.kind === v}"><strong>${esc(l)}</strong><small>${esc(d)}</small></button>`).join("")}</div>
+      </section>
+      <section class="section"><div class="section-head"><div><p class="kicker">2 · ${esc(type[1])}</p><h2>Escolha o período e gere</h2><p>${esc(type[2])}</p></div></div>
         <div class="toolbar" style="margin:0;flex-wrap:wrap;gap:10px">
           ${needsMonth ? `<label>Competência <select class="select" id="repMonth">${allowAcc ? `${months.length > 1 ? `<optgroup label="Consolidado do início até o fechamento de…">${months.slice(1).map(m => `<option value="until:${m}" ${ui.month === `until:${m}` ? "selected" : ""}>Consolidado até ${esc(UBY.state.api.monthName(m))}</option>`).join("")}</optgroup>` : ""}<optgroup label="Todo o período"><option value="" ${ui.month === "" ? "selected" : ""}>Acumulado (até hoje)</option></optgroup><optgroup label="Um mês">` : ""}${months.map(m => `<option value="${m}" ${m === ui.month ? "selected" : ""}>${esc(UBY.state.api.monthName(m))}</option>`).join("")}${allowAcc ? "</optgroup>" : ""}</select></label>` : ""}
           ${ui.kind === "carregador" || ui.kind === "area" || ui.kind === "reembolso" ? `<label>Carregador <select class="select" id="repStation">
@@ -43,13 +47,14 @@
           ${ui.kind === "todos" ? `<label><input type="checkbox" id="repOutside" ${ui.includeOutside ? "checked" : ""}> incluir carregadores fora da UBY</label>` : ""}
           ${ui.kind === "cotista" ? `<label>Cotista <select class="select" id="repInvestor">${inv.investors.map(i => `<option ${ui.investor === i.name ? "selected" : ""}>${esc(i.name)}</option>`).join("")}</select></label>` : ""}
           <span class="spacer"></span>
-          <button class="btn primary" id="repGen" type="button">Gerar prévia</button>
+          ${ui.kind === "carregador" || ui.kind === "area" ? `<a class="btn link-btn" href="${UBY.stationHref(...ui.station.split("|"))}" title="Abrir o resultado deste carregador na tela">Ver na tela</a>` : ""}${ui.kind === "cotista" || ui.kind === "cotistas" ? `<a class="btn link-btn" href="#/financeiro/investidores" title="Abrir a apuração dos cotistas na tela">Ver na tela</a>` : ""}${ui.kind === "unificado" ? `<a class="btn link-btn" href="#/financeiro/dre" title="Abrir a DRE na tela">Ver na tela</a>` : ""}
+          <button class="btn primary" id="repGen" type="button" ${needsSomething ? "disabled" : ""}>Gerar prévia</button>
           <button class="btn" id="repOpen" type="button" ${ui.html ? "" : "disabled"}>Abrir em nova aba</button>
           <button class="btn" id="repPrint" type="button" ${ui.html ? "" : "disabled"}>Imprimir / PDF</button>
         </div>
       </section>
       <section class="section" style="padding:0;overflow:hidden">
-        ${ui.html ? `<iframe id="repFrame" title="Prévia do relatório" style="width:100%;height:1100px;border:0;background:#eef1ec"></iframe>` : `<div class="note" style="margin:18px">Escolha o tipo e clique em "Gerar prévia".</div>`}
+        ${ui.html ? `<iframe id="repFrame" class="rep-frame" title="Prévia do relatório"></iframe>` : `<div class="note" style="margin:18px">${needsSomething ? esc(needsSomething) : `Escolha o tipo e clique em "Gerar prévia". O documento aparece aqui, pronto para imprimir ou salvar em PDF.`}</div>`}
       </section>`;
 
     const $ = s => target.querySelector(s);

@@ -66,14 +66,14 @@
     const s = await state().catch(() => "off");
     const badge = { on: '<span class="badge ok">Ativas</span>', off: '<span class="badge neutral">Desligadas</span>', denied: '<span class="badge bad">Bloqueadas</span>', unsupported: '<span class="badge neutral">Indisponível</span>' }[s];
     const hint = {
-      on: "Este aparelho recebe os avisos da UBY mesmo com o app fechado.",
+      on: `Este aparelho recebe os avisos da UBY mesmo com o app fechado. O que gera aviso está em ${UBY.jump("#/avisos", "Avisos e contas a vencer")}.`,
       off: "Toque em Ativar para receber os avisos da UBY na tela do celular, mesmo com o app fechado.",
       denied: "As notificações foram bloqueadas para este site. Libere no cadeado da barra de endereço (ou em Configurações do app → Notificações) e recarregue a página.",
       unsupported: "Este navegador não recebe notificações. No Android, use o Chrome. No iPhone, só funciona com o app instalado na tela inicial (iOS 16.4 ou mais novo)."
     }[s];
     const dis = ui.busy ? "disabled" : "";
-    el.innerHTML = `<section class="section"><div class="section-head"><div><p class="kicker">Celular</p><h2>Notificações neste aparelho ${badge}</h2><p>${hint}</p></div></div>
-      <div class="toolbar">
+    el.innerHTML = `<section class="section"><div class="section-head"><div><p class="kicker">Notificações</p><h2>Avisos neste aparelho ${badge}</h2><p>${hint}</p></div></div>
+      <div class="aj-actions" style="margin-top:0">
         ${s === "off" ? `<button type="button" class="btn primary" data-push="enable" ${dis}>Ativar notificações</button>` : ""}
         ${s !== "on" ? `<button type="button" class="btn ghost" data-push="test" ${dis}>Enviar teste aos meus aparelhos</button>` : ""}
         ${s === "on" ? `<button type="button" class="btn primary" data-push="test" ${dis}>Enviar notificação de teste</button><button type="button" class="btn ghost" data-push="disable" ${dis}>Desativar neste aparelho</button>` : ""}

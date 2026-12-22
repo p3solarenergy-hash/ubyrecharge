@@ -1,0 +1,57 @@
+/* NOVA PLATAFORMA UBY — estilos da área "visao" (complementa app/app.css). */
+
+/* ---------- Comando da rede ---------- */
+/* Faixa "precisa de atenção": avisos urgentes com atalho direto. */
+.cmd-attn{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 18px;padding:10px 14px;border:1px solid var(--uby-line);border-left:3px solid var(--uby-amber);border-radius:12px;background:var(--uby-surface)}
+.cmd-attn>strong{margin-right:4px;color:var(--uby-ink);font-size:11.5px;font-weight:850;letter-spacing:.01em}
+.cmd-chip{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:5px 10px;border:1px solid transparent;border-radius:999px;font-size:11px;font-weight:700;line-height:1.3;text-decoration:none;transition:border-color .15s,transform .15s}
+.cmd-chip b{font-weight:900;opacity:.7}
+.cmd-chip.bad{color:var(--uby-red);background:var(--uby-red-soft)}
+.cmd-chip.warn{color:var(--uby-amber);background:var(--uby-amber-soft)}
+.cmd-chip.more{margin-left:auto;color:var(--uby-green);background:transparent;border-color:var(--uby-line)}
+.cmd-chip:hover{border-color:currentColor;transform:translateY(-1px)}
+@media (prefers-reduced-motion:reduce){.cmd-chip:hover{transform:none}}
+
+/* Cartão do dia inteiro clicável. */
+.dt-card[data-go]{transition:border-color .15s,box-shadow .15s}
+.dt-card[data-go]:hover{border-color:var(--uby-green);box-shadow:var(--uby-shadow)}
+
+/* Linha "faturamento por kW instalado". */
+a.cmd-perkw{margin-top:12px;gap:12px;flex-wrap:wrap;align-items:baseline;text-decoration:none;color:inherit}
+.cmd-perkw-v{font-size:18px}
+
+/* Blocos recolhidos (tabela diária, classificação, fora da UBY). */
+.cmd-details>summary{cursor:pointer;font-weight:800;font-size:11.5px;color:var(--uby-forest);padding:4px 0;border-radius:6px}
+.cmd-details>summary:hover{color:var(--uby-green)}
+details.section.cmd-details>summary{font-size:12.5px;font-weight:850}
+
+/* ---------- Avisos ---------- */
+/* Cartões-filtro (prazo e tipo): são botões com cara de cartão. */
+button.kpi.av-bucket,button.kpi.av-cat{text-align:left;cursor:pointer;font:inherit;transition:border-color .15s,box-shadow .15s}
+button.kpi.av-bucket:hover,button.kpi.av-cat:hover{border-color:var(--uby-green);box-shadow:var(--uby-shadow)}
+/* Tabelas de contas: texto longo quebra a linha em vez de empurrar o botão para fora da tela. */
+.av-table td{white-space:normal;vertical-align:top}
+.av-table td:first-child,.av-table td.num,.av-table td.av-act{white-space:nowrap}
+.av-table td.av-act{text-align:right}
+.av-table td br+small{display:inline}
+.av-more{display:flex;align-items:center;gap:10px;margin:10px 0 0}
+.av-more small{color:var(--uby-muted)}
+.list-row.av-item{align-items:center;white-space:normal;gap:14px}
+.list-row.av-item .btn{flex:none;white-space:nowrap}
+
+/* ---------- Configuração da rede ---------- */
+.cfg-table td:first-child{min-width:250px}
+.cfg-actions{display:block;margin-top:5px;font-size:10.5px;font-weight:700;color:var(--uby-muted)}
+.cfg-actions a{color:var(--uby-green);text-decoration:none}
+.cfg-actions a:hover{text-decoration:underline;text-underline-offset:3px}
+
+/* ---------- Modelo operacional ---------- */
+.flow-step[data-go]{transition:border-color .15s,background .15s}
+.flow-step[data-go]:hover{border-color:var(--uby-green);background:var(--uby-green-soft)}
+
+@media (max-width:700px){
+  .cmd-attn{padding:10px}
+  .cmd-chip.more{margin-left:0}
+}
+/* No celular a tabela de contas rola para o lado em vez de espremer as colunas. */
+.av-table table{min-width:760px}

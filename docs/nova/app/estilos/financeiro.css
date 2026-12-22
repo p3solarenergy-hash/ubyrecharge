@@ -1,0 +1,58 @@
+/* NOVA PLATAFORMA UBY — estilos da área "financeiro" (complementa app/app.css). */
+
+/* Demonstrativos (DRE, resultado da estação): a descrição quebra linha para o valor nunca sair da tela. */
+table.fin-stmt{table-layout:fixed}
+table.fin-stmt td:first-child{white-space:normal;overflow-wrap:anywhere}
+table.fin-stmt td.num{width:150px;vertical-align:top}
+table.fin-stmt td small{white-space:normal;line-height:1.4;margin-top:2px}
+table.fin-stmt th{position:static}
+/* Linha de subtotal no meio do demonstrativo (antes era um rodapé, que o navegador jogava para o fim da tabela). */
+tr.fin-sum td{font-weight:850;color:var(--uby-forest);background:var(--uby-surface-soft)}
+tbody tr.fin-sum:hover td{background:var(--uby-surface-soft)}
+/* Cadastro de custos centrais: a coluna "Rateio" quebra linha em vez de empurrar os valores para fora. */
+table.fin-wrap3 td:nth-child(3){white-space:normal;min-width:220px}
+table.fin-wrap3 td:nth-child(3) small{line-height:1.45}
+.fin-meta-wide{max-width:520px}
+/* Blocos empilhados (uma tabela larga por linha). */
+.fin-stack{display:grid;gap:18px;margin-bottom:18px}
+.fin-stack>.section{margin:0}
+/* Tabelas largas: a primeira coluna fica parada ao rolar para o lado. */
+table.fin-sticky1 td:first-child,table.fin-sticky1 th:first-child{position:sticky;left:0;z-index:1;background:var(--uby-surface)}
+table.fin-sticky1 th:first-child{z-index:2;background:var(--uby-surface-soft)}
+table.fin-sticky1 td[colspan]{position:static}
+/* Indicador principal: o valor encolhe em vez de cortar com reticências quando há seis cartões lado a lado. */
+.grid.g6>.kpi.big .v{font-size:clamp(16px,1.28vw,24px)}
+/* Valores que são atalho dentro de tabela. */
+td.num a.jump{font-variant-numeric:tabular-nums}
+td a.jump:hover{color:var(--uby-green)}
+/* Linhas e cartões clicáveis da área: realce consistente nos dois temas. */
+.list-row[data-go]{transition:background-color .15s,border-color .15s}
+.list-row[data-go]:hover{border-color:var(--uby-green)}
+tr[data-go]:focus-visible>td{background:var(--uby-green-soft)}
+/* Relatórios: escolha do tipo em cartões. */
+.rep-types{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+.rep-type{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;text-align:left;padding:12px 13px;border:1px solid var(--uby-line);border-radius:11px;background:var(--uby-surface);color:inherit;font:inherit;cursor:pointer;transition:border-color .15s,box-shadow .15s}
+.rep-type strong{display:block;font-size:12.5px;color:var(--uby-ink)}
+.rep-type small{display:block;margin-top:4px;font-size:10.5px;line-height:1.4;color:var(--uby-muted)}
+.rep-type:hover{border-color:var(--uby-green)}
+.rep-type.on{border-color:var(--uby-green);background:var(--uby-green-soft);box-shadow:inset 0 0 0 1px var(--uby-green)}
+.rep-frame{width:100%;height:1100px;border:0;background:var(--uby-surface-soft);display:block}
+/* Auditoria: quadro de situação em linguagem de gestor. */
+.aud-status{display:grid;gap:8px}
+.aud-item{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:11px 13px;border:1px solid var(--uby-line);border-left-width:4px;border-radius:10px;background:var(--uby-surface)}
+.aud-item.ok{border-left-color:var(--uby-green)}
+.aud-item.warn{border-left-color:var(--uby-amber,#b98527)}
+.aud-item.bad{border-left-color:var(--uby-red)}
+.aud-item .ico{font-size:15px;font-weight:850;width:22px;text-align:center}
+.aud-item.ok .ico{color:var(--uby-green)}
+.aud-item.warn .ico{color:var(--uby-amber,#b98527)}
+.aud-item.bad .ico{color:var(--uby-red)}
+.aud-item strong{display:block;color:var(--uby-ink);font-size:12.5px}
+.aud-item small{display:block;color:var(--uby-muted);font-size:11px;line-height:1.45;margin-top:2px}
+details.aud-tech>summary{cursor:pointer;font-weight:800;font-size:11.5px;color:var(--uby-muted);margin-top:12px}
+@media (max-width:720px){
+  .aud-item{grid-template-columns:auto minmax(0,1fr)}
+  .aud-item>.btn,.aud-item>a.btn{grid-column:1/-1;justify-self:start}
+  table.fin-stmt td.num{width:112px}
+  table.fin-sticky1 td:first-child,table.fin-sticky1 th:first-child{max-width:130px;white-space:normal}
+}
