@@ -21,7 +21,7 @@ A resposta é `{ ok, simulado, mensagem: { title, body, url, tag }, itens }`: a 
 
 ## Regras da notificação
 
-- Seguro: avisa faltando 30, 7 e 0 dias; vencido e não renovado, avisa toda segunda-feira.
+- Seguro: avisa faltando 30, 7 e 0 dias; vencido e não renovado, avisa toda segunda-feira. Se o aviso do dia 0 foi perdido (servidor parado naquele dia), o seguro vencido é avisado na rodada seguinte e, daí em diante, toda segunda-feira.
 - Garantia UBY/P3 coberta: avisa só faltando até 30 dias. Garantia dada a cliente: nunca.
 - No máximo uma notificação por dia; destinatários = equipe interna.
 - Item renovado ou encerrado sai dos avisos. Não existe exclusão: encerre ou renove.
