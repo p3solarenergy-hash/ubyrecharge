@@ -7,6 +7,11 @@
 - Mostrar so o diff/trecho alterado, nunca o arquivo inteiro.
 - Pedir esclarecimento so se a ambiguidade mudar o resultado; senao decidir e avisar.
 
+## Formato das respostas (preferencia do usuario: ler menos, ver mais)
+- Perguntas: resposta direta em 1-3 linhas; detalhe so se pedir.
+- Comparacoes: quadro visual curto lado a lado (✅ ❌ ⚠️ 🟰, barras ▓░, vencedor marcado), poucas palavras por celula. Nao e planilha: sem tabelao de numeros nem arquivo Excel/CSV.
+- Riscos e avisos importantes continuam aparecendo, em uma linha.
+
 ## Arquivos gigantes (NUNCA ler inteiros; usar Grep + Read com offset/limit)
 - docs/obra-ev/recargas_app.js (~800K), docs/obra-ev/recargas.html, mercado.html, financeiro.html
 - docs/nova/app/core/nucleo-recargas.js, docs/nova/app/views/parametros.js, clientes.js, motor-api.js
