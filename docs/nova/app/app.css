@@ -38,6 +38,18 @@ a.edit-link{color:inherit;text-decoration:none;border-bottom:1px dashed currentC
 a.edit-link span{opacity:.45;font-size:.9em}
 a.edit-link:hover{color:var(--uby-green)}
 a.edit-link:hover span{opacity:1}
+/* Atalho entre telas: nome de carregador, cliente ou obra que abre o detalhe. */
+a.jump{color:inherit;text-decoration:none;border-radius:4px;transition:color .15s}
+a.jump:hover{color:var(--uby-green);text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1.5px}
+/* Cartão, linha ou bloco inteiro clicável (UBY.goAttr). */
+[data-go]{cursor:pointer}
+.kpi[data-go],.mini[data-go],.panel[data-go],.card[data-go]{position:relative}
+.kpi[data-go]::before,.mini[data-go]::before{content:"↗";position:absolute;top:9px;right:11px;font-size:11px;font-weight:800;color:var(--uby-green);opacity:0;transform:translate(-3px,3px);transition:opacity .16s,transform .16s;pointer-events:none}
+.kpi[data-go]:hover::before,.mini[data-go]:hover::before,.kpi[data-go]:focus-visible::before,.mini[data-go]:focus-visible::before{opacity:.85;transform:none}
+.kpi[data-go]:hover,.mini[data-go]:hover{border-color:var(--uby-green)}
+tr[data-go]:hover>td{background:var(--uby-green-soft)}
+.list-row[data-go]:hover,a.list-row:hover{background:var(--uby-green-soft)}
+[data-go]:focus-visible{outline:2px solid var(--uby-green);outline-offset:2px}
 /* Campo aberto por um link de custo: destaque por alguns segundos. */
 .focus-flash{outline:3px solid var(--uby-green);outline-offset:3px;border-radius:10px;transition:outline-color 1.2s}
 .focus-flash.fade{outline-color:transparent}
@@ -892,3 +904,60 @@ html[data-theme="night"] .sx-panel{background:#0F1F38}
 .seg-quando{text-align:right;font-weight:700;white-space:nowrap}
 .seg-emp{min-width:58px;padding:2px 7px;border-radius:999px;background:var(--uby-surface);border:1px solid var(--uby-line-strong);color:var(--uby-ink);font-size:var(--fs-xs,11px);font-weight:800;text-align:center}
 .seg-mais{margin:8px 0 0;color:var(--uby-muted);font-size:12.5px}
+
+/* ===================== Lapidação geral (dez/2026) ===================== */
+::selection{background:rgba(24,116,87,.22)}
+html[data-theme="night"] ::selection{background:rgba(0,255,133,.28)}
+/* Barras de rolagem discretas. */
+*{scrollbar-width:thin;scrollbar-color:var(--uby-line-strong) transparent}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-thumb{border:2px solid transparent;border-radius:99px;background:var(--uby-line-strong);background-clip:padding-box}
+::-webkit-scrollbar-thumb:hover{background:var(--uby-muted);background-clip:padding-box}
+::-webkit-scrollbar-track{background:transparent}
+/* Tabelas: linhas zebradas leves, primeira coluna firme e números alinhados. */
+tbody tr:nth-child(even) td{background:rgba(104,116,107,.035)}
+tbody tr:hover td{background:var(--uby-green-soft)}
+html[data-theme="night"] tbody tr:nth-child(even) td{background:rgba(138,149,165,.05)}
+html[data-theme="night"] tbody tr:hover td{background:rgba(0,255,133,.07)}
+td.num,th.num{font-variant-numeric:tabular-nums}
+.table-wrap{scrollbar-gutter:stable}
+/* Estado vazio com mais presença (só quando ocupa o bloco inteiro; dentro de tabela/lista continua discreto). */
+:where(.section,.panel,.content,.split)>.empty{display:grid;justify-items:center;gap:6px;padding:34px 20px;border:1px dashed var(--uby-line-strong);border-radius:12px;background:var(--uby-surface-soft);font-size:12px}
+:where(.section,.panel,.content,.split)>.empty::before{content:"∅";display:grid;place-items:center;width:38px;height:38px;border-radius:50%;color:var(--uby-green);background:var(--uby-green-soft);font-size:17px;font-weight:800}
+/* Esqueleto de carregamento. */
+.sk-wrap{display:grid;gap:14px}
+.sk-head{display:flex;align-items:center;gap:14px;padding:6px 2px 4px}
+.sk-head h2{font-size:17px}
+.sk-head p{margin:3px 0 0;max-width:620px;font-size:12px}
+.sk-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.sk-grid.two{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}
+.sk{position:relative;overflow:hidden;border:1px solid var(--uby-line);border-radius:var(--uby-radius);background:var(--uby-surface)}
+.sk::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 20%,rgba(24,116,87,.07) 50%,transparent 80%);transform:translateX(-100%);animation:sk-sweep 1.5s ease-in-out infinite}
+html[data-theme="night"] .sk::after{background:linear-gradient(100deg,transparent 20%,rgba(0,255,133,.08) 50%,transparent 80%)}
+.sk-card{display:grid;gap:9px;padding:16px}
+.sk-line{display:block;height:9px;border-radius:99px;background:var(--uby-surface-soft)}
+.sk-line.big{height:20px}
+.sk-line.w40{width:40%}.sk-line.w55{width:55%}.sk-line.w70{width:70%}
+.sk-block{height:240px}
+.sk-block.sm{height:170px}
+@keyframes sk-sweep{to{transform:translateX(100%)}}
+@media(max-width:860px){.sk-grid,.sk-grid.two{grid-template-columns:repeat(2,minmax(0,1fr))}.sk-grid.two{grid-template-columns:minmax(0,1fr)}}
+/* Avisos rápidos. */
+.uby-toasts{position:fixed;left:50%;bottom:26px;z-index:90;display:grid;gap:8px;justify-items:center;transform:translateX(-50%);pointer-events:none}
+.uby-toast{max-width:min(92vw,520px);padding:10px 16px;border-radius:999px;color:#fff;background:var(--uby-forest);box-shadow:0 12px 30px -8px rgba(10,22,40,.45);font-size:12.5px;font-weight:720;opacity:0;transform:translateY(10px);transition:opacity .22s,transform .22s;pointer-events:auto;cursor:pointer}
+.uby-toast.show{opacity:1;transform:none}
+.uby-toast.warn{background:#8b6419}
+.uby-toast.err{background:#9c3b37}
+html[data-theme="night"] .uby-toast{color:#04121f;background:#00FF85}
+html[data-theme="night"] .uby-toast.warn{background:#FFB020}
+html[data-theme="night"] .uby-toast.err{color:#fff;background:#d9534f}
+/* Voltar ao topo (telas longas). */
+.to-top{position:fixed;right:24px;bottom:24px;z-index:40;width:40px;height:40px;border:1px solid var(--uby-line-strong);border-radius:50%;color:var(--uby-forest);background:var(--uby-surface);box-shadow:var(--uby-shadow);font-size:16px;font-weight:800;cursor:pointer;transition:transform .2s,border-color .2s,opacity .2s}
+.to-top:hover{border-color:var(--uby-green);transform:translateY(-2px)}
+.to-top[hidden]{display:none}
+@media(max-width:860px){.to-top{right:14px;bottom:calc(var(--tabbar-h,58px) + 16px + env(safe-area-inset-bottom))}.uby-toasts{bottom:calc(var(--tabbar-h,58px) + 18px + env(safe-area-inset-bottom))}}
+@media print{.to-top,.uby-toasts,.tabbar,.sidebar,.topbar,.hub-tabs{display:none!important}.app-shell{display:block}.content{padding:0}}
+@media (prefers-reduced-motion:reduce){.sk::after{animation:none}.uby-toast{transition:none}}
+html.fx-lite .sk::after{animation:none}
+/* Link com aparência de botão nunca fica sublinhado nem desalinhado. */
+a.btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}

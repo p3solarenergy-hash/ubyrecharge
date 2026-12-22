@@ -64,9 +64,9 @@
     return `<section class="section" style="margin:0">
       <div class="section-head"><div><h2>${esc(c.title)}</h2>${c.sub ? `<p>${esc(c.sub)}</p>` : ""}</div></div>
       ${c.chart ? `<div class="chart-box${c.legend.length ? " sm" : ""}"><canvas id="mk_${i}"></canvas></div>` : ""}
-      ${c.legend.length ? `<div class="list" style="margin-top:8px">${c.legend.map((l, k) => `<div class="list-row"><span><i style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${PAL[k % PAL.length]};margin-right:6px"></i>${esc(l.label)}</span><strong>${esc(l.value)} <small>${esc(l.extra)}</small></strong></div>`).join("")}</div>` : ""}
+      ${c.legend.length ? `<div class="list" style="margin-top:8px">${c.legend.map((l, k) => `<div class="list-row ob-row"><span><i data-sw="${i}-${k}" style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${PAL[k % PAL.length]};margin-right:6px"></i>${esc(l.label)}</span><strong>${esc(l.value)} <small>${esc(l.extra)}</small></strong></div>`).join("")}</div>` : ""}
       ${c.bars.map(b => `<div style="margin-top:10px"><div style="display:flex;justify-content:space-between;font-size:12px"><span>${esc(b.label)}</span><strong>${esc(b.value)}</strong></div><div style="height:7px;border-radius:4px;background:var(--uby-line);overflow:hidden"><div style="height:100%;width:${Math.min(100, b.pct)}%;background:var(--uby-green)"></div></div></div>`).join("")}
-      ${c.table ? `<div class="table-wrap"><table><thead><tr>${c.table.head.map(h => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${c.table.rows.map(r => `<tr>${r.map((v, k) => `<td class="${k && /^[\d.,%+\-−R$\s]+$/.test(v) ? "num" : ""}">${esc(v)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : ""}
+      ${c.table ? `<div class="table-wrap mk-table"><table><thead><tr>${c.table.head.map(h => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${c.table.rows.map(r => `<tr>${r.map((v, k) => `<td class="${k && /^[\d.,%+\-−R$\s]+$/.test(v) ? "num" : ""}">${esc(v)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : ""}
       ${c.alerts.map(alertBox).join("")}
       ${c.source ? `<p class="source-line">${esc(c.source)}</p>` : ""}
     </section>`;
@@ -96,7 +96,7 @@
           ${kpi("Jan–nov 2026", e.eletrif2026 ? fmt.int(e.eletrif2026) : "—", e.eletrif2026 && e.eletrif2025 ? `${fmt.n1(e.eletrif2026 / e.eletrif2025)}× o ano de 2025` : "eletrificados")}
         </div>
         <p class="kicker">BEVs emplacados por ano (2026 até novembro)</p><div class="chart-box sm"><canvas id="mkState"></canvas></div>
-        <div class="list" style="margin-top:12px">${(e.destaques || []).map(x => `<div class="list-row" style="display:block;white-space:normal">${esc(x.icon || "")} ${rich(x.text || "")}</div>`).join("")}</div>` : `<div class="note">Escolha um estado.</div>`}
+        <div class="list" style="margin-top:12px">${(e.destaques || []).map(x => `<div class="list-row ob-row" style="display:block;white-space:normal">${esc(x.icon || "")} ${rich(x.text || "")}</div>`).join("")}</div>` : `<div class="note">Escolha um estado.</div>`}
       </section>
     </div>`;
   }
@@ -165,7 +165,8 @@
 
   function render(target, params = []) {
     // #/mercado/pfrota abre direto os eletrificados por cidade (só enquanto o endereço for esse: a troca de aba o reescreve).
-    if (params[0] === FROTA.id && location.hash.startsWith("#/mercado/pfrota")) ui.tab = FROTA.id;
+    // Qualquer aba tem endereço próprio (#/mercado/<aba>): dá para guardar ou mandar o link direto.
+    if (params[0] && location.hash.startsWith(`#/mercado/${params[0]}`) && ui.fromHash !== location.hash) { ui.tab = params[0]; ui.fromHash = location.hash; }
     if (!data && !error) {
       target.innerHTML = `<div class="loading"><div class="spinner"></div><h2>Lendo o painel de mercado</h2></div>`;
       if (!loading) {
@@ -186,15 +187,15 @@
     target.innerHTML = `
       <div class="hero"><div><p class="eyebrow">Gestão de obras · inteligência de mercado</p><h1>Mercado EV Brasil</h1>
         <p class="lead">Vendas de elétricos, infraestrutura de recarga e leitura por estado, para orientar a expansão da rede UBY.</p></div>
-        <div class="callout"><strong>${esc(data.updated || "Painel de mercado")}</strong><small>Infraestrutura nacional (base ${esc(n.baseInfra || "—")}): ${fmt.int(n.eletropostos)} eletropostos em ${fmt.int(n.municipiosCom)} de ${fmt.int(n.municipiosTotal)} municípios · ${fmt.n1(n.ratio)} veículos plug-in por carregador.</small></div></div>
+        <div class="callout"><strong>${esc((u => u.charAt(0).toUpperCase() + u.slice(1))(data.updated || "Painel de mercado"))}</strong><small>Infraestrutura nacional (base ${esc(n.baseInfra || "—")}): ${fmt.int(n.eletropostos)} eletropostos em ${fmt.int(n.municipiosCom)} de ${fmt.int(n.municipiosTotal)} municípios · ${fmt.n1(n.ratio)} veículos plug-in por carregador.</small></div></div>
       <div class="seg" role="tablist" style="margin-bottom:16px;flex-wrap:wrap">${[...data.pages, FROTA].map(p => `<button class="${p.id === ui.tab ? "on" : ""}" data-tab="${esc(p.id)}" type="button">${esc(p.label)}</button>`).join("")}</div>
       ${isFrota ? frotaHtml(target) : `
       ${page.alerts.map(alertBox).join("")}
       ${page.kpis.length ? `<section class="section"><div class="grid g4">${page.kpis.map((k, i) => kpi(k.label, fmtKpi(k), esc(k.note), "", i === 0 ? "lead" : "")).join("")}</div></section>` : ""}
       ${page.insights.length ? `<div class="grid g3" style="margin-bottom:18px">${page.insights.map(x => `<div class="mini"><span class="k">${esc(x.icon)} ${esc(x.label)}</span><strong class="v">${esc(x.value)}</strong><span class="s">${esc(x.note)}</span></div>`).join("")}</div>` : ""}
-      ${isState ? statesHtml() : `<div class="grid g2" style="gap:16px;margin-bottom:18px">${page.cards.map(cardHtml).join("")}</div>`}
+      ${isState ? statesHtml() : `<div class="grid g2" style="gap:16px;margin-bottom:18px;align-items:start">${page.cards.map(cardHtml).join("")}</div>`}
       ${page.sources.map(s => `<p class="source-line">${esc(s)}</p>`).join("")}
-      <p class="source-line">Fonte: app/data/mercado.json, atualizado com dados públicos da ABVE Data, ABVE/Tupi e JATO Dynamics (${esc(data.updated || "")}).</p>`}`;
+      <p class="source-line">Fonte: painel de Mercado EV da UBY, atualizado com dados públicos da ABVE Data, ABVE/Tupi e JATO Dynamics (${esc(data.updated || "atualização manual")}). Para os carros por cidade, veja a aba "Eletrificados por cidade".</p>`}`;
 
     if (isFrota && frota.data) {
       target.querySelector("#mkFUf").onchange = ev => { ui.fUf = ev.target.value; render(target); };
@@ -210,13 +211,16 @@
       const opts = round ? { responsive: true, maintainAspectRatio: false, animation: false, plugins: { legend: { display: !c.legend.length, position: "right", labels: { boxWidth: 10, font: { size: 11, family: "Inter" } } } } }
         : UBY.baseChartOptions({ indexAxis: ch.indexAxis });
       if (!round && axes.length > 1) axes.slice(1).forEach(a => { opts.scales[a] = { position: "right", grid: { display: false }, ticks: { font: { size: 10, family: "Inter" }, color: "#68746b" } }; });
-      UBY.chart(`mk_${i}`, { type: ch.type, data: { labels: ch.labels, datasets: ch.datasets.map((s, j) => {
+      const inst = UBY.chart(`mk_${i}`, { type: ch.type, data: { labels: ch.labels, datasets: ch.datasets.map((s, j) => {
         const line = (s.type || ch.type) === "line";
         return { label: s.label, type: s.type || undefined, yAxisID: s.yAxisID || undefined, data: s.data,
           backgroundColor: round ? ch.labels.map((_, k) => PAL[k % PAL.length]) : PAL[j % PAL.length],
           borderColor: round ? "#fffefa" : PAL[j % PAL.length], borderWidth: round ? 2 : line ? 2 : 0,
           borderRadius: round ? 0 : 3, tension: .3, pointRadius: 2, fill: false, order: line ? 0 : 1 };
       }) }, options: opts });
+      // A legenda ao lado usa as mesmas cores que o gráfico desenhou (no tema night elas mudam).
+      const used = inst && round ? inst.data.datasets[0]?.backgroundColor : null;
+      if (Array.isArray(used)) target.querySelectorAll(`[data-sw^="${i}-"]`).forEach(el => { const col = used[Number(el.dataset.sw.split("-")[1])]; if (col) el.style.background = col; });
     });
     if (isState) {
       const e = data.estados?.[ui.uf];
@@ -227,7 +231,7 @@
     target.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => {
       ui.tab = b.dataset.tab;
       // O endereço acompanha a aba dos eletrificados (link direto), sem disparar nova navegação.
-      history.replaceState(null, "", ui.tab === FROTA.id ? "#/mercado/pfrota" : "#/mercado");
+      history.replaceState(null, "", `#/mercado/${encodeURIComponent(ui.tab)}`); ui.fromHash = location.hash;
       render(target);
     });
   }

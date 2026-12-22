@@ -5,8 +5,12 @@
 
   const kindLabel = k => ({ dc: "DC", ac: "AC" }[k] || "—");
   const modelLabel = m => m ? UBY.modelLabel(m) : "fora da operação";
+  // Cartão inteiro clicável: põe o destino na primeira tag do cartão (UBY.kpi/UBY.mini não aceitam link).
+  const go = (html, href, title = "") => href ? html.replace(/^(\s*<\w+)/, `$1${UBY.goAttr(href, title)}`) : html;
+  // O motor devolve as faixas sem acento ("atencao", "ate 5%"): só a escrita muda aqui.
+  const accent = s => String(s || "").replace("critica", "crítica").replace("atencao", "atenção").replace("evolucao", "evolução").replace("automatico", "automático").replace("padrao", "padrão").replace(/\bate\b/, "até");
 
-  function originPanel(kind, title, subtitle, tag, b) {
+  function originPanel(kind, title, subtitle, tag, b, hrefOf) {
     const c = b.comparison;
     // Seta com o mesmo período anterior das outras telas ("vs Out/2026 (1-13) até 20:40").
     const vs = String(c.label || "").includes("vs ") ? c.label.slice(c.label.indexOf("vs ")) : undefined;
@@ -20,17 +24,17 @@
           <span>Energia ${c.hasBase ? pctText(c.current.energy, c.previous.energy) : "sem base"}</span>
           <span>Recargas ${c.hasBase ? pctText(c.current.count, c.previous.count) : "sem base"}</span></div>
         ${b.sessions || b.chargers ? `<div class="grid ${isDc ? "g3" : "g4"}">
-          ${mini(`Ocupação ${kindLabel(kind)}`, fmt.pct(b.occupancy), `${b.chargers} carregador(es) próprio(s)`, d(c.current.energy, c.previous.energy), "lead")}
-          ${mini(`Faturamento ${kindLabel(kind)}`, fmt.brl(b.revenue), `${fmt.int(b.sessions)} recarga(s)`, d(c.current.revenue, c.previous.revenue), "lead")}
-          ${mini(`Energia ${kindLabel(kind)}`, fmt.kwh(b.energy), "energia entregue", d(c.current.energy, c.previous.energy))}
-          ${mini(`Clientes ${kindLabel(kind)}`, fmt.int(b.clients), "clientes atendidos", d(c.current.clients, c.previous.clients))}
+          ${go(mini(`Ocupação ${kindLabel(kind)}`, fmt.pct(b.occupancy), `${b.chargers} carregador(es) próprio(s)`, d(c.current.energy, c.previous.energy), "lead"), "#/unidades", "Abrir unidades e carregadores")}
+          ${go(mini(`Faturamento ${kindLabel(kind)}`, fmt.brl(b.revenue), `${fmt.int(b.sessions)} recarga(s)`, d(c.current.revenue, c.previous.revenue), "lead"), "#/financeiro/estacao", "Abrir o resultado por estação")}
+          ${go(mini(`Energia ${kindLabel(kind)}`, fmt.kwh(b.energy), "energia entregue", d(c.current.energy, c.previous.energy)), "#/uso", "Abrir a análise de uso")}
+          ${go(mini(`Clientes ${kindLabel(kind)}`, fmt.int(b.clients), "clientes atendidos", d(c.current.clients, c.previous.clients)), "#/clientes", "Abrir clientes")}
           ${mini("R$ médio / recarga", fmt.brl(b.avgTicket), `${fmt.int(b.validSessions)} válida(s)`, d(c.current.avgTicket, c.previous.avgTicket))}
           ${mini("kWh médio / recarga", `${fmt.n1(b.avgKwh)} kWh`, "somente sessões válidas", d(c.current.avgKwh, c.previous.avgKwh))}
           ${mini("Tempo médio", esc(b.avgDurationLabel), `${fmt.int(b.durationSessions)} sessão(ões) com duração`, d(c.current.avgDuration, c.previous.avgDuration))}
           ${mini("Média por dia", fmt.n1(b.perDay), isDc ? esc(b.perDayByStation.slice(0, 3).map(r => `${r.station}: ${fmt.n1(r.perDay)}/dia`).join(" · ")) : "recargas por dia", d(c.current.perDay, c.previous.perDay))}
-          ${mini("Disponibilidade real", fmt.pct(b.availability), `${fmt.int(b.sessions)} de ${fmt.int(b.attempts)} tentativas viraram recarga`)}
-          ${mini(`Falhas ${kindLabel(kind)}`, fmt.int(b.failures), `${fmt.pct(b.failureRate)} das tentativas`, d(c.current.failedCount, c.previous.failedCount, { inverse: true }))}
-          ${mini("Melhor unidade", `<span title="${esc(b.best?.station || "")}">${esc(b.best ? UBY.shortStation(b.best.station) : "—")}</span>`, b.best ? fmt.brl(b.best.revenue) : "sem dados no período")}
+          ${go(mini("Disponibilidade real", fmt.pct(b.availability), `${fmt.int(b.sessions)} de ${fmt.int(b.attempts)} tentativas viraram recarga`), "#/unidades", "Abrir unidades e carregadores")}
+          ${go(mini(`Falhas ${kindLabel(kind)}`, fmt.int(b.failures), `${fmt.pct(b.failureRate)} das tentativas`, d(c.current.failedCount, c.previous.failedCount, { inverse: true })), "#/unidades", "Ver as falhas por carregador")}
+          ${go(mini("Melhor unidade", `<span title="${esc(b.best?.station || "")}">${esc(b.best ? UBY.shortStation(b.best.station) : "—")}</span>`, b.best ? fmt.brl(b.best.revenue) : "sem dados no período"), b.best ? hrefOf(b.best.station) : "", "Abrir este carregador")}
           ${mini("Participação na rede", fmt.pct(b.revenueShare), `do faturamento · ${fmt.pct(b.networkShare)} das recargas do consolidado`)}
         </div>` : `<div class="note">Sem base ${kindLabel(kind)} própria neste período. O bloco continua visível para não misturar médias com outras origens.</div>`}
       </article>`;
@@ -80,7 +84,7 @@
     const prevLabel = res.range ? `${new Date(res.range.prevStart).toLocaleDateString("pt-BR")} a ${new Date(res.range.prevLast).toLocaleDateString("pt-BR")}${res.range.cutTime ? ` até ${res.range.cutTime}` : ""}` : "—";
     const withOp = res.groups.flatMap(g => g.units.map(u => ({ ...u, op: g.id })));
     const opBadge = id => `<span class="badge ${OP_BADGE[id][0]}">${OP_BADGE[id][1]}</span>`;
-    const unitLink = u => `<a class="co-name" href="#/unidades/${encodeURIComponent(u.workId)}/${encodeURIComponent(u.station)}"><span class="badge ${u.kind === "ac" ? "ac" : "dc"}">${u.kind === "ac" ? "AC" : "DC"}</span> ${esc(u.station)} ${u.op ? opBadge(u.op) : ""} <small>${u.power ? `${fmt.int(u.power)} kW · ` : ""}${fmt.int(u.sessions)} recargas${u.failures ? ` · ${u.failures} falha(s)` : ""}</small></a>`;
+    const unitLink = u => `<a class="co-name" href="${UBY.unitHref(u.workId, u.station)}"><span class="badge ${u.kind === "ac" ? "ac" : "dc"}">${u.kind === "ac" ? "AC" : "DC"}</span> ${esc(u.station)} ${u.op ? opBadge(u.op) : ""} <small>${u.power ? `${fmt.int(u.power)} kW · ` : ""}${fmt.int(u.sessions)} recargas${u.failures ? ` · ${u.failures} falha(s)` : ""}</small></a>`;
     const unitRows = (u, maxRev, maxEn, share) => `<div class="co-row"><span class="co-lbl">Faturamento</span>${companyBar("rev", u.revenue, maxRev, `<strong>${fmt.brl(u.revenue)}</strong>${share ? ` <small>${maxRev ? fmt.pct1(u.revenue / maxRev * 100) : "—"}</small>` : dd(u.revenue, u.prevRevenue)}`)}</div>
       <div class="co-row"><span class="co-lbl">Energia</span>${companyBar("en", u.energy, maxEn, `<strong>${fmt.kwh(u.energy)}</strong>${share ? ` <small>${maxEn ? fmt.pct1(u.energy / maxEn * 100) : "—"}</small>` : dd(u.energy, u.prevEnergy)}`)}</div>`;
 
@@ -228,8 +232,8 @@
     };
     const lastTxt = u => u.lastStart ? `última às ${new Date(u.lastStart).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` : "sem recarga no dia";
 
-    const card = u => `<article class="dt-card ${u.sessions ? "" : "dt-idle"}">
-        <a class="dt-name" href="#/unidades/${encodeURIComponent(u.workId)}/${encodeURIComponent(u.station)}"><span class="badge ${u.kind === "ac" ? "ac" : "dc"}">${u.kind === "ac" ? "AC" : "DC"}</span> <strong>${esc(u.station)}</strong> ${badge(u)}</a>
+    const card = u => `<article class="dt-card ${u.sessions ? "" : "dt-idle"}"${UBY.goAttr(UBY.unitHref(u.workId, u.station), "Abrir este carregador")}>
+        <a class="dt-name" href="${UBY.unitHref(u.workId, u.station)}"><span class="badge ${u.kind === "ac" ? "ac" : "dc"}">${u.kind === "ac" ? "AC" : "DC"}</span> <strong>${esc(u.station)}</strong> ${badge(u)}</a>
         <div class="dt-nums">
           <div><small>Ocupação</small><strong class="dt-o">${fmt.pct1(u.occupancy)}</strong>${dd(u.occupancy, u.prevOccupancy)}</div>
           <div><small>Faturamento</small><strong class="dt-r">${fmt.brl(u.revenue)}</strong>${dd(u.revenue, u.prevRevenue)}${u.origins?.length ? `<span class="dt-origin">${originTxt(u.origins)}</span>` : ""}</div>
@@ -241,7 +245,7 @@
     box.innerHTML = `
       <div class="section-head"><div><p class="kicker">Resultado do dia</p><h2>Resultado diário da rede</h2>
           <p>Números do dia e a curva hora a hora da rede; abaixo, cada carregador. Falhas contam à parte e não inflam recargas, faturamento ou energia.</p></div>
-        <div class="meta">Regra: sessões válidas (isExecutedCharge)<br>${dt.scope === "uby" ? "Rede UBY: só operação própria (parceiros à parte)" : dt.scope === "partner" ? "Parceiros: carregadores em parceria (royalty UBY)" : "Geral: todos os carregadores"}</div></div>
+        <div class="meta">Regra: só recargas válidas contam<br>${dt.scope === "uby" ? "Rede UBY: só operação própria (parceiros à parte)" : dt.scope === "partner" ? "Parceiros: carregadores em parceria (royalty UBY)" : "Geral: todos os carregadores"}</div></div>
       <div class="toolbar" style="margin-bottom:12px">
         <div class="seg" id="dtScope">${[["uby", "Rede UBY"], ["partner", "Parceiros"], ["geral", "Geral"]].map(([v, l]) => `<button type="button" data-v="${v}" class="${dt.scope === v ? "on" : ""}">${l}</button>`).join("")}</div>
         <div class="seg"><button type="button" id="dtPrev" ${day.prevKey ? "" : "disabled"} title="Dia anterior com recarga">‹</button><button type="button" id="dtNext" ${day.nextKey ? "" : "disabled"} title="Próximo dia com recarga">›</button></div>
@@ -251,34 +255,57 @@
       </div>
       <div class="daily-strip dt-strip ${originCard(net.origins) ? "dt-has-origin" : ""}">
         <div class="daily-date"><small>${esc(when.toLocaleDateString("pt-BR", { weekday: "long" }))}${day.isToday ? " · até agora" : ""}</small><strong>${esc(when.toLocaleDateString("pt-BR", { day: "2-digit", month: "long" }))}</strong><span>comparado a ${esc(cmpLabel.replace(/^vs /, ""))}</span></div>
-        ${kpi("Ocupação do dia", fmt.pct1(totOcc), `${fmt.int(list.filter(u => u.sessions).length)} de ${fmt.int(list.length)} carregador(es) com recarga`, dd(totOcc, totPrevOcc), "lead dt-kpi-occ")}
-        ${kpi("Faturamento do dia", fmt.brl(nd.revenue), "", dd(nd.revenue, np.revenue), "lead")}
-        ${kpi("Recargas válidas", fmt.int(nd.sessions), "", dd(nd.sessions, np.sessions))}
-        ${kpi("Energia entregue", fmt.kwh(nd.energy), "", dd(nd.energy, np.energy), "warn")}
-        ${kpi("Clientes", fmt.int(nd.clients), `${fmt.int(nd.newClients)} novo(s)`, dd(nd.clients, np.clients))}
-        ${kpi("Falhas registradas", fmt.int(nd.failures), "tentativas com falha", dd(nd.failures, np.failures, { inverse: true }), nd.failures ? "bad" : "")}
+        ${go(kpi("Ocupação do dia", fmt.pct1(totOcc), `${fmt.int(list.filter(u => u.sessions).length)} de ${fmt.int(list.length)} carregador(es) com recarga`, dd(totOcc, totPrevOcc), "lead dt-kpi-occ"), "#/unidades", "Abrir unidades e carregadores")}
+        ${go(kpi("Faturamento do dia", fmt.brl(nd.revenue), "", dd(nd.revenue, np.revenue), "lead"), "#/financeiro", "Abrir o resultado financeiro")}
+        ${go(kpi("Recargas válidas", fmt.int(nd.sessions), "", dd(nd.sessions, np.sessions)), "#/uso", "Abrir a análise de uso")}
+        ${go(kpi("Energia entregue", fmt.kwh(nd.energy), "", dd(nd.energy, np.energy), "warn"), "#/uso", "Abrir a análise de uso")}
+        ${go(kpi("Clientes", fmt.int(nd.clients), `${fmt.int(nd.newClients)} novo(s)`, dd(nd.clients, np.clients)), "#/clientes", "Abrir clientes")}
+        ${go(kpi("Falhas registradas", fmt.int(nd.failures), "tentativas com falha", dd(nd.failures, np.failures, { inverse: true }), nd.failures ? "bad" : ""), "#/unidades", "Ver as falhas por carregador")}
         ${originCard(net.origins)}
       </div>
       ${list.length ? `<div class="dt-card dt-total">
           <div class="dt-name"><strong>${dt.scope === "uby" ? "Rede UBY" : dt.scope === "partner" ? "Parceiros" : "Todos os carregadores"} · hora a hora</strong> <small>faturamento somado e média de tempo em uso dos carregadores</small></div>
           ${dayWave(totalHourly, tScale, day.nowHour, true)}
         </div>
-        <h3 class="dt-sub">Por carregador <small>mesma escala em todos os cartões · clique no nome para abrir o carregador</small></h3>
+        <h3 class="dt-sub">Por carregador <small>mesma escala em todos os cartões · clique no cartão para abrir o carregador</small></h3>
         <div class="dt-grid ${dtCols(list.length) > 3 ? "dt-many" : ""}" style="--dt-cols:${dtCols(list.length)}">${list.map(card).join("")}</div>` : `<div class="note">Nenhum carregador ${dt.scope === "uby" ? "da rede UBY " : dt.scope === "partner" ? "parceiro " : ""}com recarga neste dia ou no anterior.</div>`}
       <p class="source-line">Ocupação do dia = energia ÷ (potência × horas disponíveis da estação no dia${day.isToday ? ", até agora" : ""}), mesma regra do motor. Por hora: valor de cada recarga válida distribuído entre início e fim; linha = parte da capacidade do ponto com carro conectado (minutos conectados ÷ 60 × pontos de recarga; 100% = todos os pontos ocupados a hora inteira; na rede, somando os pontos de todos os carregadores). Passe o mouse no gráfico para ver cada hora. ${dt.scope === "uby" ? "Parceiros (ex.: JK AC) ficam fora das métricas da Rede UBY; veja em “Parceiros”. “Geral” inclui também só gestão P3 e carregadores fora da UBY." : ""}</p>`;
 
     const redraw = () => drawDayTrack(box, defaultDay);
     box.querySelectorAll("#dtScope button").forEach(b => b.onclick = () => { dt.scope = b.dataset.v; redraw(); });
-    const go = k => { if (k) { dt.day = k; redraw(); } };
-    box.querySelector("#dtPrev").onclick = () => go(day.prevKey);
-    box.querySelector("#dtNext").onclick = () => go(day.nextKey);
-    box.querySelector("#dtDay").onchange = e => go(e.target.value);
+    const goDay = k => { if (k) { dt.day = k; redraw(); } };
+    box.querySelector("#dtPrev").onclick = () => goDay(day.prevKey);
+    box.querySelector("#dtNext").onclick = () => goDay(day.nextKey);
+    box.querySelector("#dtDay").onchange = e => goDay(e.target.value);
+  }
+
+  // Faixa "precisa de atenção": os avisos urgentes do sino, já com o atalho para onde cada um se resolve.
+  function attention() {
+    if (!UBY.state.full) return "";
+    let a;
+    try { a = UBY.data("alerts"); } catch (_) { return ""; }
+    if (!a || !a.totals) return "";
+    const t = a.totals, chips = [];
+    const due = t.vencida.amount + t.hoje.amount, week = t["3dias"].amount + t["7dias"].amount;
+    // Só fala em conta vencida depois de saber o que já está agendado no banco (conta agendada não é vencida).
+    if (due > 0 && window.__UBY_BANK_SCHEDULED) chips.push(["bad", `Contas vencidas ou para hoje · ${fmt.brl(due)}`, "#/parametros/contas"]);
+    if (week > 0) chips.push(["warn", `Contas dos próximos 7 dias · ${fmt.brl(week)}`, "#/parametros/contas"]);
+    a.items.filter(i => i.level === "critico").forEach(i => chips.push(["bad", i.title, i.link || "#/avisos"]));
+    a.items.filter(i => i.level === "atencao").forEach(i => chips.push(["warn", i.title, i.link || "#/avisos"]));
+    if (!chips.length) return "";
+    const shown = chips.slice(0, 4);
+    return `<nav class="cmd-attn" aria-label="Precisa de atenção"><strong>Precisa de atenção</strong>
+      ${shown.map(([cls, text, href]) => `<a class="cmd-chip ${cls}" href="${esc(href)}">${esc(text)} <b>→</b></a>`).join("")}
+      <a class="cmd-chip more" href="#/avisos">${chips.length > shown.length ? `+${chips.length - shown.length} · ` : ""}ver todos os avisos →</a></nav>`;
   }
 
   function render(target) {
     const r = UBY.data("command", UBY.periodArg());
     const n = r.network, p = r.partners;
     const full = UBY.state.full;
+    // Nome da estação → detalhe do carregador (a tabela de classificação tem todos, com a obra de cada um).
+    const workOf = new Map(r.chargerTable.map(row => [row.station, row.workId]));
+    const hrefOf = station => workOf.has(station) ? UBY.unitHref(workOf.get(station), station) : "";
 
     target.innerHTML = `
       <div class="hero">
@@ -287,6 +314,7 @@
         <div class="callout"><strong>${esc(r.period.label)} · ${fmt.date(r.period.start)} a ${fmt.dt(r.period.end)}</strong>
           <small>${fmt.int(n.chargers)} carregador(es) UBY em ${fmt.int(n.units)} unidade(s). DC entra por padrão; ajustes manuais da plataforma são respeitados.${full ? "" : " Histórico completo ainda carregando: comparativos podem mudar em instantes."}</small></div>
       </div>
+      ${attention()}
 
       <section class="section" id="dayTrackSection"></section>
 
@@ -294,39 +322,39 @@
         <div class="section-head"><div><p class="kicker">Fechamento por origem</p><h2>Rede consolidada</h2><p>Consolidação não apaga a diferença entre operação própria e parceiros.</p></div>
           <div class="meta">AC ${fmt.int(n.acdc.acCharges)} recargas · DC ${fmt.int(n.acdc.dcCharges)} recargas</div></div>
         <div class="grid g4">
-          ${kpi("Ocupação média", fmt.pct(n.occupancy), `faixa ${esc(n.occupancyBand)} (${esc(n.occupancyRange)})`, "", "lead big")}
-          ${kpi("Faturamento consolidado", fmt.brl(n.revenue), "todas as operações visíveis", "", "lead big")}
-          ${kpi("Faturamento próprio UBY", fmt.brl(n.ownRevenue), "DC + AC próprios")}
-          ${kpi("Energia entregue", fmt.kwh0(n.energy), `${fmt.int(n.sessions)} recarga(s)`, "", "warn")}
-          ${kpi("Recargas por dia", fmt.n1(n.perDay || 0), `${fmt.int(n.validSessions || 0)} válidas em ${fmt.int(n.daysCovered || 0)} dia(s)`)}
-          ${kpi("Faturamento por dia", fmt.brl(n.daysCovered ? n.revenue / n.daysCovered : 0), `média dos ${fmt.int(n.daysCovered || 0)} dia(s) do período`)}
-          ${kpi("Clientes únicos", fmt.int(n.clients), "e-mail ou nome da sessão")}
-          ${kpi("Projeção do mês", fmt.brl(n.projectedRevenue), n.projectionMonth ? `${esc(UBY.state.api.monthName(n.projectionMonth))} · ${n.projectionUnits} unidade(s)` : "sem base para projetar")}
+          ${go(kpi("Ocupação média", fmt.pct(n.occupancy), `faixa ${esc(accent(n.occupancyBand))} (${esc(accent(n.occupancyRange))})`, "", "lead big"), "#/unidades", "Abrir unidades e carregadores")}
+          ${go(kpi("Faturamento consolidado", fmt.brl(n.revenue), "todas as operações visíveis", "", "lead big"), "#/financeiro", "Abrir o resultado financeiro")}
+          ${go(kpi("Faturamento próprio UBY", fmt.brl(n.ownRevenue), "DC + AC próprios"), "#/financeiro/estacao", "Abrir o resultado por estação")}
+          ${go(kpi("Energia entregue", fmt.kwh0(n.energy), `${fmt.int(n.sessions)} recarga(s)`, "", "warn"), "#/uso", "Abrir a análise de uso")}
+          ${go(kpi("Recargas por dia", fmt.n1(n.perDay || 0), `${fmt.int(n.validSessions || 0)} válidas em ${fmt.int(n.daysCovered || 0)} dia(s)`), "#/uso", "Abrir a análise de uso")}
+          ${go(kpi("Faturamento por dia", fmt.brl(n.daysCovered ? n.revenue / n.daysCovered : 0), `média dos ${fmt.int(n.daysCovered || 0)} dia(s) do período`), "#/comparar", "Comparar períodos")}
+          ${go(kpi("Clientes únicos", fmt.int(n.clients), "e-mail ou nome da sessão"), "#/clientes", "Abrir clientes")}
+          ${go(kpi("Projeção do mês", fmt.brl(n.projectedRevenue), n.projectionMonth ? `${esc(UBY.state.api.monthName(n.projectionMonth))} · ${n.projectionUnits} unidade(s)` : "sem base para projetar"), "#/financeiro", "Abrir o resultado financeiro")}
         </div>
         ${(() => { // Faturamento por kW instalado (R$/kW/mês), só operação própria; detalhe por carregador em Unidades.
           let kw = null;
           try { kw = UBY.data("revenuePerKw", UBY.periodArg() === undefined ? UBY.state.months.at(-1) || "" : UBY.periodArg()); } catch (_) { return ""; }
           if (!kw || kw.network.perKw == null) return "";
           const best = kw.chargers.find(p => p.perKw != null), worst = kw.chargers.filter(p => p.perKw != null).at(-1);
-          return `<a href="#/unidades" class="list-row" style="margin-top:12px;gap:12px;text-decoration:none;color:inherit;flex-wrap:wrap">
+          return `<a href="#/unidades" class="list-row cmd-perkw" title="Ver o faturamento por kW de cada carregador">
             <span><strong>Faturamento por kW instalado</strong> <small>${esc(kw.label)} · ${fmt.int(kw.network.power)} kW próprios${kw.live ? " · mês pelo ritmo" : ""}</small></span>
-            <span><strong style="font-size:18px">${fmt.brl(kw.network.perKw)}/kW</strong><small> por mês</small>${best && worst && best !== worst ? ` <small>· melhor ${esc(best.label)} ${fmt.brl(best.perKw)} · menor ${esc(worst.label)} ${fmt.brl(worst.perKw)}</small>` : ""} <small>→ por carregador</small></span></a>`;
+            <span><strong class="cmd-perkw-v">${fmt.brl(kw.network.perKw)}/kW</strong><small> por mês</small>${best && worst && best !== worst ? ` <small>· melhor ${esc(best.label)} ${fmt.brl(best.perKw)} · menor ${esc(worst.label)} ${fmt.brl(worst.perKw)}</small>` : ""} <small>→ por carregador</small></span></a>`;
         })()}
       </section>
 
       <div class="split cmd-split" style="margin-bottom:18px">
-        ${originPanel("dc", "DC · rede rápida", "Ativos próprios UBY. Métricas que orientam a operação principal.", "Foco principal", r.dc)}
+        ${originPanel("dc", "DC · rede rápida", "Ativos próprios UBY. Métricas que orientam a operação principal.", "Foco principal", r.dc, hrefOf)}
         <div class="grid" style="gap:18px;align-content:start">
-          ${originPanel("ac", "AC · acompanhamento separado", "Não entra nas médias da rede rápida.", "AC", r.ac)}
+          ${originPanel("ac", "AC · acompanhamento separado", "Não entra nas médias da rede rápida.", "AC", r.ac, hrefOf)}
           <article class="panel partner">
             <div class="panel-head"><div><p class="kicker">Terceiros</p><h2>Parceiros · royalties</h2><p>Fora dos custos e das métricas principais da matriz UBY.</p></div><span class="tag partner">Parceiros</span></div>
             <div class="grid g4">
-              ${mini("Carregadores", fmt.int(p.chargers), "sob gestão de terceiros")}
+              ${go(mini("Carregadores", fmt.int(p.chargers), "sob gestão de terceiros"), "#/unidades", "Abrir unidades e carregadores")}
               ${mini("Recargas", fmt.int(p.sessions), "leitura separada")}
-              ${mini("Faturamento gerado", fmt.brl(p.revenue), "base dos parceiros")}
-              ${mini("Royalty UBY estimado", fmt.brl(p.royalty), "regra de cada parceiro")}
+              ${go(mini("Faturamento gerado", fmt.brl(p.revenue), "base dos parceiros"), "#/financeiro/estacao", "Abrir o resultado por estação")}
+              ${go(mini("Royalty UBY estimado", fmt.brl(p.royalty), "regra de cada parceiro"), "#/financeiro/destinos", "Ver os destinos do resultado")}
             </div>
-            ${p.rows.length ? `<div class="list" style="margin-top:10px">${p.rows.map(row => `<div class="list-row"><span>${esc(row.station)} <small>· ${fmt.int(row.sessions)} recargas · royalty ${fmt.pct1(row.royaltyPct)}</small></span><strong>${fmt.brl(row.revenue)}</strong></div>`).join("")}</div>` : ""}
+            ${p.rows.length ? `<div class="list" style="margin-top:10px">${p.rows.map(row => `<div class="list-row"${UBY.goAttr(hrefOf(row.station), "Abrir este carregador")}><span>${esc(row.station)} <small>· ${fmt.int(row.sessions)} recargas · royalty ${fmt.pct1(row.royaltyPct)}</small></span><strong>${fmt.brl(row.revenue)}</strong></div>`).join("")}</div>` : ""}
           </article>
         </div>
       </div>
@@ -337,7 +365,7 @@
         <div class="section-head"><div><p class="kicker">Comparativo DC</p><h2>Comparativo por carregador DC próprio</h2><p>Identidade exata de cada carregador; Central JK AC e DC nunca se juntam.</p></div><div class="meta">${esc(r.period.label)}<br>${r.dcComparison.length} carregador(es) DC</div></div>
         <div class="table-wrap"><table>
           <thead><tr><th>Carregador</th><th class="num">Faturamento</th><th class="num">Ocupação</th><th class="num">Disponibilidade real</th><th class="num">Energia</th><th class="num">Recargas</th><th class="num">Recargas/dia</th><th class="num">Clientes</th><th class="num">Ticket médio</th><th class="num">kWh / recarga</th><th class="num">Falhas</th></tr></thead>
-          <tbody>${r.dcComparison.map(row => `<tr class="clickable" data-unit="${esc(row.workId)}" data-station="${esc(row.station)}">
+          <tbody>${r.dcComparison.map(row => `<tr class="clickable"${UBY.goAttr(UBY.unitHref(row.workId, row.station), "Abrir este carregador")}>
             <td><strong>${esc(row.station)}</strong><small>${esc(row.workName)}</small></td><td class="num">${fmt.brl(row.revenue)}</td><td class="num">${fmt.pct(row.occupancy)}</td>
             <td class="num"><strong>${fmt.pct(row.availability)}</strong><small>${row.completed} de ${row.attempts}</small></td><td class="num">${fmt.kwh(row.energy)}</td><td class="num">${fmt.int(row.sessions)}</td><td class="num"><strong>${fmt.n1(row.perDay || 0)}</strong></td>
             <td class="num">${fmt.int(row.clients)}</td><td class="num">${fmt.brl(row.avgTicket)}</td><td class="num">${fmt.kwh(row.avgKwh)}</td><td class="num">${row.failures ? `<span class="badge bad">${row.failures}</span>` : "0"}</td></tr>`).join("") || `<tr><td colspan="11" class="empty">Sem recargas DC próprias no período.</td></tr>`}</tbody>
@@ -348,7 +376,7 @@
       <div class="split" style="margin-bottom:18px">
         <section class="section"><div class="section-head"><div><p class="kicker">Evolução e ritmo</p><h2>Série diária da operação UBY</h2><p>Receita e energia por dia (sessões válidas). O gráfico tem a tabela diária logo abaixo.</p></div></div>
           <div class="chart-box"><canvas id="chDaily"></canvas></div>
-          <details style="margin-top:10px"><summary style="cursor:pointer;font-weight:800;font-size:11.5px;color:var(--uby-forest)">Tabela diária auditável (${r.days.length} dias)</summary>
+          <details class="cmd-details" style="margin-top:10px"><summary>Tabela diária para conferência (${r.days.length} dias)</summary>
             <div class="table-wrap" style="max-height:320px;margin-top:8px"><table><thead><tr><th>Dia</th><th class="num">Faturamento</th><th class="num">Recargas</th><th class="num">Energia</th><th class="num">Clientes</th><th class="num">Novos</th><th class="num">Falhas</th></tr></thead>
             <tbody>${r.days.slice().reverse().map(d => `<tr><td>${esc(d.label)}</td><td class="num">${fmt.brl(d.revenue)}</td><td class="num">${d.sessions}</td><td class="num">${fmt.kwh(d.energy)}</td><td class="num">${d.clients}</td><td class="num">${d.newClients}</td><td class="num">${d.failures || ""}</td></tr>`).join("")}</tbody></table></div></details>
         </section>
@@ -359,9 +387,9 @@
       </div>
 
       <div class="split" style="margin-bottom:18px">
-        <section class="section"><div class="section-head"><div><p class="kicker">Unidades</p><h2>Ranking de unidades</h2><p>Clique para abrir o detalhe da estação.</p></div></div>
+        <section class="section"><div class="section-head"><div><p class="kicker">Unidades</p><h2>Ranking de unidades</h2><p>Clique numa linha para abrir o detalhe do carregador.</p></div></div>
           <div class="table-wrap"><table><thead><tr><th>Estação</th><th>Origem</th><th class="num">Faturamento</th><th class="num">Recargas</th><th class="num">Recargas/dia</th><th class="num">Energia</th><th>Ocupação</th></tr></thead>
-          <tbody>${r.units.map(u => `<tr class="clickable" data-unit="${esc(u.workId)}" data-station="${esc(u.station)}"><td><strong>${esc(u.station)}</strong><small>${esc(u.workName)} · ${u.clients} cliente(s)</small></td>
+          <tbody>${r.units.map(u => `<tr class="clickable"${UBY.goAttr(UBY.unitHref(u.workId, u.station), "Abrir este carregador")}><td><strong>${esc(u.station)}</strong><small>${esc(u.workName)} · ${u.clients} cliente(s)</small></td>
             <td><span class="badge ${u.model === "third_party_management" ? "partner" : u.kind}">${u.model === "third_party_management" ? "Parceiro" : kindLabel(u.kind)}</span></td>
             <td class="num">${fmt.brl(u.revenue)}</td><td class="num">${fmt.int(u.sessions)}</td><td class="num"><strong>${fmt.n1(u.perDay || 0)}</strong></td><td class="num">${fmt.kwh0(u.energy)}</td>
             <td><div style="display:flex;align-items:center;gap:8px"><div class="bar ${u.bandClass}" style="flex:1"><span style="width:${Math.min(u.occupancy, 100)}%"></span></div><strong style="min-width:52px;text-align:right">${fmt.pct(u.occupancy)}</strong></div></td></tr>`).join("") || `<tr><td colspan="7" class="empty">Nenhuma unidade UBY com recargas no período.</td></tr>`}</tbody></table></div>
@@ -370,25 +398,27 @@
           <div class="grid g2">
             ${kpi("Tentativas", fmt.int(r.health.attempts), "todas as linhas importadas")}
             ${kpi("Sessões válidas", fmt.int(r.health.valid), `${fmt.pct(r.health.validPct)} das tentativas`)}
-            ${kpi("Falhas informadas", fmt.int(r.health.failed), "status/pagamento com falha", "", r.health.failed ? "bad" : "")}
+            ${go(kpi("Falhas informadas", fmt.int(r.health.failed), "status/pagamento com falha", "", r.health.failed ? "bad" : ""), "#/unidades", "Ver as falhas por carregador")}
             ${kpi("Curtas ou zeradas", fmt.int(r.health.shortOrZero), "≤ 0,2 kWh ou < 5 min", "", r.health.shortOrZero ? "warn" : "")}
           </div>
           <h3 style="margin:14px 0 8px">Principais motivos</h3>
           <div class="list">${r.health.reasons.map(x => `<div class="list-row"><span>${esc(x.label)}</span><strong>${x.count}</strong></div>`).join("") || `<div class="note">Nenhuma falha no período.</div>`}</div>
-          <p class="source-line">Critério de sessão válida: sem falha informada, energia &gt; 0,2 kWh, sem sessão &lt; 5 min com &lt; 1 kWh e com duração ou receita.</p>
+          <p class="source-line">Recarga válida: sem falha informada, energia &gt; 0,2 kWh, sem sessão &lt; 5 min com &lt; 1 kWh e com duração ou receita.</p>
         </section>
       </div>
 
       <section class="section">
-        <div class="section-head"><div><p class="kicker">Classificação</p><h2>Carregadores e regra de inclusão na operação UBY</h2><p>Mostra por que cada carregador entra ou não no comando: DC automático, Aurora AC automático, ajuste manual ou fora por padrão. Para alterar: <a href="#/parametros/operacao">Parâmetros e custos → Operação e carregadores</a>.</p></div></div>
-        <div class="table-wrap" style="max-height:420px"><table><thead><tr><th>Obra</th><th>Estação</th><th>Tipo</th><th>Na operação UBY</th><th>Regra</th><th>Modelo</th><th class="num">Recargas</th><th class="num">Energia</th><th class="num">Faturamento</th></tr></thead>
-          <tbody>${r.chargerTable.map(row => `<tr class="${row.included ? "" : "muted"}"><td>${esc(row.workName)}</td><td><strong>${esc(row.station)}</strong></td><td><span class="badge ${row.kind}">${kindLabel(row.kind)}</span></td>
-            <td>${row.included ? '<span class="badge ok">sim</span>' : '<span class="badge neutral">não</span>'}</td><td>${esc(row.ruleSource)}</td><td>${esc(row.included ? modelLabel(row.model) : "—")}</td>
+        <div class="section-head"><div><p class="kicker">Classificação</p><h2>Quais carregadores entram na operação UBY</h2><p>Por que cada carregador entra ou não nesta tela: DC automático, Aurora AC automático, ajuste manual ou fora por padrão. Todos os parâmetros de cada um ficam em <a href="#/configuracao">Configuração da rede</a>; para alterar, <a href="#/parametros/operacao">Parâmetros e custos → Operação e carregadores</a>.</p></div>
+          <div class="meta">${fmt.int(r.chargerTable.filter(row => row.included).length)} dentro · ${fmt.int(r.chargerTable.filter(row => !row.included).length)} fora</div></div>
+        <details class="cmd-details"><summary>Ver os ${fmt.int(r.chargerTable.length)} carregadores e a regra de cada um</summary>
+        <div class="table-wrap" style="max-height:420px;margin-top:10px"><table><thead><tr><th>Obra</th><th>Estação</th><th>Tipo</th><th>Na operação UBY</th><th>Regra</th><th>Modelo</th><th class="num">Recargas</th><th class="num">Energia</th><th class="num">Faturamento</th></tr></thead>
+          <tbody>${r.chargerTable.map(row => `<tr class="clickable ${row.included ? "" : "muted"}"${UBY.goAttr(UBY.unitHref(row.workId, row.station), "Abrir este carregador")}><td>${esc(row.workName)}</td><td><strong>${esc(row.station)}</strong></td><td><span class="badge ${row.kind}">${kindLabel(row.kind)}</span></td>
+            <td>${row.included ? '<span class="badge ok">sim</span>' : '<span class="badge neutral">não</span>'}</td><td>${esc(accent(row.ruleSource))}</td><td>${esc(row.included ? modelLabel(row.model) : "—")}</td>
             <td class="num">${fmt.int(row.sessions)}</td><td class="num">${fmt.kwh(row.energy)}</td><td class="num">${fmt.brl(row.revenue)}</td></tr>`).join("")}</tbody></table></div>
-        <p class="source-line">Fonte: <b>Supabase · recharge_sessions + obra_recargas_base</b> via motor original (recargas_app.js ${esc(UBY.state.status.version)}).</p>
+        </details>
+        <p class="source-line">Fonte: recargas importadas e cadastro de cada obra, lidos do banco de dados pelo mesmo motor de cálculo de sempre (versão ${esc(UBY.state.status.version)}).</p>
       </section>`;
 
-    target.querySelectorAll("tr[data-unit]").forEach(tr => tr.addEventListener("click", () => UBY.go(`#/unidades/${encodeURIComponent(tr.dataset.unit)}/${encodeURIComponent(tr.dataset.station)}`)));
     drawDayTrack(target.querySelector("#dayTrackSection"), r.daily.hasData ? r.daily.day.key : "");
     drawCompany(target.querySelector("#companySection"));
     drawCharts(r);

@@ -38,11 +38,12 @@ Deno.serve(async (req) => {
   const { dia, hora } = agoraBrasilia();
   if (hora < cfg.hora_inicio || hora >= cfg.hora_fim) return json({ ok: true, motivo: "fora do horário" });
 
-  // Limite diário (dia de Brasília)
+  // Limite diário (dia de Brasília). O limite manual soma todas as campanhas manuais do dia:
+  // ele protege o número de WhatsApp, então trocar de campanha não zera a contagem.
   const inicioDia = new Date(`${dia}T00:00:00-03:00`).toISOString();
   const { count: manualHoje } = await db.from("wa_disparos")
     .select("id", { count: "exact", head: true })
-    .eq("campanha", cfg.campanha).eq("status", "enviado").gte("enviado_em", inicioDia);
+    .not("campanha", "like", "auto-%").eq("status", "enviado").gte("enviado_em", inicioDia);
   const { count: autoHoje } = await db.from("wa_disparos")
     .select("id", { count: "exact", head: true })
     .like("campanha", "auto-%").eq("status", "enviado").gte("enviado_em", inicioDia);

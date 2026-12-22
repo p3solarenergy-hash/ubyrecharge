@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="pt-BR">
 <head>
-<script src="app/storage-ns.js?v=2"></script>
+<script src="app/storage-ns.js?v=3"></script>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0A1628">
@@ -15,14 +15,21 @@
   <link rel="icon" href="assets/app-icon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&family=Poppins:wght@500;600;700;800&display=swap">
-  <link rel="stylesheet" href="app/app.css?v=41">
+  <link rel="stylesheet" href="app/app.css?v=42">
+  <link rel="stylesheet" href="app/estilos/visao.css?v=2">
+  <link rel="stylesheet" href="app/estilos/rede.css?v=2">
+  <link rel="stylesheet" href="app/estilos/clientes.css?v=2">
+  <link rel="stylesheet" href="app/estilos/financeiro.css?v=2">
+  <link rel="stylesheet" href="app/estilos/parametros.css?v=2">
+  <link rel="stylesheet" href="app/estilos/obras.css?v=2">
+  <link rel="stylesheet" href="app/estilos/dados.css?v=2">
   <script>
     // Sem sessao, vai direto para o login novo.
     (function () {
       try {
         var s = JSON.parse(localStorage.getItem("uby-auth-session-v1") || "null");
         var valid = s && s.email && s.loginAt && (Date.now() - new Date(s.loginAt).getTime()) < 12 * 3600 * 1000;
-        if (!valid) location.replace("login.html" + (/^#\/[\w\/.%-]{1,120}$/.test(location.hash) && location.hash !== "#/comando" ? "?voltar=" + encodeURIComponent(location.hash) : ""));
+        if (!valid) location.replace("login.html" + (/^#\/[\w\/.%|:~-]{1,200}$/.test(location.hash) && location.hash !== "#/comando" ? "?voltar=" + encodeURIComponent(location.hash) : ""));
         else if (s.role === "cotista" || s.role === "area") location.replace("portal.html");
       } catch (e) { location.replace("login.html"); }
     })();
@@ -37,7 +44,7 @@
   </script>
 </head>
 <body>
-  <script src="app/splash.js?v=2" data-wait="data"></script>
+  <script src="app/splash.js?v=3" data-wait="data"></script>
   <div class="app-shell">
     <aside class="sidebar" id="sidebar">
       <div class="brand"><span class="uby-logo" role="img" aria-label="UBY Recharge"><img class="uby-logo-light" src="assets/brand.png?v=2" alt="UBY Recharge"><img class="uby-logo-dark" src="assets/brand-night.png?v=2" alt=""></span><span class="chip" hidden></span></div>
@@ -81,61 +88,61 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="app/config.js?v=1"></script>
   <script src="app/uby-logo.js?v=1"></script>
-  <script src="app/analytics-core.js?v=9"></script>
+  <script src="app/analytics-core.js?v=10"></script>
   <script src="app/finance-core.js?v=37"></script>
-  <script src="app/core/nucleo-recargas.js?v=10"></script>
+  <script src="app/core/nucleo-recargas.js?v=11"></script>
   <script src="app/core/campos-financeiros.js?v=1"></script>
-  <script src="app/core/edicao.js?v=3"></script>
-  <script src="app/core/importacao.js?v=2"></script>
+  <script src="app/core/edicao.js?v=4"></script>
+  <script src="app/core/importacao.js?v=3"></script>
   <script src="app/core/config-drive.js?v=1"></script>
   <script src="app/core/obras-armazenamento.js?v=1"></script>
   <script src="app/core/obras-atividade.js?v=1"></script>
   <script src="app/core/nucleo-obras.js?v=1"></script>
   <script src="app/core/seguros-regras.js?v=1"></script>
-  <script src="app/motor-api.js?v=123"></script>
+  <script src="app/motor-api.js?v=124"></script>
   <script src="app/bank.js?v=9"></script>
   <script src="app/fx.js?v=8"></script>
   <script src="app/scroll-keep.js?v=1"></script>
-  <script src="app/shell.js?v=48"></script>
-  <script src="app/search.js?v=5"></script>
+  <script src="app/shell.js?v=49"></script>
+  <script src="app/search.js?v=6"></script>
   <script src="app/seguros.js?v=1"></script>
-  <script src="app/views/resumo.js?v=3"></script>
-  <script src="app/views/modelo.js?v=1"></script>
-  <script src="app/views/comando.js?v=20"></script>
-  <script src="app/views/unidades.js?v=16"></script>
-  <script src="app/views/locais.js?v=11"></script>
-  <script src="app/views/financeiro.js?v=28"></script>
-  <script src="app/contato.js?v=4"></script>
-  <script src="app/views/clientes.js?v=15"></script>
-  <script src="app/views/precos.js?v=5"></script>
-  <script src="app/views/clube.js?v=12"></script>
-  <script src="app/views/envios.js?v=4"></script>
+  <script src="app/views/resumo.js?v=4"></script>
+  <script src="app/views/modelo.js?v=2"></script>
+  <script src="app/views/comando.js?v=21"></script>
+  <script src="app/views/unidades.js?v=17"></script>
+  <script src="app/views/locais.js?v=12"></script>
+  <script src="app/views/financeiro.js?v=29"></script>
+  <script src="app/contato.js?v=5"></script>
+  <script src="app/views/clientes.js?v=16"></script>
+  <script src="app/views/precos.js?v=6"></script>
+  <script src="app/views/clube.js?v=13"></script>
+  <script src="app/views/envios.js?v=5"></script>
   <script src="app/views/relacionamento.js?v=2"></script>
-  <script src="app/views/lancamentos.js?v=8"></script>
-  <script src="app/views/obras.js?v=10"></script>
-  <script src="app/views/uso.js?v=10"></script>
-  <script src="app/views/comparar.js?v=4"></script>
-  <script src="app/views/configuracao.js?v=4"></script>
-  <script src="app/views/tarefas.js?v=3"></script>
-  <script src="app/views/engenharia.js?v=1"></script>
-  <script src="app/views/avisos.js?v=9"></script>
+  <script src="app/views/lancamentos.js?v=9"></script>
+  <script src="app/views/obras.js?v=11"></script>
+  <script src="app/views/uso.js?v=11"></script>
+  <script src="app/views/comparar.js?v=5"></script>
+  <script src="app/views/configuracao.js?v=5"></script>
+  <script src="app/views/tarefas.js?v=4"></script>
+  <script src="app/views/engenharia.js?v=2"></script>
+  <script src="app/views/avisos.js?v=10"></script>
   <script src="app/views/seguros.js?v=1"></script>
-  <script src="app/views/mapa.js?v=3"></script>
-  <script src="app/views/importar.js?v=13"></script>
-  <script src="app/views/analisadores.js?v=5"></script>
-  <script src="app/views/mercado.js?v=6"></script>
-  <script src="app/views/auditoria.js?v=1"></script>
+  <script src="app/views/mapa.js?v=4"></script>
+  <script src="app/views/importar.js?v=14"></script>
+  <script src="app/views/analisadores.js?v=6"></script>
+  <script src="app/views/mercado.js?v=7"></script>
+  <script src="app/views/auditoria.js?v=2"></script>
   <script src="app/copel-reader.js?v=5"></script>
   <script src="app/boleto-reader.js?v=4"></script>
-  <script src="app/views/parametros.js?v=105"></script>
+  <script src="app/views/parametros.js?v=106"></script>
   <script src="app/reports.js?v=42"></script>
-  <script src="app/views/relatorios.js?v=4"></script>
-  <script src="app/views/arquivo.js?v=2"></script>
-  <script src="app/views/p3.js?v=3"></script>
-  <script src="app/views/backups.js?v=2"></script>
-  <script src="app/views/ajustes.js?v=1"></script>
+  <script src="app/views/relatorios.js?v=5"></script>
+  <script src="app/views/arquivo.js?v=3"></script>
+  <script src="app/views/p3.js?v=4"></script>
+  <script src="app/views/backups.js?v=3"></script>
+  <script src="app/views/ajustes.js?v=2"></script>
   <script src="app/mobile.js?v=3"></script>
-  <script src="app/push.js?v=3"></script>
+  <script src="app/push.js?v=4"></script>
   <script>UBY.start();</script>
 </body>
 </html>

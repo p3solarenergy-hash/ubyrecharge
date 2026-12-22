@@ -14,11 +14,22 @@
   <title>UBY Recharge — Entrar</title>
   <link rel="icon" href="assets/app-icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&family=Poppins:wght@500;600;700;800&display=swap">
-  <link rel="stylesheet" href="app/app.css?v=40">
+  <link rel="stylesheet" href="app/app.css?v=42">
   <script>
     // Mesmo tema da plataforma (index.html): claro por padrão, night se a pessoa escolheu.
     try { if (localStorage.getItem("uby-theme-v1") === "night") document.documentElement.dataset.theme = "night"; } catch (e) {}
   </script>
+  <style>
+    .login-card .login-lead{margin:0;font-size:12.5px;color:var(--uby-muted);line-height:1.55}
+    .login-pass{position:relative;display:block}
+    .login-pass input{width:100%;padding-right:74px}
+    .login-pass button{position:absolute;right:6px;top:6px;height:28px;padding:0 9px;border:0;border-radius:7px;background:transparent;color:var(--uby-green);font:inherit;font-size:11px;font-weight:800;cursor:pointer}
+    .login-pass button:hover{background:var(--uby-green-soft)}
+    .login-card input:focus-visible{outline:2px solid var(--uby-green);outline-offset:1px;border-color:transparent}
+    .login-foot{margin:16px 0 0;padding-top:14px;border-top:1px solid var(--uby-line);color:var(--uby-muted);font-size:11.5px;line-height:1.5}
+    .login-back{display:none;margin-top:12px;padding:9px 11px;border-radius:9px;background:var(--uby-green-soft);color:var(--uby-ink);font-size:12px}
+    .login-back.on{display:block}
+  </style>
 </head>
 <body class="auth-page">
   <script src="app/splash.js?v=2"></script>
@@ -27,12 +38,14 @@
       <span class="uby-logo" role="img" aria-label="UBY Recharge"><img class="uby-logo-light" src="assets/brand.png?v=2" alt="UBY Recharge"><img class="uby-logo-dark" src="assets/brand-night.png?v=2" alt=""></span>
       <h1>Entrar</h1>
       <p style="margin:0;font-size:13.5px">Use seu e-mail e senha de acesso. Cotistas e áreas parceiras entram direto nos próprios documentos.</p>
+      <div class="login-back" id="loginBack">Entre para abrir a tela que você pediu. Depois do login a plataforma vai direto para ela.</div>
       <form id="loginForm">
         <label>E-mail<input id="email" type="email" autocomplete="username" required></label>
-        <label>Senha<input id="password" type="password" autocomplete="current-password" required></label>
+        <label>Senha<span class="login-pass"><input id="password" type="password" autocomplete="current-password" required><button type="button" id="togglePass" aria-label="Mostrar ou esconder a senha">Mostrar</button></span></label>
         <div class="login-error" id="loginError"></div>
         <button class="btn primary" id="loginButton" type="submit">Entrar</button>
       </form>
+      <p class="login-foot">Esqueceu a senha ou precisa de acesso? Fale com o administrador da UBY.</p>
     </section>
     <p class="login-foot">Acesso restrito à equipe UBY Recharge e parceiros.</p>
   </main>
@@ -45,6 +58,11 @@
       const form = document.getElementById("loginForm");
       const error = document.getElementById("loginError");
       const button = document.getElementById("loginButton");
+      // Só visual: mostrar/esconder a senha e avisar quando a pessoa veio de uma tela da plataforma.
+      const pass = document.getElementById("password"), toggle = document.getElementById("togglePass");
+      toggle.onclick = () => { const show = pass.type === "password"; pass.type = show ? "text" : "password"; toggle.textContent = show ? "Esconder" : "Mostrar"; pass.focus(); };
+      if (new URLSearchParams(location.search).get("voltar")) document.getElementById("loginBack").classList.add("on");
+      try { if (!matchMedia("(pointer: coarse)").matches) document.getElementById("email").focus(); } catch (e) {}
       form.addEventListener("submit", async event => {
         event.preventDefault();
         error.classList.remove("on");
@@ -52,7 +70,7 @@
         try {
           const session = await window.UBY_AUTH.login(document.getElementById("email").value, document.getElementById("password").value);
           const back = new URLSearchParams(location.search).get("voltar") || "";
-          location.replace(session && (session.role === "cotista" || session.role === "area") ? "portal.html" : `index.html${/^#\/[\w\/.%-]{1,120}$/.test(back) ? back : "#/comando"}`);
+          location.replace(session && (session.role === "cotista" || session.role === "area") ? "portal.html" : `index.html${/^#\/[\w\/.%|:~-]{1,200}$/.test(back) ? back : "#/comando"}`);
         } catch (err) {
           error.textContent = err.message || "Não foi possível entrar.";
           error.classList.add("on");

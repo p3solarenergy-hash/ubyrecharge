@@ -18,7 +18,7 @@
   const inp = (key, label, value, step = "0.01", extra = "") => field(label, `<input class="select" data-k="${key}" type="number" step="${step}" value="${esc(value)}" ${extra} style="width:100%">`);
   const floorTxt = v => v === null ? "—" : v < 0.01 ? "sem piso" : `R$ ${v.toFixed(2).replace(".", ",")}`;
   const badge = (cls, text) => `<span class="badge ${cls}">${esc(text)}</span>`;
-  const resBadge = (v, now) => `<strong style="color:${v < 0 ? "var(--uby-bad, #b75450)" : v >= now - 0.5 ? "var(--uby-green, #187457)" : "inherit"}">${brl2(v)}</strong>`;
+  const resBadge = (v, now) => `<strong style="color:${v < 0 ? "var(--uby-red)" : v >= now - 0.5 ? "var(--uby-green)" : "inherit"}">${brl2(v)}</strong>`;
 
   function head(tab, pb) {
     return `
@@ -32,6 +32,9 @@
   const paramsOf = s => ({ ...s.params, ...(ui.edits[s.ref] || {}) });
   const siteSelect = pb => `<select class="select" id="prSite">${pb.sites.map(s => `<option value="${esc(s.ref)}" ${s.ref === ui.site ? "selected" : ""}>${esc(s.site)}${s.short ? " (base curta)" : ""}</option>`).join("")}</select>`;
   const editLink = s => `#/parametros/carregador/${encodeURIComponent(s.ref)}`;
+  // s.ref = "<obra>|<estação>": nome do carregador abre a página dele.
+  const unitOf = s => { const [w, ...st] = String(s.ref || "").split("|"); return [w, st.join("|")]; };
+  const siteLink = (s, labelHtml) => { const [w, st] = unitOf(s); return UBY.unitLink(w, st, labelHtml ?? esc(s.site)); };
 
   // ---------------------------------------------------------------- simulador
   function simulador(pb) {
@@ -39,14 +42,14 @@
     return `
       <section class="section"><div class="section-head"><div><p class="kicker">Parâmetros de ${esc(s.site)} · ${esc(s.monthLabel)}</p><h2>Ponto de partida</h2>
           <p>Lidos do financeiro. Mude qualquer campo para testar (por exemplo, o custo de energia caindo para o do JK). O valor oficial se edita em <a href="${editLink(s)}">Parâmetros → Por carregador</a>.</p></div></div>
-        <div class="toolbar" style="box-shadow:none">${siteSelect(pb)}<span class="spacer"></span><button class="btn" type="button" id="prReset" ${edited ? "" : "hidden"}>Voltar aos valores do financeiro</button><small id="prFromFin" ${edited ? "hidden" : ""}>valores do financeiro</small></div>
+        <div class="toolbar" style="box-shadow:none">${siteSelect(pb)}${siteLink(s, "Abrir o carregador →")} · ${UBY.jump(UBY.stationHref(...unitOf(s)), "centro de custos", "Abrir o centro de custos deste carregador")}<span class="spacer"></span><button class="btn" type="button" id="prReset" ${edited ? "" : "hidden"}>Voltar aos valores do financeiro</button><small id="prFromFin" ${edited ? "hidden" : ""}>valores do financeiro</small></div>
         ${s.short ? `<div class="note" style="margin-bottom:10px"><strong>Base curta:</strong> este carregador tem ${s.ageDays} dias de operação; volume, custos e preço ainda não estabilizaram. Trate o resultado como estimativa.</div>` : ""}
         <div class="grid g6" id="prParams">
           ${inp("kwh", "Volume (kWh/mês)", Math.round(p.kwh), "1")}
           ${inp("price", "Preço efetivo (R$/kWh)", p.price.toFixed(3), "0.01")}
           ${inp("listNow", "Preço de lista hoje", p.listNow.toFixed(2), "0.01")}
           ${inp("energyPerKwh", "Energia (R$/kWh)", p.energyPerKwh.toFixed(3), "0.01")}
-          ${inp("pctCost", "Área+plataforma+gestão+impostos (%)", (p.pctCost * 100).toFixed(2), "0.1")}
+          ${inp("pctCost", "Repasses e impostos (%)", (p.pctCost * 100).toFixed(2), "0.1", 'title="Área + plataforma + gestão + impostos, em % do preço"')}
           ${inp("fixedMonth", "Custos fixos (R$/mês)", p.fixedMonth.toFixed(2), "1")}
         </div>
         <small style="display:block;margin-top:6px">Efetivo × lista: o efetivo já inclui cupons (Clube 10%, Parceiro 15%); ao mudar a lista, o efetivo muda na mesma proporção.</small>
@@ -68,20 +71,20 @@
     // coluna principal: ocupação que o carregador precisa ter, em cada preço, para manter o resultado de hoje.
     // Cor pela distância do que ele faz hoje: até 1,5× verde, até 2,5× âmbar, acima disso vermelho.
     const occCell = (need, isNow) => {
-      if (need === null || need > 10) return `<div style="font-weight:800;font-size:15px;color:var(--uby-bad, #b75450)">não compensa</div><small>nenhum volume paga este preço</small>`;
+      if (need === null || need > 10) return `<div style="font-weight:800;font-size:15px;color:var(--uby-red)">não compensa</div><small>nenhum volume paga este preço</small>`;
       const v = isNow ? occNow : occOf(need * p.kwh);
       if (v === null) return "—";
       if (isNow) return `<div style="font-weight:800;font-size:20px">${occTxt(v)}</div><small>ocupação de hoje</small>`;
       const r = occNow > 0 ? v / occNow : 1;
       // preço mais alto: o carregador pode ter ocupação MENOR e ainda manter o resultado (piso de ocupação)
-      if (v < occNow) return `<div style="font-weight:800;font-size:20px;color:var(--uby-green, #187457)">${occTxt(v)}</div><small>pode cair até aqui · ${fmt.n1(occNow - v)} pontos a menos (${r.toFixed(2).replace(".", ",")}× o de hoje)</small>`;
-      const col = v > 100 ? "var(--uby-bad, #b75450)" : r <= 1.5 ? "var(--uby-green, #187457)" : r <= 2.5 ? "#b98527" : "var(--uby-bad, #b75450)";
+      if (v < occNow) return `<div style="font-weight:800;font-size:20px;color:var(--uby-green)">${occTxt(v)}</div><small>pode cair até aqui · ${fmt.n1(occNow - v)} pontos a menos (${r.toFixed(2).replace(".", ",")}× o de hoje)</small>`;
+      const col = v > 100 ? "var(--uby-red)" : r <= 1.5 ? "var(--uby-green)" : r <= 2.5 ? "var(--uby-amber)" : "var(--uby-red)";
       return `<div style="font-weight:800;font-size:20px;color:${col}">${v > 100 ? "acima de 100%" : occTxt(v)}</div><small>${v > 100 ? "impossível" : `+${fmt.n1(v - occNow)} pontos · ${r.toFixed(1).replace(".", ",")}× o de hoje`}</small>`;
     };
     const rows = lists.map(l => {
       const sc = E.map(e => A.scenario(p, l, e)), first = sc[0], need = first.volumeNeeded, isNow = Math.abs(l - p.listNow) < 0.005;
       return `<tr><td><strong>R$ ${l.toFixed(2).replace(".", ",")}</strong>${isNow ? ` ${badge("neutral", "hoje")}` : ""}</td>
-        <td class="num" style="background:rgba(185,133,39,.07);min-width:150px">${occCell(need, isNow)}</td>
+        <td class="num pr-occ">${occCell(need, isNow)}</td>
         <td class="num">${need === null || need > 10 ? "—" : isNow ? "—" : `${need.toFixed(2).replace(".", ",")}× <small>(${sign((need - 1) * 100)})</small>`}</td>
         <td class="num">${brl2(first.price)}</td><td class="num">${first.marginPerKwh < 0 ? `<span class="badge bad">${brl2(first.marginPerKwh)}</span>` : brl2(first.marginPerKwh)}</td>
         ${sc.map(x => `<td class="num">${resBadge(x.result, now.resultNow)}<small>${sign(x.volumePct)} volume · ocup. ${occTxt(occOf(x.kwh))}</small></td>`).join("")}</tr>`;
@@ -104,8 +107,8 @@
         <div class="toolbar" style="box-shadow:none"><small>Sensibilidades:</small>
           ${E.map((e, i) => `<input class="select" type="number" step="0.1" data-el="${i}" value="${e}" style="width:78px" title="elasticidade ${i + 1}">`).join("")}
           <span class="spacer"></span><small>Os preços dos concorrentes registrados na aba Concorrência entram na tabela.</small></div>
-        <div class="table-wrap"><table><thead><tr><th>Preço de lista</th><th class="num" style="background:rgba(185,133,39,.12)">Ocupação necessária<small style="display:block;font-weight:500">para manter o resultado de hoje</small></th><th class="num">Volume necessário</th><th class="num">Preço efetivo</th><th class="num">Margem/kWh</th>${E.map(e => `<th class="num">Resultado/mês · ε ${String(e).replace(".", ",")}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>
-        <div class="note" style="margin-top:10px"><strong>Ocupação</strong> = kWh vendidos ÷ (potência × horas disponíveis no mês). Hoje o carregador está em ${occTxt(occNow)} e, nas horas mais cheias, chega a ${fmt.pct1(peak)} da potência. A "ocupação necessária" é a que o carregador precisaria ter, naquele preço, para manter o resultado de hoje. <span style="color:var(--uby-green,#187457)"><strong>Verde</strong></span>: até 1,5× o que ele faz hoje (alcançável); <span style="color:#b98527"><strong>âmbar</strong></span>: até 2,5×; <span style="color:var(--uby-bad,#b75450)"><strong>vermelho</strong></span>: mais que isso ou impossível.</div>
+        <div class="table-wrap"><table><thead><tr><th>Preço de lista</th><th class="num pr-occ">Ocupação necessária<small style="display:block;font-weight:500">para manter o resultado de hoje</small></th><th class="num">Volume necessário</th><th class="num">Preço efetivo</th><th class="num">Margem/kWh</th>${E.map(e => `<th class="num" title="Resultado do mês supondo esta sensibilidade do volume ao preço">Resultado/mês<small style="display:block;font-weight:500">sensibilidade ${String(e).replace(".", ",").replace("-", "−")}</small></th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>
+        <div class="note" style="margin-top:10px"><strong>Ocupação</strong> = kWh vendidos ÷ (potência × horas disponíveis no mês). Hoje o carregador está em ${occTxt(occNow)} e, nas horas mais cheias, chega a ${fmt.pct1(peak)} da potência. A "ocupação necessária" é a que o carregador precisaria ter, naquele preço, para manter o resultado de hoje. <span style="color:var(--uby-green)"><strong>Verde</strong></span>: até 1,5× o que ele faz hoje (alcançável); <span style="color:var(--uby-amber)"><strong>âmbar</strong></span>: até 2,5×; <span style="color:var(--uby-red)"><strong>vermelho</strong></span>: mais que isso ou impossível.</div>
         <div class="chart-box" style="height:280px;margin-top:14px"><canvas id="chSim"></canvas></div>
       </section>
       ${tierCards(s, p)}`;
@@ -118,7 +121,7 @@
     const offBase = A.kwhInHours(s.profile, hours) * 30;
     const tierRes = A.segmentScenario(p, { baseKwh: f.kwh30, priceNow: f.price30 || p.price, priceNew: t.price, retainedKwh: f.kwh30 * t.retainedPct / 100, extraKwhPct: t.extra });
     const offRes = A.segmentScenario(p, { baseKwh: offBase, priceNow: p.price, priceNew: o.price, extraKwhPct: o.extra });
-    const out = (r, base) => `<div class="grid g3" style="margin-top:10px">
+    const out = (r, base) => `<div class="grid g3 pr-out" style="margin-top:10px">
         ${kpi("Margem por kWh", `${brl2(r.marginNow)} → ${brl2(r.marginNew)}`, r.marginNew <= 0 ? "preço abaixo do custo: não compensa" : "antes → depois", "", r.marginNew <= 0 ? "warn" : "")}
         ${kpi("Efeito no resultado/mês", brl2(r.delta), "com as hipóteses acima", "", r.delta < 0 ? "warn" : "lead")}
         ${kpi("Volume extra para empatar", r.extraKwhNeeded === null ? "impossível" : `${fmt.kwh0(r.extraKwhNeeded)}`, r.extraNeededPct === null ? "" : `${fmt.pct1(r.extraNeededPct)} sobre ${fmt.kwh0(base)}`)}</div>`;
@@ -148,7 +151,7 @@
     const PAL = UBY.PALETTE, base = Math.round(A.scenario(p, p.listNow, -1).resultNow);
     if (ui.chart) { try { ui.chart.destroy(); } catch (_) {} ui.chart = null; }
     ui.chart = UBY.chart("chSim", { type: "line", data: { labels: xs.map(x => x.toFixed(2).replace(".", ",")), datasets: [
-      ...E.map((e, i) => ({ label: `ε ${String(e).replace(".", ",")}`, data: xs.map(l => Math.round(A.scenario(p, l, e).result)), borderColor: PAL[i % PAL.length], backgroundColor: PAL[i % PAL.length] + "20", fill: i === 0, tension: 0.42, pointRadius: 0, borderWidth: 2 })),
+      ...E.map((e, i) => ({ label: `Sensibilidade ${String(e).replace(".", ",").replace("-", "−")}`, data: xs.map(l => Math.round(A.scenario(p, l, e).result)), borderColor: PAL[i % PAL.length], backgroundColor: PAL[i % PAL.length] + "20", fill: i === 0, tension: 0.42, pointRadius: 0, borderWidth: 2 })),
       { label: "Resultado de hoje", data: xs.map(() => base), borderColor: "#68746b", borderDash: [5, 4], pointRadius: 0, borderWidth: 1.5, fill: false }
     ] }, options: UBY.baseChartOptions({ scales: { x: { grid: { display: false }, title: { display: true, text: "preço de lista (R$/kWh)", font: { size: 10 } } }, y: { ticks: { callback: v => `R$ ${v}` } } } }) });
   }
@@ -159,7 +162,7 @@
     const ourList = kind => { const l = pb.sites.filter(s => s.kind === kind).map(s => s.params.listNow).sort((a, b) => a - b); return l.length ? l[Math.floor(l.length / 2)] : 0; };
     const matrix = pb.sites.map(s => {
       const p = s.params, ratio = p.listNow > 0 ? p.price / p.listNow : 1, be = A.breakeven(p);
-      return `<tr><td><strong>${esc(s.site)}</strong><small>${s.kind === "ac" ? "AC" : "DC"} · lista R$ ${p.listNow.toFixed(2).replace(".", ",")}${s.short ? " · base curta" : ""}</small></td>
+      return `<tr><td><strong>${siteLink(s)}</strong><small>${s.kind === "ac" ? "AC" : "DC"} · lista R$ ${p.listNow.toFixed(2).replace(".", ",")}${s.short ? " · base curta" : ""}</small></td>
         ${refs.map(r => { const m = A.margin(p, p.price * r / p.listNow); return `<td class="num">${m <= 0 ? `<span class="badge bad">${brl2(m)}</span>` : brl2(m)}</td>`; }).join("")}
         <td class="num"><strong>${floorTxt(be.priceVariable === null ? null : be.priceVariable / ratio)}</strong></td></tr>`;
     }).join("");
@@ -189,12 +192,13 @@
   // ---------------------------------------------------------------- reajustes
   function reajustes(pb) {
     const ev = pb.events;
+    const evLink = e => { const hit = pb.sites.find(x => x.site === e.site); return hit ? siteLink(hit) : (UBY.usageParts?.stationLink ? UBY.usageParts.stationLink(e.site) : esc(e.site)); };
     const conf = { media: ["warn", "média"], baixa: ["bad", "baixa"], insuficiente: ["neutral", "insuficiente"] };
     return `
       <section class="section"><div class="section-head"><div><p class="kicker">O que já aconteceu</p><h2>Reajustes de preço de lista detectados (${ev.length})</h2>
           <p>Achados nos dados: o preço sem cupom mudou de patamar e ficou. Compara os kWh por semana antes e depois e calcula a sensibilidade implícita. <strong>Confira a confiança de cada caso</strong>: reajustes feitos nas primeiras semanas de um carregador novo se misturam com o crescimento natural do volume, então a sensibilidade fica pouco confiável.</p></div></div>
         <div class="table-wrap"><table><thead><tr><th>Carregador</th><th>Data</th><th class="num">Preço</th><th class="num">kWh/semana</th><th class="num">Volume</th><th class="num">Sensibilidade</th><th>Confiança</th><th>Observação</th></tr></thead>
-          <tbody>${ev.map(e => `<tr><td><strong>${esc(e.site)}</strong>${e.own ? "" : `<small>gestão P3 · fora da operação UBY</small>`}</td><td>${esc(e.date.split("-").reverse().join("/"))}</td>
+          <tbody>${ev.map(e => `<tr><td><strong>${evLink(e)}</strong>${e.own ? "" : `<small>gestão P3 · fora da operação UBY</small>`}</td><td>${esc(e.date.split("-").reverse().join("/"))}</td>
             <td class="num">${brl2(e.priceFrom)} → ${brl2(e.priceTo)}<small>${sign(e.pricePct)}</small></td><td class="num">${fmt.kwh0(e.kwhWeekBefore)} → ${fmt.kwh0(e.kwhWeekAfter)}<small>${e.daysBefore} d antes · ${e.daysAfter} d depois</small></td>
             <td class="num">${e.volumePct === null ? "—" : sign(e.volumePct)}</td><td class="num">${e.elasticity === null ? "—" : e.elasticity.toFixed(1).replace(".", ",")}</td>
             <td>${badge(conf[e.confidence][0], conf[e.confidence][1])}</td><td style="white-space:normal">${esc(e.note)}</td></tr>`).join("") || `<tr><td colspan="8" class="empty">Nenhum reajuste de lista encontrado.</td></tr>`}</tbody></table></div>
@@ -202,7 +206,7 @@
       </section>
 
       <section class="section"><div class="section-head"><div><p class="kicker">Escada de preços · últimos 90 dias</p><h2>Quanto cada patamar vendeu</h2><p>Patamares com 5+ recargas de 3 kWh ou mais. O preço de lista é o mais usado sem cupom; os demais são cupons (Clube UBY 10%, Parceiro UBY 15%).</p></div></div>
-        <div class="grid g2" style="gap:18px">${pb.sites.map(s => `<div><strong>${esc(s.site)}</strong><div class="table-wrap" style="margin-top:6px"><table><thead><tr><th class="num">R$/kWh</th><th class="num">Recargas</th><th class="num">kWh</th><th>Cupom</th></tr></thead>
+        <div class="grid g2" style="gap:18px">${pb.sites.map(s => `<div><strong>${siteLink(s)}</strong><div class="table-wrap" style="margin-top:6px"><table><thead><tr><th class="num">R$/kWh</th><th class="num">Recargas</th><th class="num">kWh</th><th>Cupom</th></tr></thead>
           <tbody>${s.ladder.slice(0, 8).map(t => `<tr><td class="num"><strong>${brl2(t.price)}</strong>${Math.abs(t.price - s.params.listNow) < 0.005 ? ` ${badge("neutral", "lista")}` : ""}</td><td class="num">${t.n}</td><td class="num">${fmt.kwh0(t.kwh)}</td>
             <td>${t.voucherN ? esc(Object.entries(t.vouchers).sort((a, b) => b[1] - a[1])[0][0]) : "—"}</td></tr>`).join("") || `<tr><td colspan="4" class="empty">Sem patamares.</td></tr>`}</tbody></table></div></div>`).join("")}</div>
       </section>`;
@@ -224,7 +228,7 @@
         <div class="chart-box" style="height:300px"><canvas id="chLoad"></canvas></div>
         <div class="table-wrap" style="margin-top:14px"><table><thead><tr><th>Carregador</th><th class="num">Potência</th><th class="num">kWh/dia</th><th class="num">Utilização média</th><th class="num">Pico (hora cheia)</th><th>Horas com menos de 5% de uso</th></tr></thead>
           <tbody>${pb.sites.map(s => { const pr = s.profile, pk = pr.util.indexOf(pr.peakUtil);
-            return `<tr><td><strong>${esc(s.site)}</strong>${s.short ? "<small>base curta</small>" : ""}</td><td class="num">${fmt.n1(s.power)} kW</td><td class="num">${fmt.kwh0(pr.totalPerDay)}</td><td class="num">${fmt.pct1(pr.avgUtil * 100)}</td>
+            return `<tr><td><strong>${siteLink(s)}</strong>${s.short ? "<small>base curta</small>" : ""}</td><td class="num">${fmt.n1(s.power)} kW</td><td class="num">${fmt.kwh0(pr.totalPerDay)}</td><td class="num">${fmt.pct1(pr.avgUtil * 100)}</td>
               <td class="num">${fmt.pct1(pr.peakUtil * 100)}<small>às ${String(pk).padStart(2, "0")}h</small></td><td style="white-space:normal">${esc(idleRanges(pr.util, 0.05))}</td></tr>`; }).join("")}</tbody></table></div>
         <div class="note" style="margin-top:10px">Utilização baixa em todas as horas significa que capacidade não é o problema: preço promocional só faz sentido onde cada kWh extra deixa margem positiva (veja a aba Concorrência). Fila só passaria a existir se o volume multiplicasse por 2 ou 3 nas horas de pico.</div>
       </section>`;
@@ -241,7 +245,9 @@
     const tab = TABS.some(([id]) => id === params[0]) ? params[0] : "simulador";
     let pb;
     try { pb = UBY.data("pricingBase"); } catch (err) { target.innerHTML = `<section class="section"><div class="note">Não foi possível ler os dados de preço: ${esc(err.message)}</div></section>`; return; }
-    if (!pb.sites.length) { target.innerHTML = `<section class="section"><div class="note">Sem carregador próprio com financeiro calculado para simular.</div></section>`; return; }
+    if (!pb.sites.length) { target.innerHTML = `<section class="section"><div class="note">Sem carregador próprio com financeiro calculado para simular. Confira os valores em <a href="#/parametros/carregador">Parâmetros → Por carregador</a>.</div></section>`; return; }
+    // Link direto: #/precos/simulador/<obra|estação> (vem da página do carregador).
+    if (params[1] && params[1] !== ui.fromLink) { ui.fromLink = params[1]; const want = decodeURIComponent(params[1]); const hit = pb.sites.find(s => s.ref === want) || pb.sites.find(s => s.ref.toUpperCase() === want.toUpperCase()); if (hit) ui.site = hit.ref; }
     if (!pb.sites.some(s => s.ref === ui.site)) ui.site = (pb.sites.find(s => !s.short) || pb.sites[0]).ref;
     const body = tab === "simulador" ? simulador(pb) : tab === "concorrencia" ? concorrencia(pb) : tab === "reajustes" ? reajustes(pb) : carga(pb);
     target.innerHTML = head(tab, pb) + body;
@@ -257,7 +263,7 @@
       };
       const refresh = () => { out.innerHTML = simOut(pb); drawSim(pb); bindOut(); };
       refresh();
-      target.querySelector("#prSite").onchange = e => { ui.site = e.target.value; render(target, ["simulador"]); };
+      target.querySelector("#prSite").onchange = e => { ui.site = e.target.value; UBY.go(`#/precos/simulador/${encodeURIComponent(ui.site)}`); };
       target.querySelector("#prReset")?.addEventListener("click", () => { delete ui.edits[ui.site]; render(target, ["simulador"]); });
       target.querySelectorAll("#prParams input").forEach(el => el.oninput = () => {
         const k = el.dataset.k, v = num(el.value);
@@ -270,7 +276,7 @@
       target.querySelector("#prCompAdd").onclick = () => {
         const get = k => target.querySelector(`#prCompForm [data-c="${k}"]`).value.trim();
         const price = num(get("price"));
-        if (!(price > 0)) { alert("Informe o preço por kWh."); return; }
+        if (!(price > 0)) { const el = target.querySelector('#prCompForm [data-c="price"]'); el.focus(); el.style.borderColor = "var(--uby-red)"; el.placeholder = "informe o preço"; return; }
         ui.comp.push({ id: `c${Date.now()}`, name: get("name"), place: get("place"), type: get("type"), price, note: get("note"), date: new Date().toLocaleDateString("pt-BR") });
         writeComp(); render(target, ["concorrencia"]);
       };

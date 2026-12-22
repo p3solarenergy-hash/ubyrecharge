@@ -36,7 +36,6 @@
   const GROUPS = [
     { label: "ENTRADA DE DADOS", items: [
       { id: "lancamentos", label: "Central de lançamentos", type: "view" },
-      // Única área com gravação liberada: importações (ver supabase_bridge.js).
       { id: "importar", label: "Importar planilhas", type: "view" },
       { id: "backups", label: "Backups e restauração", type: "view" }
     ] },
@@ -74,7 +73,7 @@
     ] },
     { label: "GESTÃO E GOVERNANÇA", items: [
       { id: "relatorios", label: "Gerador de relatórios", type: "view" },
-      { id: "arquivo", label: "Arquivo de fechamentos", type: "view" },
+      { id: "arquivo", label: "Documentos publicados", type: "view" },
       { id: "configuracao", label: "Configuração da rede", type: "view" },
       { id: "parametros", label: "Parâmetros e custos", type: "view" },
       { id: "auditoria", label: "Auditoria do motor financeiro", type: "view" },
@@ -103,7 +102,7 @@
     { label: "FINANCEIRO", items: [
       { icon: "receipt", label: "Contas a pagar e receber", tabs: [["#/parametros/contas", "Contas a pagar"], ["#/parametros/boleto", "Lançar boleto"], ["#/parametros/pagamentos", "Conciliação bancária"]] },
       { icon: "chart", label: "Resultado e fechamento", tabs: [["financeiro", "Resultado"], ["#/parametros/fechamento", "Fechamento do mês"], ["relatorios", "Relatórios"], ["arquivo", "Documentos publicados"]] },
-      { icon: "sliders", label: "Parâmetros e custos", tabs: [["#/parametros/carregador", "Por carregador"], ["#/parametros/matriz", "Custos centrais"], ["#/parametros/documentos", "Documentos"], ["#/parametros/cotas", "Cotas e impostos"], ["auditoria", "Auditoria do motor"]] }
+      { icon: "sliders", label: "Parâmetros e custos", tabs: [["configuracao", "Visão geral da rede"], ["#/parametros/carregador", "Por carregador"], ["#/parametros/matriz", "Custos centrais"], ["#/parametros/documentos", "Documentos"], ["#/parametros/cotas", "Cotas, impostos e rodadas"], ["auditoria", "Auditoria do motor"]] }
     ] },
     { label: "OBRAS", items: [
       { icon: "cone", label: "Obras e implantação", tabs: [["obras", "Obras e pendências"], ["tarefas", "Tarefas"], ["mapa", "Mapa de implantação"], ["engenharia", "Engenharia e concessionária"], ["analisadores", "Analisadores de energia"], ["mercado", "Mercado EV"]] }
@@ -115,9 +114,9 @@
     { label: "P3 · PRESTADORA", items: [
       { icon: "solar", label: "P3 Solar · gestão", tabs: [["p3", "P3 Solar · gestão"], ["#/seguros/p3", "Seguros e garantias"]] }
     ] },
-    // Preferências do aparelho (notificações): no fim do menu, fora do caminho do dia a dia.
+    // Preferências do aparelho (tema, sessão, notificações, dados locais): no fim do menu, fora do caminho do dia a dia.
     { label: "AJUSTES", items: [
-      { icon: "gear", label: "Ajustes", tabs: [["ajustes", "Ajustes · notificações no celular"]] }
+      { icon: "gear", label: "Ajustes", tabs: [["ajustes", "Ajustes"]] }
     ] }
   ];
   const tabHref = t => (t[0].startsWith("#/") ? t[0] : `#/${t[0]}`);
@@ -191,11 +190,12 @@
     return `<span class="delta ${cls}">${d > 0 ? "↗" : d < 0 ? "↘" : "•"} ${d >= 0 ? "+" : ""}${nf(1).format(d)}% <small>${esc(label)}</small></span>`;
   }
 
-  function kpi(label, value, sub = "", extra = "", cls = "") {
-    return `<article class="kpi ${cls}"><span class="k">${esc(label)}</span><strong class="v" title="${esc(String(value).replace(/<[^>]+>/g, ""))}">${value}</strong>${sub ? `<span class="s">${sub}</span>` : ""}${extra}</article>`;
+  // href (opcional) deixa o cartão inteiro clicável.
+  function kpi(label, value, sub = "", extra = "", cls = "", href = "") {
+    return `<article class="kpi ${cls}"${href ? goAttr(href) : ""}><span class="k">${esc(label)}</span><strong class="v" title="${esc(String(value).replace(/<[^>]+>/g, ""))}">${value}</strong>${sub ? `<span class="s">${sub}</span>` : ""}${extra}</article>`;
   }
-  function mini(label, value, sub = "", extra = "", cls = "") {
-    return `<div class="mini ${cls}"><span class="k">${esc(label)}</span><strong class="v" title="${esc(String(value).replace(/<[^>]+>/g, ""))}">${value}</strong>${sub ? `<span class="s">${sub}</span>` : ""}${extra}</div>`;
+  function mini(label, value, sub = "", extra = "", cls = "", href = "") {
+    return `<div class="mini ${cls}"${href ? goAttr(href) : ""}><span class="k">${esc(label)}</span><strong class="v" title="${esc(String(value).replace(/<[^>]+>/g, ""))}">${value}</strong>${sub ? `<span class="s">${sub}</span>` : ""}${extra}</div>`;
   }
 
   // ---------- gráficos ----------
@@ -349,6 +349,8 @@
       mark("tela2");
       updateBell();
       loadBankScheduled();
+      // Obras em segundo plano (a busca e os atalhos de obra passam a funcionar sem abrir o painel de obras antes).
+      setTimeout(() => { obras().catch(() => {}); }, 2500);
     } catch (err) {
       console.error(err);
       setStatus("Falha ao ler dados", "err");
@@ -477,10 +479,12 @@
     document.body.classList.remove("menu-open");
     // Menu: fica ativo o painel da tela atual; as telas irmãs aparecem como abas no topo.
     const hub = renderHubTabs(def.id);
-    document.querySelectorAll(".nav-item").forEach(a => a.classList.toggle("active", !!hub && a.dataset.hub === hub.key));
+    document.querySelectorAll(".nav-item").forEach(a => { const on = !!hub && a.dataset.hub === hub.key; a.classList.toggle("active", on); if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
     const cap = g => g.charAt(0) + g.slice(1).toLowerCase();
     $("#crumbGroup").textContent = hub ? (hub.hub.label === def.label ? cap(hub.group) : `${cap(hub.group)} / ${hub.hub.label}`) : cap(def.group);
     $("#crumbTitle").textContent = def.label;
+    // Nome da tela na aba do navegador e no histórico (voltar/avançar ficam legíveis).
+    document.title = `${def.label} · UBY Recharge`;
     $("#periodWrap").hidden = !(def.type === "view" && def.period);
     placePeriod();
     $("#view").hidden = false;
@@ -551,14 +555,73 @@
     document.body.appendChild(s);
   }
 
+  // Esqueleto da tela enquanto o motor lê a base (mostra o formato do que vem, em vez de só um círculo girando).
   function loadingMarkup() {
-    return `<div class="loading"><div class="spinner"></div><h2>Conectando à base real</h2>
-      <p>O motor de cálculo está lendo obras, sessões e resumos no Supabase. Na primeira abertura isso leva alguns segundos; depois o mês atual fica em cache.</p></div>`;
+    const card = '<div class="sk sk-card"><i class="sk-line w40"></i><i class="sk-line big w70"></i><i class="sk-line w55"></i></div>';
+    return `<div class="sk-wrap" role="status" aria-live="polite">
+      <div class="sk-head"><div class="spinner"></div><div><h2>Conectando à base real</h2>
+      <p>Lendo obras, sessões e resumos no Supabase. Na primeira abertura leva alguns segundos; depois o mês atual fica guardado no aparelho.</p></div></div>
+      <div class="sk-grid">${card.repeat(4)}</div>
+      <div class="sk sk-block"></div>
+      <div class="sk-grid two"><div class="sk sk-block sm"></div><div class="sk sk-block sm"></div></div></div>`;
   }
 
   function renderError(err) {
     $("#view").innerHTML = `<div class="loading"><h2>Não foi possível ler os dados</h2><p>${esc(err.message || err)}</p>
       <p>Confira a conexão com a internet e se o login ainda é válido.</p><div><a class="btn primary" href="login.html">Entrar novamente</a> <button class="btn" onclick="location.reload()">Tentar de novo</button></div></div>`;
+  }
+
+  // ---------- valores sempre inteiros nos cartões ----------
+  // Um valor grande (ex.: "R$ 21.012,09") num cartão estreito era cortado com "…". Agora a letra
+  // diminui só o necessário (até 62%) para o número caber inteiro; abaixo disso segue o "…" com o valor no title.
+  let fitQueued = false;
+  function fitValues() {
+    fitQueued = false;
+    const els = [...document.querySelectorAll("#view .kpi .v, #view .mini .v")];
+    if (!els.length) return;
+    els.forEach(el => { if (el.dataset.fit) { el.style.fontSize = ""; delete el.dataset.fit; } });
+    const sizes = els.map(el => (el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 0 ? [el, el.clientWidth / el.scrollWidth, parseFloat(getComputedStyle(el).fontSize)] : null));
+    sizes.forEach(x => {
+      if (!x) return;
+      const [el, ratio, base] = x;
+      el.style.fontSize = `${Math.max(base * 0.62, Math.floor(base * ratio * 10) / 10).toFixed(1)}px`;
+      el.dataset.fit = "1";
+    });
+  }
+  function queueFit() { if (fitQueued) return; fitQueued = true; requestAnimationFrame(fitValues); }
+  function wireFit() {
+    const view = $("#view");
+    if (!view || !window.MutationObserver) return;
+    new MutationObserver(queueFit).observe(view, { childList: true, subtree: true });
+    window.addEventListener("resize", queueFit);
+    document.fonts?.ready?.then(queueFit);
+  }
+
+  // ---------- aviso rápido (toast) e voltar ao topo ----------
+  // UBY.toast("Copiado") · UBY.toast("Não deu para salvar", "err") · tipos: ok (padrão), warn, err.
+  function toast(message, kind = "ok", ms = 3200) {
+    let box = document.getElementById("ubyToasts");
+    if (!box) { box = document.createElement("div"); box.id = "ubyToasts"; box.className = "uby-toasts"; box.setAttribute("role", "status"); box.setAttribute("aria-live", "polite"); document.body.appendChild(box); }
+    const el = document.createElement("div");
+    el.className = `uby-toast ${kind}`;
+    el.textContent = String(message ?? "");
+    box.appendChild(el);
+    requestAnimationFrame(() => el.classList.add("show"));
+    const out = () => { el.classList.remove("show"); setTimeout(() => el.remove(), 260); };
+    el.onclick = out;
+    setTimeout(out, ms);
+    return el;
+  }
+  function wireTopButton() {
+    const btn = document.createElement("button");
+    btn.type = "button"; btn.className = "to-top"; btn.title = "Voltar ao topo"; btn.setAttribute("aria-label", "Voltar ao topo"); btn.textContent = "↑"; btn.hidden = true;
+    btn.onclick = () => window.scrollTo({ top: 0, behavior: window.UBY_FX?.reduced?.() ? "auto" : "smooth" });
+    document.body.appendChild(btn);
+    let tick = false;
+    window.addEventListener("scroll", () => {
+      if (tick) return; tick = true;
+      requestAnimationFrame(() => { tick = false; btn.hidden = window.scrollY < 900; });
+    }, { passive: true });
   }
 
   // ---------- início ----------
@@ -593,6 +656,9 @@
       state.period = value === "__acc__" ? "" : (value === state.months.at(-1) ? undefined : value);
       rerender();
     };
+    wireGo();
+    wireFit();
+    wireTopButton();
     window.addEventListener("hashchange", route);
     route();
     connect();
@@ -655,6 +721,52 @@
     return href ? `<a class="edit-link" href="${href}" title="Abrir o centro de custos deste carregador">${esc(label)}<span aria-hidden="true"> ↗</span></a>` : esc(label);
   };
 
-  window.UBY = { nav: NAV, routes: ROUTES, icon: ico, shortStation, start, checkCloudSession, state, fmt, esc, delta, kpi, mini, chart, baseChartOptions, PALETTE, data, periodArg, obras, obrasEdit, sha1, rerender, modelLabel, isUbyModel, stationHref, stationLink,
+  // ---------- atalhos entre telas (um lugar só: toda tela liga ao mesmo detalhe) ----------
+  const unitHref = (workId, station) => workId && station ? `#/unidades/${encodeURIComponent(workId)}/${encodeURIComponent(station)}` : "#/unidades";
+  // Endereço da ficha sem dado pessoal: no lugar da chave do cliente (que traz nome ou e-mail)
+  // vai um código curto, que só a própria plataforma sabe desfazer com a lista de clientes aberta.
+  const clientCode = key => { let a = 2166136261, b = 5381; const t = String(key); for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); a = Math.imul(a ^ c, 16777619); b = (Math.imul(b, 33) + c) | 0; } return "~" + (a >>> 0).toString(36) + (b >>> 0).toString(36); };
+  let clientCodes = null, clientCodesAt = "";
+  const clientKey = token => {
+    const t = String(token || "");
+    if (t[0] !== "~") return t;
+    const stamp = `${state.status?.loadedAt || ""}|${state.full}`;
+    if (!clientCodes || clientCodesAt !== stamp) { clientCodes = new Map(); clientCodesAt = stamp; try { data("customerDirectory").list.forEach(c => clientCodes.set(clientCode(c.key), c.key)); } catch (_) {} }
+    return clientCodes.get(t) || "";
+  };
+  const clientHref = key => key ? `#/clientes/todos/${clientCode(key)}` : "#/clientes/todos";
+  const obraHref = (id, tab = "") => id ? `#/obras/obra/${encodeURIComponent(id)}${tab ? `/${tab}` : ""}` : "#/obras";
+  const jump = (href, label, title = "") => `<a class="jump" href="${esc(href)}"${title ? ` title="${esc(title)}"` : ""}>${label}</a>`;
+  const unitLink = (workId, station, label) => workId && station ? jump(unitHref(workId, station), label ?? esc(station), "Abrir este carregador") : (label ?? esc(station));
+  const clientLink = (key, label) => key ? jump(clientHref(key), label, "Abrir a ficha deste cliente") : label;
+  const obraLink = (id, label, tab = "") => id ? jump(obraHref(id, tab), label, "Abrir esta obra") : label;
+  // Cartão, linha ou bloco inteiro clicável: `<article class="kpi" ${UBY.goAttr("#/financeiro")}>`.
+  function goAttr(href, title = "") { return href ? ` data-go="${esc(href)}" tabindex="0" role="link"${title ? ` title="${esc(title)}"` : ""}` : ""; }
+  function wireGo() {
+    const inner = "a,button,input,select,textarea,label,summary,[contenteditable]";
+    const open = (el, ev) => {
+      const href = el.dataset.go;
+      if (!href) return;
+      if (ev.ctrlKey || ev.metaKey || ev.button === 1) { window.open(location.pathname + href, "_blank"); return; }
+      if (/^#\//.test(href)) location.hash = href; else location.href = href;
+    };
+    document.addEventListener("click", ev => {
+      const el = ev.target.closest?.("[data-go]");
+      if (!el || ev.defaultPrevented || el.closest(".sx")) return; // a busca trata os seus
+      const stop = ev.target.closest(inner);
+      if (stop && stop !== el && el.contains(stop)) return;
+      if (String(window.getSelection?.() || "").trim()) return; // selecionando texto não navega
+      open(el, ev);
+    });
+    document.addEventListener("keydown", ev => {
+      if (ev.key !== "Enter" && ev.key !== " ") return;
+      const el = ev.target;
+      if (!el?.matches?.("[data-go]") || el.matches("a,button,input,select,textarea")) return;
+      ev.preventDefault();
+      open(el, ev);
+    });
+  }
+
+  window.UBY = { toast, nightify, isNight, unitHref, unitLink, clientHref, clientKey, clientLink, obraHref, obraLink, goAttr, jump, nav: NAV, routes: ROUTES, icon: ico, shortStation, start, checkCloudSession, state, fmt, esc, delta, kpi, mini, chart, baseChartOptions, PALETTE, data, periodArg, obras, obrasEdit, sha1, rerender, modelLabel, isUbyModel, stationHref, stationLink,
     register: (id, view) => { VIEWS[id] = view; }, go: hash => { location.hash = hash; }, ROUTES };
 })();

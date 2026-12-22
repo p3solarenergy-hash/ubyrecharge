@@ -122,7 +122,7 @@
         if (p.daysSince > typical && p.daysSince <= c.lostAfterDays) {
           const v = p.monthlyValue;
           items.push({ ...base, id: `sumiu-${p.key}`, type: "sumiu", level: v >= c.valueUrgent ? "critico" : v >= c.valueAttention ? "atencao" : "info", monthlyValue: v, kwhAtRisk: p.monthlyKwh,
-            title: `Sem recarga há ${p.daysSince} dias`, reason: `Costumava voltar a cada ${p.medianGap != null ? Math.max(1, Math.round(p.medianGap)) : "—"} dia(s); ${p.n} recargas no histórico.`,
+            title: `Sem recarga há ${p.daysSince} dias`, reason: p.medianGap != null ? `Costumava voltar a cada ${Math.max(1, Math.round(p.medianGap))} dia(s); ${p.n} recargas no histórico.` : `${p.n} recarga(s) no histórico, sem intervalo típico ainda.`,
             suggest: "Mensagem de reativação; conferir se não trocou de cadastro." });
         } else if (p.daysSince > c.lostAfterDays && p.monthlyValue >= c.valueAttention) {
           items.push({ ...base, id: `perdido-${p.key}`, type: "perdido", level: "info", monthlyValue: p.monthlyValue, kwhAtRisk: p.monthlyKwh,

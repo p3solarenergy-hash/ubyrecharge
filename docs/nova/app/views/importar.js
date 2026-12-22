@@ -69,7 +69,10 @@
   function files(w) {
     let list = [];
     try { list = w.eval("loadedFiles") || []; } catch (_) {}
-    return list.map(f => ({ name: f.name, month: f.month || "", mode: f.importMode || "merge", platform: f.sourcePlatform || "", station: f.station || "", importedAt: f.importedAt || "" }))
+    // Recargas que cada planilha deixou na base (mesma ligação que o motor usa: chave do arquivo ou, nas antigas, o nome).
+    const count = new Map();
+    try { (w.eval("allCharges") || []).forEach(c => { const k = c._fileKey ? `k:${c._fileKey}` : `n:${c._file || ""}`; count.set(k, (count.get(k) || 0) + 1); }); } catch (_) {}
+    return list.map(f => ({ name: f.name, month: f.month || "", mode: f.importMode || "merge", platform: f.sourcePlatform || "", station: f.station || "", rows: count.get(f.fileKey ? `k:${f.fileKey}` : `n:${f.name}`) || 0, importedAt: f.importedAt || "" }))
       .sort((a, b) => String(b.importedAt).localeCompare(String(a.importedAt)));
   }
 
@@ -530,6 +533,55 @@
     };
   }
 
+  // ---- Situação da base por carregador + atalhos para ver o resultado -----------
+  let netCache = null;
+  function network() {
+    try { netCache = UBY.data("networkConfig") || netCache || []; } catch (_) { netCache = netCache || []; }
+    return netCache;
+  }
+  // Carregador (página de detalhe) de uma obra; com vários na mesma obra, casa pelo nome do Local da planilha.
+  function unitOf(w, workId, local) {
+    const rows = network().filter(r => String(r.workId) === String(workId));
+    if (rows.length < 2) return rows[0] || null;
+    const k = local ? localKey(w, local) : "";
+    return rows.find(r => k && localKey(w, r.station) === k) || null;
+  }
+  const seeUnit = (w, workId, local) => {
+    const u = unitOf(w, workId, local);
+    return u ? UBY.jump(UBY.unitHref(u.workId, u.station), "ver o carregador →", `Abrir ${u.station}`) : UBY.jump("#/unidades", "ver os carregadores →");
+  };
+  // Dias de calendário (não blocos de 24 h): recarga de ontem à noite é "ontem", não "hoje".
+  const daysAgo = d => { const t = new Date(d); if (!Number.isFinite(t.getTime())) return null; const a = new Date(); a.setHours(0, 0, 0, 0); t.setHours(0, 0, 0, 0); return Math.max(0, Math.round((a - t) / 86400000)); };
+  const agoText = n => n === null ? "" : n === 0 ? "hoje" : n === 1 ? "ontem" : `há ${n} dias`;
+  // Um cartão por carregador: quando foi a última recarga que está na base e a última planilha da obra.
+  // Clicar no cartão escolhe a obra para importar; o nome abre a página do carregador.
+  function freshSection(w, works) {
+    const rows = network();
+    if (!rows.length) return "";
+    let recs = {};
+    try { recs = w.eval("allRechargeRecords") || {}; } catch (_) {}
+    const lastFile = id => (recs[id]?.files || []).reduce((m, f) => (f.importedAt && f.importedAt > m ? f.importedAt : m), "");
+    const list = rows.map(r => ({ r, days: r.lastDate ? daysAgo(r.lastDate) : null, file: lastFile(r.workId) }))
+      .sort((a, b) => Number(!!b.r.included) - Number(!!a.r.included) || (b.days ?? 9999) - (a.days ?? 9999));
+    const late = list.filter(x => x.r.included && (x.days === null || x.days > 2)).length;
+    const cards = list.map(({ r, days, file }) => {
+      const cls = days === null ? "neutral" : days <= 2 ? "ok" : days <= 7 ? "warn" : "bad";
+      const label = days === null ? "sem recargas" : days <= 2 ? "em dia" : `${days} dias sem recarga nova`;
+      const can = works.some(x => x.id === String(r.workId));
+      return `<article class="imp-fresh ${cls}${String(r.workId) === ui.work ? " sel" : ""}"${can ? UBY.goAttr(`#/importar/${encodeURIComponent(r.workId)}`, "Escolher esta obra para importar") : ""}>
+        <div class="imp-fresh-top">${UBY.unitLink(r.workId, r.station, `<strong>${esc(UBY.shortStation(r.station))}</strong>`)}<span class="badge ${cls}">${label}</span></div>
+        <small>Última recarga na base: ${r.lastDate ? `<b>${fmt.dt(r.lastDate)}</b> · ${agoText(days)}` : "<b>nenhuma</b>"}</small>
+        <small>Última planilha da obra: ${file ? `<b>${fmt.dt(file)}</b> · ${agoText(daysAgo(file))}` : "<b>—</b>"}</small>
+        ${r.included ? "" : `<small class="imp-fresh-out">fora da operação UBY</small>`}
+      </article>`;
+    }).join("");
+    return `<section class="section" style="margin-bottom:18px">
+      <div class="section-head"><div><p class="kicker">Situação da base</p><h2>${late ? `${late} ${late === 1 ? "carregador da operação UBY está" : "carregadores da operação UBY estão"} há mais de 2 dias sem recarga nova` : "Todos os carregadores da operação UBY estão em dia"}</h2>
+        <p>Sem recarga nova pode ser planilha que falta importar ou carregador parado: confira o carregador. Clique no cartão para escolher a obra e importar.</p></div></div>
+      <div class="imp-fresh-grid">${cards}</div>
+    </section>`;
+  }
+
   function autoSection(works) {
     const a = ui.auto, label = id => works.find(x => x.id === id)?.label || "";
     const badge = g => g.status === "ok" ? `<span class="badge ok">importado</span>`
@@ -544,12 +596,12 @@
         <td>${g.status === "pronto" ? `<select class="select" data-auto-work="${i}" style="min-width:180px"><option value="">— escolher obra —</option>${works.map(x => `<option value="${esc(x.id)}" ${x.id === g.workId ? "selected" : ""}>${esc(x.label)}</option>`).join("")}</select>` : esc(label(g.workId) || "—")}${g.how ? `<br><small style="white-space:normal;color:${g.workId ? "var(--uby-muted)" : "var(--uby-red)"}">${g.auto ? "✓ " : ""}${esc(g.how)}</small>` : ""}</td>
         <td>${g.status === "pronto" && !g.month ? `<input class="select" type="month" data-auto-month="${i}">` : esc(g.month ? monthName(g.month) : "—")}</td>
         <td class="num">${g.charges}</td><td class="num">${fmt.kwh(g.energy)}</td><td class="num">${fmt.brl(g.revenue)}</td>
-        <td>${badge(g)}${g.msg ? `<br><small style="white-space:normal">${esc(g.msg)}</small>` : ""}</td>
+        <td>${badge(g)}${g.msg ? `<br><small style="white-space:normal">${esc(g.msg)}</small>` : ""}${["ok", "igual"].includes(g.status) ? `<br><small>${seeUnit(W, g.workId, g.local)}</small>` : ""}</td>
         <td>${g.status === "pronto" ? `<button class="btn" data-auto-skip="${i}" title="Não importar esta linha">✕</button>` : ""}</td></tr>`).join("");
     return `<section class="section" style="margin-bottom:18px">
-      <div class="section-head"><div><p class="kicker">Automático · plataformas</p><h2>Importação automática (Spott, Move e Raio)</h2>
-        <p>Arraste de uma vez as listas de transações da Spott (um arquivo por local ou um com todos) o relatório de recargas da Move (um arquivo com todas as estações) e o relatório de fechamento da Raio, ou busque o mês da Move direto pela API. A plataforma separa por Local/Estação e mês, identifica a obra de cada um, mostra o resumo e importa tudo em "Consolidar" (sem duplicar recargas).</p></div></div>
-      <label id="autoDrop" style="display:grid;place-items:center;gap:6px;padding:26px 16px;border:2px dashed var(--uby-green);border-radius:12px;background:var(--uby-surface-soft);cursor:pointer;text-align:center;${a.running ? "opacity:.5;pointer-events:none" : ""}">
+      <div class="section-head"><div><p class="kicker">Automático · Spott, Move e Raio</p><h2>Importação automática</h2>
+        <p>Arraste de uma vez as listas de transações da Spott (um arquivo por local ou um com todos), o relatório de recargas da Move (um arquivo com todas as estações) e o relatório de fechamento da Raio. Ou busque o mês da Move direto, sem baixar arquivo. A plataforma separa por carregador e mês, identifica a obra de cada um, mostra o resumo e só grava quando você confirmar, sem duplicar recargas.</p></div></div>
+      <label id="autoDrop" class="imp-drop main" style="${a.running ? "opacity:.5;pointer-events:none" : ""}">
         <span style="font-size:24px">⇪</span><strong>Arraste aqui os arquivos da Spott, da Move e da Raio</strong><small>.xlsx, .xls ou .csv · pode soltar vários de uma vez</small>
         <input type="file" id="autoFile" accept=".xlsx,.xls,.csv" multiple hidden>
       </label>
@@ -557,7 +609,7 @@
         <strong style="font-size:12px">Ou direto da Move, sem baixar arquivo:</strong>
         <input class="select" type="month" id="moveMonth" value="${esc(ui.move.month)}" max="${esc(spMonth())}" ${a.running || ui.move.busy ? "disabled" : ""}>
         <button class="btn" id="moveFetch" ${a.running || ui.move.busy || ui.move.status?.configured === false ? "disabled" : ""}>${ui.move.busy ? "Buscando na Move…" : "Buscar recargas da Move"}</button>
-        <small id="moveState" style="color:var(--uby-muted)">API da Move: ${esc(moveStateText())}</small>
+        <small id="moveState" style="color:var(--uby-muted)">Conexão com a Move: ${esc(moveStateText())}</small>
       </div>
       ${a.errors.map(e => `<div class="note" style="margin-top:10px">${esc(e)}</div>`).join("")}
       ${a.groups.length ? `<div class="table-wrap" style="margin-top:12px"><table><thead><tr><th>Local / Estação</th><th>Obra</th><th>Mês</th><th class="num">Recargas</th><th class="num">Energia</th><th class="num">Valor</th><th>Situação</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
@@ -599,22 +651,24 @@
     const undoVisible = est.undo, monthVisible = est.hasData;
     target.innerHTML = `
       <div class="hero"><div><p class="eyebrow">Entrada de dados</p><h1>Importar planilhas</h1>
-        <p class="lead">Planilhas de recargas das plataformas (Spott, Raio, Move, Go Grid) e cadastro de clientes, direto na plataforma nova. Mesmo motor de importação da plataforma atual: elimina duplicadas, guarda histórico e permite desfazer.</p></div>
-        <div class="callout" style="border-left-color:var(--uby-red);background:var(--uby-red-soft)"><strong>Grava na base real</strong><small>A mesma base da plataforma atual. ${ui.returnTo ? `Depois de importar, você volta para <a href="${esc(ui.returnTo)}">${esc(ui.returnLabel || "a página do carregador")}</a> com os números atualizados.` : `Depois de importar, clique em "Atualizar painéis" para ver os números novos no Comando, Unidades e Financeiro.`}</small></div></div>
+        <p class="lead">Planilhas de recargas (Spott, Move, Raio e Go Grid) e o cadastro de clientes. A importação elimina recargas repetidas, guarda uma versão da base antes de gravar e permite desfazer.</p></div>
+        <div class="callout imp-real"><strong>Grava na base real</strong><small>${ui.returnTo ? `Depois de importar, você volta para <a href="${esc(ui.returnTo)}">${esc(ui.returnLabel || "a página do carregador")}</a> com os números atualizados.` : `Depois de importar, os painéis se atualizam sozinhos. Confira o resultado em ${UBY.jump("#/comando", "Comando da rede")}, ${UBY.jump("#/unidades", "Carregadores")} ou ${UBY.jump("#/financeiro", "Resultado")}.`}</small></div></div>
       ${ui.returnTo ? `<p style="margin:-6px 0 14px"><a href="${esc(ui.returnTo)}" style="font-weight:800;font-size:12px">← Voltar para ${esc(ui.returnLabel || "a estação")}</a></p>` : ""}
       ${ui.workNotFound ? `<div class="note" style="margin-bottom:14px">A obra desta estação não aparece na lista de importação. Escolha a obra correta abaixo.</div>` : ""}
+
+      ${freshSection(w, works)}
 
       ${autoSection(works)}
 
       <div class="split" style="margin-bottom:18px">
         <section class="section" style="margin:0">
-          <div class="section-head"><div><p class="kicker">1 · Recargas</p><h2>Planilha de recargas</h2><p>Escolha a obra, o mês e o modo. Depois arraste ou selecione o arquivo.</p></div></div>
+          <div class="section-head"><div><p class="kicker">Manual · uma obra por vez</p><h2>Planilha de recargas</h2><p>Para Go Grid, ou para substituir um mês inteiro. Escolha a obra, o mês e o modo; depois arraste ou selecione o arquivo.</p></div></div>
           <div class="imp-fields">
             <label class="mini imp-field"><span class="k">Obra / estação</span><select class="select" id="impWork" title="${esc(works.find(x => x.id === ui.work)?.label || "")}">${works.map(x => `<option value="${esc(x.id)}" ${x.id === ui.work ? "selected" : ""}>${esc(x.label)}</option>`).join("")}</select></label>
             <label class="mini imp-field"><span class="k">Mês da planilha</span><input class="select" type="month" id="impMonth" value="${esc(ui.month)}"></label>
             <label class="mini imp-field"><span class="k">Modo</span><select class="select" id="impMode"><option value="merge" ${ui.mode === "merge" ? "selected" : ""}>Consolidar no mês</option><option value="replace" ${ui.mode === "replace" ? "selected" : ""}>Substituir mês completo</option></select></label>
           </div>
-          <label id="impDrop" style="display:grid;place-items:center;gap:6px;padding:34px 16px;border:2px dashed var(--uby-line-strong);border-radius:12px;background:var(--uby-surface-soft);cursor:pointer;text-align:center">
+          <label id="impDrop" class="imp-drop" style="padding:34px 16px">
             <span style="font-size:26px">⇪</span>
             <strong>Arraste a planilha aqui ou clique para selecionar</strong>
             <small>.xlsx, .xls ou .csv exportado da plataforma de recarga. Consolidar soma vários carregadores no mês; substituir é para o fechamento completo.</small>
@@ -624,28 +678,32 @@
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
             ${undoVisible ? `<button class="btn" id="impUndo">Desfazer última planilha</button>` : ""}
             ${monthVisible ? `<button class="btn" id="impClearMonth">Excluir mês selecionado</button>` : ""}
-            <a class="btn link-btn" href="#/backups">Histórico de backups e restauração</a>
+            <a class="btn link-btn" href="#/backups/recargas/${encodeURIComponent(ui.work)}" title="Versões guardadas desta obra, para restaurar">Versões guardadas desta obra</a>
             <button class="btn primary" id="impRefresh">Atualizar painéis</button>
           </div>
         </section>
         <section class="section" style="margin:0">
-          <div class="section-head"><div><p class="kicker">2 · Clientes</p><h2>Cadastro de clientes</h2><p>Automático: todo motorista que aparece nas recargas importadas (Spott, Move, Raio) já entra no cadastro, e no fim do dia a importação automática confere todas as obras. O botão abaixo é só para forçar agora. A planilha de clientes da Spott é opcional, só para completar CPF/telefone. Só clientes novos entram; os existentes ficam preservados.</p></div></div>
+          <div class="section-head"><div><p class="kicker">Clientes</p><h2>Cadastro de clientes</h2><p>Automático: todo motorista que aparece nas recargas importadas (Spott, Move, Raio) já entra no cadastro, e no fim do dia a importação automática confere todas as obras. O botão abaixo é só para forçar agora. A planilha de clientes da Spott é opcional, só para completar CPF/telefone. Só clientes novos entram; os existentes ficam preservados.</p></div></div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
             <button class="btn" id="cliFromCharges">Cadastrar clientes de todas as recargas já importadas</button>
             <small id="cliFromChargesState" style="color:var(--uby-muted)"></small>
           </div>
-          <label id="cliDrop" style="display:grid;place-items:center;gap:6px;padding:26px 16px;border:2px dashed var(--uby-line-strong);border-radius:12px;background:var(--uby-surface-soft);cursor:pointer;text-align:center">
+          <label id="cliDrop" class="imp-drop">
             <span style="font-size:22px">⇪</span><strong>Arraste ou selecione a planilha de clientes</strong><small>.csv, .xlsx ou .xls</small>
             <input type="file" id="cliFile" accept=".csv,.xlsx,.xls" multiple hidden>
           </label>
+          <p style="margin:10px 0 0;font-size:11.5px">${UBY.jump("#/clientes/cadastro", "Ver o cadastro oficial de clientes →")}</p>
           <h3 style="margin:16px 0 8px">Registro desta sessão</h3>
-          <div class="list">${ui.log.map(l => `<div class="list-row" style="display:block;white-space:normal"><small style="color:var(--uby-muted)">${fmt.dt(l.at)}</small><div><span class="badge ${l.cls}">${l.cls === "ok" ? "ok" : l.cls === "bad" ? "atenção" : "info"}</span> ${esc(l.msg)}</div></div>`).join("") || `<div class="note">Nenhuma importação feita nesta sessão.</div>`}</div>
+          ${ui.log.some(l => l.cls === "ok") ? `<p class="imp-see">Ver o resultado: ${UBY.jump("#/comando", "Comando da rede")} · ${seeUnit(w, ui.work, "")} · ${UBY.jump("#/clientes/todos", "Clientes")} · ${UBY.jump("#/financeiro", "Resultado")}</p>` : ""}
+          <div class="list">${ui.log.map(l => `<div class="list-row" style="display:block;white-space:normal"><small style="color:var(--uby-muted)">${fmt.dt(l.at)}</small><div><span class="badge ${l.cls}">${l.cls === "ok" ? "ok" : l.cls === "bad" ? "atenção" : "info"}</span> ${esc(l.msg)}</div></div>`).join("") || `<div class="note">Nenhuma importação feita desde que você abriu a plataforma. O que for importado agora aparece aqui, com o resultado de cada arquivo.</div>`}</div>
         </section>
       </div>
 
-      <section class="section"><div class="section-head"><div><p class="kicker">Base desta obra</p><h2>Planilhas já importadas (${list.length})</h2></div></div>
-        <div class="table-wrap" style="max-height:360px"><table><thead><tr><th>Arquivo</th><th>Mês</th><th>Modo</th><th>Plataforma</th><th>Estação</th><th>Importado em</th></tr></thead>
-          <tbody>${list.map(f => `<tr><td><strong>${esc(f.name)}</strong></td><td>${esc(f.month || "—")}</td><td>${f.mode === "replace" ? "Substituir" : "Consolidar"}</td><td>${esc(f.platform || "—")}</td><td>${esc(f.station || "—")}</td><td>${f.importedAt ? fmt.dt(f.importedAt) : "—"}</td></tr>`).join("") || `<tr><td colspan="6" class="empty">Nenhuma planilha registrada para esta obra.</td></tr>`}</tbody></table></div>
+      <section class="section"><div class="section-head"><div><p class="kicker">Histórico · ${esc(works.find(x => x.id === ui.work)?.label || "obra escolhida")}</p><h2>Planilhas já importadas nesta obra (${list.length})</h2>
+          <p>Da mais recente para a mais antiga. Para ver outra obra, troque em “Obra / estação” acima ou clique num cartão da situação da base.</p></div>
+          <div class="meta">${seeUnit(w, ui.work, "")}</div></div>
+        <div class="table-wrap imp-files" style="max-height:420px"><table><thead><tr><th>Importado em</th><th>Arquivo</th><th>Mês</th><th>Carregador na planilha</th><th class="num" title="Recargas desta planilha que estão hoje na base (repetidas de outra planilha não contam duas vezes)">Recargas na base</th><th>Modo</th></tr></thead>
+          <tbody>${list.map(f => `<tr><td>${f.importedAt ? `<strong>${fmt.dt(f.importedAt)}</strong><small>${agoText(daysAgo(f.importedAt))}</small>` : "—"}</td><td class="imp-fname">${esc(f.name)}</td><td>${/^\d{4}-\d{2}$/.test(f.month) ? esc(monthName(f.month)) : esc(f.month || "—")}</td><td>${esc(f.station || "—")}</td><td class="num">${f.rows ? fmt.int(f.rows) : "—"}</td><td>${f.mode === "replace" ? `<span class="badge warn">substituiu o mês</span>` : "Consolidar"}</td></tr>`).join("") || `<tr><td colspan="6" class="empty">Nenhuma planilha registrada para esta obra. Arraste a primeira na importação automática, no topo desta tela.</td></tr>`}</tbody></table></div>
       </section>`;
     paintStatus(target, w);
 
@@ -808,7 +866,7 @@
         .finally(() => {
           ui.move.checking = false;
           const st = document.getElementById("moveState"), btn = document.getElementById("moveFetch");
-          if (st) st.textContent = `API da Move: ${moveStateText()}`;
+          if (st) st.textContent = `Conexão com a Move: ${moveStateText()}`;
           if (btn && ui.move.status?.configured === false) btn.disabled = true;
         });
     }

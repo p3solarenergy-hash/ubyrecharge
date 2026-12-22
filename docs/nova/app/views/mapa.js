@@ -5,7 +5,7 @@
   const MAP_KEY = "uby-mapa-implantacao-v1";
   const STATUS_OVERRIDES = { malassise: "Concluida" };
   const ROUNDS = ["1ª Rodada", "1ª e 2ª Rodadas", "2ª Rodada", "Próximas Rodadas", "Frente de expansão"];
-  let points = null, leafletReady = null, selectedId = "", error = null;
+  let points = null, leafletReady = null, selectedId = "", error = null, mapOff = "", lastHash = "", liveMap = null;
 
   // Pontos do mapa (antes lidos de dentro da página antiga; agora dado próprio da plataforma).
   async function loadPoints() {
@@ -51,7 +51,12 @@
 
   const workStatus = w => STATUS_OVERRIDES[w?.id] || w?.status || "Prospecção / Estudo";
   const isDone = w => /conclu|operac[aã]o|ativo/i.test(workStatus(w));
-  const colorFor = (p, w) => w ? (isDone(w) ? "#187457" : "#3d6f8e") : ({ "1ª e 2ª Rodadas": "#77637d", "Próximas Rodadas": "#b98527", "Frente de expansão": "#8a9690", "1ª Rodada": "#173c30" }[p.round] || "#3d6f8e");
+  // Cores dos pontos pelas variáveis do tema (claro e night), com a cor antiga de reserva.
+  const cssVar = (name, fallback) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+  const palette = () => ({ done: cssVar("--uby-green", "#187457"), doing: cssVar("--uby-blue", "#3d6f8e"), r1: cssVar("--uby-forest", "#173c30"), r12: cssVar("--uby-purple", "#77637d"),
+    next: cssVar("--uby-amber", "#b98527"), front: cssVar("--uby-muted", "#8a9690"), ring: cssVar("--uby-surface", "#fff"), sel: cssVar("--uby-citrus", "#c6d449") });
+  const colorFor = (p, w, c) => w ? (isDone(w) ? c.done : c.doing) : ({ "1ª e 2ª Rodadas": c.r12, "2ª Rodada": c.r12, "Próximas Rodadas": c.next, "Frente de expansão": c.front, "1ª Rodada": c.r1 }[p.round] || c.doing);
+  const etapa = v => String(v || "").replace(/Concluida/g, "Concluída");
 
   function links(works) {
     let local = {};
@@ -62,15 +67,30 @@
     return byPoint;
   }
 
-  function render(target) {
+  // Ponto mais provável de uma obra que ainda não tem vínculo (pelo nome), só como sugestão.
+  const suggestWork = (p, works) => UBY.obrasLinks?.workOfName(p.name, works) || null;
+
+  function render(target, params = []) {
     if (!points && !error) {
       target.innerHTML = `<div class="loading"><div class="spinner"></div><h2>Montando o mapa</h2></div>`;
-      Promise.all([loadPoints(), loadLeaflet(), UBY.obras()]).then(([p]) => { points = p; }).catch(err => { error = err.message; })
-        .finally(() => { if (location.hash.startsWith("#/mapa") && !location.hash.startsWith("#/mapa-")) render(target); });
+      // Sem a biblioteca do mapa (sem internet para ela) a tela continua: lista, vínculos e atalhos funcionam.
+      Promise.all([loadPoints(), loadLeaflet().catch(err => { mapOff = err.message; leafletReady = null; }), UBY.obras()]).then(([p]) => { points = p; }).catch(err => { error = err.message; })
+        .finally(() => { if (location.hash.startsWith("#/mapa") && !location.hash.startsWith("#/mapa-")) render(target, params); });
       return;
     }
-    if (error) { target.innerHTML = `<div class="loading"><h2>Não foi possível montar o mapa</h2><p>${esc(error)}</p></div>`; return; }
-    UBY.obras().then(({ data }) => draw(target, data.works));
+    if (error) { target.innerHTML = `<div class="loading"><h2>Não foi possível montar o mapa</h2><p>${esc(error)}</p><button class="btn" onclick="location.reload()">Tentar de novo</button></div>`; return; }
+    UBY.obras().then(({ data }) => {
+      // Atalhos: #/mapa/<ponto> abre o ponto; #/mapa/obra/<obra> abre o ponto vinculado (ou o mais provável) daquela obra.
+      if (location.hash !== lastHash) {
+        lastHash = location.hash;
+        if (params[0] === "obra" && params[1]) {
+          const byPoint = links(data.works);
+          const hit = points.find(p => String(byPoint[p.id]?.id) === String(params[1])) || points.find(p => !byPoint[p.id] && String(suggestWork(p, data.works)?.id) === String(params[1]));
+          if (hit) selectedId = hit.id;
+        } else if (params[0] && points.some(p => p.id === params[0])) selectedId = params[0];
+      }
+      draw(target, data.works);
+    });
   }
 
   function draw(target, works) {
@@ -84,40 +104,48 @@
     const sel = points.find(p => p.id === selectedId);
     const selWork = sel ? byPoint[sel.id] : null;
     const selPerf = selWork ? perf(selWork) : null;
+    const c = palette();
+    const stationsOf = w => stations.filter(s => String(s.workId) === String(w.id) && s.sessions);
+    const selSuggest = sel && !selWork ? suggestWork(sel, works) : null;
+    const selSts = selWork ? stationsOf(selWork) : [];
+    const noLink = points.length - linked.length;
 
     target.innerHTML = `
       <div class="hero"><div><p class="eyebrow">Gestão de obras</p><h1>Mapa de implantação</h1>
         <p class="lead">Rodadas de implantação, próximas áreas e frentes de expansão, com a situação da obra vinculada e o desempenho de quem já opera.</p></div>
-        <div class="callout"><strong>${points.length} pontos · ${linked.length} vinculados a obras · ${done.length} em operação</strong><small>Clique num ponto para ver a obra e vincular ou trocar o vínculo.</small></div></div>
+        <div class="callout"><strong>${points.length} pontos · ${linked.length} vinculados a obras · ${done.length} em operação</strong><small>Clique num ponto para ver a obra, o carregador e vincular ou trocar o vínculo.${noLink ? ` ${noLink} ponto(s) ainda sem obra vinculada.` : ""}</small></div></div>
       <div class="split" style="grid-template-columns:minmax(0,1.6fr) minmax(280px,.8fr);margin-bottom:18px">
-        <section class="section" style="padding:0;overflow:hidden;margin:0"><div id="ubyMap" style="height:620px"></div></section>
+        <section class="section" style="padding:0;overflow:hidden;margin:0"><div id="ubyMap" style="height:620px">${window.L ? "" : `<div class="map-off"><div><strong>O desenho do mapa não carregou</strong><br>${esc(mapOff || "Confira a internet.")} A lista de pontos abaixo funciona normalmente.</div></div>`}</div></section>
         <section class="section" style="margin:0">
           ${sel ? `<p class="kicker">${esc(sel.round)}</p><h2>${esc(sel.name)}</h2><p style="margin:4px 0 10px;font-size:11.5px">${esc(sel.note)}</p>
-            ${selWork ? `<div class="list"><div class="list-row"><span>Obra vinculada</span><strong>${esc(selWork.nome)}</strong></div>
-              <div class="list-row"><span>Situação</span><span class="badge ${isDone(selWork) ? "ok" : "warn"}">${esc(isDone(selWork) ? "Concluída" : workStatus(selWork))}</span></div>
-              ${!isDone(selWork) ? `<div class="list-row"><span>Avanço</span><strong>${selWork.pct}%</strong></div><div class="list-row"><span>Pendências críticas</span><strong>${selWork.crit}</strong></div>` : ""}
-              ${selPerf ? `<div class="list-row"><span>Faturamento ${esc(monthName)}</span><strong>${fmt.brl(selPerf.revenue)}</strong></div><div class="list-row"><span>Ocupação</span><strong>${fmt.pct1(selPerf.occupancy)}</strong></div>` : ""}</div>
-              <p style="margin:10px 0 0"><a class="btn link-btn" href="#/obras/obra/${encodeURIComponent(selWork.id)}">Abrir obra →</a></p>`
-            : `<div class="note">Ainda sem obra vinculada.</div>`}
+            ${selWork ? `<div class="list"><div class="list-row ob-row"><span>Obra vinculada</span><strong>${UBY.obraLink(selWork.id, esc(selWork.nome))}</strong></div>
+              <div class="list-row ob-row"><span>Situação</span><span class="badge ${isDone(selWork) ? "ok" : "warn"}">${esc(isDone(selWork) ? "Concluída" : etapa(workStatus(selWork)))}</span></div>
+              ${!isDone(selWork) ? `<div class="list-row ob-row"><span>Avanço</span><strong>${selWork.pct}%</strong></div><div class="list-row ob-row"><span>Pendências críticas</span><strong>${selWork.crit}</strong></div>` : ""}
+              ${selPerf ? `<div class="list-row ob-row"><span>Faturamento ${esc(monthName)}</span><strong>${fmt.brl(selPerf.revenue)}</strong></div><div class="list-row ob-row"><span>Ocupação</span><strong>${fmt.pct1(selPerf.occupancy)}</strong></div>` : ""}</div>
+              <div style="display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0"><a class="btn link-btn" href="${UBY.obraHref(selWork.id)}">Abrir obra →</a>
+                ${selSts.map(st => `<a class="btn link-btn" href="${UBY.unitHref(selWork.id, st.station)}" title="Abrir o carregador em operação">⚡ ${esc(UBY.shortStation(st.station))} →</a><a class="btn link-btn" href="${UBY.stationHref(selWork.id, st.station)}" title="Centro de custos deste carregador">Financeiro →</a>`).join("")}
+                ${isDone(selWork) ? "" : `<a class="btn link-btn" href="#/engenharia/${encodeURIComponent(selWork.id)}">Concessionária →</a>`}</div>`
+            : `<div class="note">Ainda sem obra vinculada.${selSuggest ? ` Pelo nome, parece ser a obra <strong>${UBY.obraLink(selSuggest.id, esc(selSuggest.nome))}</strong>: ela já vem escolhida abaixo; confira e grave o vínculo.` : ""}</div>`}
             <div style="margin-top:12px"><label class="imp-field"><span class="k">${selWork ? "Trocar ou remover o vínculo" : "Vincular a uma obra"}</span>
-              <select class="select" id="mapBindWork" ${bind.busy ? "disabled" : ""}><option value="">Sem vínculo por enquanto</option>${works.slice().sort((a, b) => a.nome.localeCompare(b.nome)).map(w => `<option value="${esc(w.id)}" ${selWork && String(selWork.id) === String(w.id) ? "selected" : ""}>${esc(w.nome)} — ${esc(workStatus(w))}</option>`).join("")}</select></label>
+              <select class="select" id="mapBindWork" ${bind.busy ? "disabled" : ""}><option value="">Sem vínculo por enquanto</option>${works.slice().sort((a, b) => a.nome.localeCompare(b.nome)).map(w => `<option value="${esc(w.id)}" ${String((selWork || selSuggest)?.id) === String(w.id) ? "selected" : ""}>${esc(w.nome)} — ${esc(etapa(workStatus(w)))}</option>`).join("")}</select></label>
               <button class="btn primary" id="mapBindSave" style="margin-top:6px" ${bind.busy ? "disabled" : ""}>Gravar vínculo</button>
               ${bind.msg ? `<small style="display:block;margin-top:6px;color:${bind.bad ? "var(--uby-red)" : "var(--uby-muted)"}">${esc(bind.msg)}</small>` : ""}
               <small style="display:block;margin-top:6px;color:var(--uby-muted)">Obra nova para este ponto: crie em <a href="#/obras">Obras</a> (“Nova obra”) e depois vincule aqui.</small></div>
             <p style="margin:10px 0 0"><a href="#" id="mapClear" style="font-size:11px">ver legenda</a></p>`
           : `<p class="kicker">Legenda</p><h2>Clique num ponto</h2>
-            <div class="list" style="margin-top:10px">${[["#187457", "Obra vinculada e em operação"], ["#3d6f8e", "Obra vinculada em andamento"], ["#173c30", "1ª Rodada"], ["#77637d", "1ª e 2ª Rodadas"], ["#b98527", "Próximas Rodadas"], ["#8a9690", "Frente de expansão (local a definir)"]].map(([c, l]) => `<div class="list-row"><span style="display:flex;align-items:center;gap:8px"><i style="width:12px;height:12px;border-radius:50%;background:${c};display:inline-block"></i>${l}</span></div>`).join("")}</div>`}
+            <div class="list" style="margin-top:10px">${[[c.done, "Obra vinculada e em operação", linked.filter(p => isDone(byPoint[p.id])).length], [c.doing, "Obra vinculada em andamento", linked.filter(p => !isDone(byPoint[p.id])).length], ...[["1ª Rodada", c.r1, "1ª Rodada"], ["2ª Rodada", c.r12, "2ª Rodada (e 1ª e 2ª)"], ["Próximas Rodadas", c.next, "Próximas Rodadas"], ["Frente de expansão", c.front, "Frente de expansão (local a definir)"]].map(([r, col, l]) => [col, `${l} · sem obra`, points.filter(p => (p.round === r || (r === "2ª Rodada" && p.round === "1ª e 2ª Rodadas")) && !byPoint[p.id]).length])].map(([col, l, n]) => `<div class="list-row ob-row"><span style="display:flex;align-items:center;gap:8px"><i class="map-dot" style="background:${col}"></i>${l}</span><strong>${n}</strong></div>`).join("")}</div>
+            <p class="source-line" style="margin-top:10px">Os pontos são as áreas planejadas; a obra aparece quando o ponto é vinculado a ela.</p>`}
         </section>
       </div>
       <section class="section"><div class="section-head"><div><p class="kicker">Por rodada</p><h2>Pontos e obras</h2></div></div>
         <div class="table-wrap"><table><thead><tr><th>Ponto</th><th>Rodada</th><th>Local</th><th>Obra vinculada</th><th>Situação</th><th class="num">Avanço</th><th class="num">Faturamento ${esc(monthName)}</th></tr></thead>
           <tbody>${ROUNDS.flatMap(r => points.filter(p => p.round === r)).concat(points.filter(p => !ROUNDS.includes(p.round))).map(p => { const w = byPoint[p.id]; const pf = w ? perf(w) : null; return `<tr class="clickable" data-point="${esc(p.id)}">
             <td><strong>${esc(p.name)}</strong></td><td>${esc(p.round)}</td><td style="white-space:normal"><small style="color:var(--uby-muted)">${esc(p.note)}</small></td>
-            <td>${w ? esc(w.nome) : "—"}</td><td>${w ? `<span class="badge ${isDone(w) ? "ok" : "warn"}">${esc(isDone(w) ? "Concluída" : workStatus(w))}</span>` : '<span class="badge neutral">sem vínculo</span>'}</td>
-            <td class="num">${w ? (isDone(w) ? "100%" : `${w.pct}%`) : "—"}</td><td class="num">${pf ? fmt.brl(pf.revenue) : "—"}</td></tr>`; }).join("")}</tbody></table></div>
+            <td>${w ? UBY.obraLink(w.id, esc(w.nome)) : (sg => sg ? `<small style="color:var(--uby-muted)">provável: ${UBY.obraLink(sg.id, esc(sg.nome))}</small>` : "—")(suggestWork(p, works))}</td><td>${w ? `<span class="badge ${isDone(w) ? "ok" : "warn"}">${esc(isDone(w) ? "Concluída" : etapa(workStatus(w)))}</span>` : '<span class="badge neutral">sem vínculo</span>'}</td>
+            <td class="num">${w ? (isDone(w) ? "100%" : `${w.pct}%`) : "—"}</td><td class="num">${pf ? (st => st ? UBY.unitLink(w.id, st.station, fmt.brl(pf.revenue)) : fmt.brl(pf.revenue))(stationsOf(w)[0]) : "—"}</td></tr>`; }).join("")}</tbody></table></div>
       </section>`;
 
-    target.querySelectorAll("tr[data-point]").forEach(tr => tr.onclick = () => { selectedId = tr.dataset.point; draw(target, works); window.UBY_SCROLL_KEEP?.reset(); window.scrollTo({ top: 0, behavior: "smooth" }); });
+    target.querySelectorAll("tr[data-point]").forEach(tr => tr.onclick = ev => { if (ev.target.closest("a")) return; selectedId = tr.dataset.point; draw(target, works); window.UBY_SCROLL_KEEP?.reset(); window.scrollTo({ top: 0, behavior: "smooth" }); });
     const clr = target.querySelector("#mapClear"); if (clr) clr.onclick = e => { e.preventDefault(); selectedId = ""; bind.msg = ""; draw(target, works); };
     const bs = target.querySelector("#mapBindSave");
     if (bs && sel) bs.onclick = () => {
@@ -126,13 +154,15 @@
       if (!confirm(workId ? `Vincular o ponto "${sel.name}" à obra "${nome}"?` : `Remover o vínculo do ponto "${sel.name}"?`)) return;
       saveBinding(target, sel, workId, works);
     };
-    const map = L.map(target.querySelector("#ubyMap"), { zoomControl: true });
+    if (liveMap) { try { liveMap.remove(); } catch (_) {} liveMap = null; }
+    if (!window.L) return;
+    const map = liveMap = L.map(target.querySelector("#ubyMap"), { zoomControl: true });
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "&copy; OpenStreetMap" }).addTo(map);
     points.forEach(p => {
       const w = byPoint[p.id];
       const isSel = p.id === selectedId;
-      const m = L.circleMarker([p.lat, p.lon], { radius: isSel ? 12 : p.round === "Frente de expansão" ? 11 : 8, color: isSel ? "#c6d449" : "#fff", weight: isSel ? 4 : 2,
-        fillColor: colorFor(p, w), fillOpacity: p.round === "Frente de expansão" && !w ? .45 : 1, dashArray: p.round === "Frente de expansão" && !w ? "5,4" : null }).addTo(map);
+      const m = L.circleMarker([p.lat, p.lon], { radius: isSel ? 12 : p.round === "Frente de expansão" ? 11 : 8, color: isSel ? c.sel : c.ring, weight: isSel ? 4 : 2,
+        fillColor: colorFor(p, w, c), fillOpacity: p.round === "Frente de expansão" && !w ? .45 : 1, dashArray: p.round === "Frente de expansão" && !w ? "5,4" : null }).addTo(map);
       m.bindTooltip(p.name, { direction: "top" });
       m.on("click", () => { selectedId = p.id; draw(target, works); });
     });

@@ -7,31 +7,80 @@
   const ui = { search: "", stage: "all" };
   let snap = null, error = null, loading = false;
 
+  // Nomes gravados sem acento na base: só a apresentação ganha acento (o valor gravado não muda).
+  const ACENTOS = [[/Concluida/g, "Concluída"], [/Documentacao/g, "Documentação"], [/liberacoes/g, "liberações"], [/Concessionaria/g, "Concessionária"], [/Orcamentos/g, "Orçamentos"], [/contratacoes/g, "contratações"],
+    [/eletrica/g, "elétrica"], [/Instalacao/g, "Instalação"], [/instalacao/g, "instalação"], [/Operacao/g, "Operação"], [/operacao/g, "operação"], [/padrao/g, "padrão"], [/Aprovacao/g, "Aprovação"], [/Ligacao/g, "Ligação"], [/energizacao/g, "energização"], [/Definicao/g, "Definição"], [/analise/g, "análise"], [/concessionaria/g, "concessionária"], [/protecoes/g, "proteções"], [/disponivel/g, "disponível"]];
+  const faseNome = v => ACENTOS.reduce((t, [a, b]) => t.replace(a, b), String(v || ""));
+  const etapaNome = faseNome;
   const tone = pct => pct >= 70 ? "ok" : pct >= 40 ? "warn" : "bad";
   const barColor = pct => pct >= 70 ? "var(--uby-green)" : pct >= 40 ? "var(--uby-amber)" : "var(--uby-red)";
   const dayBadge = d => d === null || d === undefined || d === 999 ? '<span class="badge neutral">sem prazo</span>'
     : d < 0 ? `<span class="badge bad">${Math.abs(d)} dia(s) atrasado</span>` : d === 0 ? '<span class="badge warn">hoje</span>'
     : d <= 7 ? `<span class="badge warn">em ${d} dia(s)</span>` : `<span class="badge neutral">em ${d} dias</span>`;
 
+  // ---------- Ligações entre obra, carregador, tarefa e analisador (usadas também por Tarefas, Mapa, Engenharia e Analisadores) ----------
+  const STOP = new Set(["posto", "uby", "recharge", "ev", "de", "do", "da", "e", "av", "obra"]);
+  const normName = v => String(v || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\./g, "").replace(/[^a-z0-9]+/g, " ").trim();
+  const tokens = (v, site = false) => normName(v).split(" ").filter(t => t && !STOP.has(t) && !(site && (t === "ac" || t === "dc")));
+  const subset = (a, b) => a.length > 0 && a.every(t => b.includes(t));
+  // Carregadores em operação (mês mais recente). Vazio enquanto o motor de recargas não carregou.
+  function stationsNow() {
+    try { return UBY.state.api && UBY.state.status ? UBY.data("stations", UBY.state.months.at(-1) || "") || [] : []; } catch (_) { return []; }
+  }
+  const stationsOf = workId => stationsNow().filter(s => String(s.workId) === String(workId));
+  // Obra a partir de um nome escrito à mão (ex.: "Obra / área" de uma tarefa): nome igual, depois palavras do nome da obra, depois nome do carregador.
+  function workOfName(name, works) {
+    const n = normName(name); if (!n || !works) return null;
+    const exact = works.find(w => normName(w.nome) === n); if (exact) return exact;
+    const tk = tokens(name);
+    const cands = works.map(w => ({ w, t: tokens(w.nome) })).filter(c => subset(c.t, tk)).sort((a, b) => b.t.length - a.t.length);
+    if (cands.length && (cands.length === 1 || cands[0].t.length > cands[1].t.length)) return cands[0].w;
+    const st = stationsNow().find(s => subset(tokens(s.station), tk));
+    return (st && works.find(w => String(w.id) === String(st.workId))) || null;
+  }
+  // Relatório do analisador de energia do mesmo local da obra (pelo arquivo já vinculado ou pelo nome).
+  function analyserOf(work, list, linkedUrl = "") {
+    if (!work || !Array.isArray(list)) return null;
+    const file = String(linkedUrl || "").split("/").pop();
+    const t = tokens(work.nome, true);
+    return (file && list.find(r => [r.arquivo, r.arquivo_eletrico, r.arquivo_carregador, r.arquivo_resumo].includes(file)))
+      || list.find(r => subset(t, tokens(`${r.title} ${r.cliente}`, true))) || null;
+  }
+  let analysers = null, analysersLoading = null;
+  function loadAnalysers() {
+    if (analysers) return Promise.resolve(analysers);
+    if (!analysersLoading) analysersLoading = fetch("app/data/analisadores.json?v=1", { cache: "no-cache" }).then(r => (r.ok ? r.json() : [])).catch(() => []).then(d => (analysers = Array.isArray(d) ? d : []));
+    return analysersLoading;
+  }
+  UBY.obrasLinks = { normName, tokens, workOfName, analyserOf, stationsOf, loadAnalysers };
+  let lastWorks = null, lastTasks = null;
+
   function ensure(target, params) {
     if (snap || loading) return;
     loading = true;
-    UBY.obras().then(r => { snap = r.data; error = null; }).catch(err => { error = err.message; })
+    UBY.obras().then(r => { snap = r.data; lastWorks = r.data.works; try { lastTasks = r.api.allTasks(); } catch (_) {} error = null; }).catch(err => { error = err.message; })
       .finally(() => { loading = false; if (location.hash.startsWith("#/obras") && !location.hash.startsWith("#/obras-")) render(target, params); });
   }
+
+  // Cartão de indicador clicável (mesmas classes de UBY.kpi).
+  const goKpi = (href, title, label, value, sub = "", cls = "") => `<article class="kpi ${cls}"${UBY.goAttr(href, title)}><span class="k">${esc(label)}</span><strong class="v">${value}</strong>${sub ? `<span class="s">${sub}</span>` : ""}</article>`;
+  const inStage = st => snap.works.filter(w => w.stage === st).length;
+  const kwDone = () => snap.works.filter(w => w.stage === "Concluida").reduce((a, w) => a + (Number(w.kw) || 0), 0);
+  // As obras em prospecção nascem com o checklist inteiro pendente: separa o que é de obra já em andamento.
+  const critLine = () => { const act = snap.works.filter(w => !/^Prospec/.test(w.stage) && w.stage !== "Concluida").reduce((a, w) => a + (Number(w.crit) || 0), 0); return `${fmt.int(act)} em obras já em andamento · o resto é prospecção`; };
 
   function head(tab) {
     const s = snap.stats;
     return `
       <div class="hero"><div><p class="eyebrow">Gestão de obras · base oficial</p><h1>Obras</h1>
         <p class="lead">Da prospecção ao comissionamento: avanço, potência, pendências críticas, prazos de entrega e tarefas da equipe. Clique em uma obra para abrir o detalhe completo.</p></div>
-        <div class="callout"><strong>${fmt.int(s.criticalAlerts)} alerta(s) de prazo exigem ação</strong><small>${fmt.int(s.lateTasks)} tarefa(s) atrasada(s) e ${fmt.int(s.lateDeliveries)} entrega(s) vencida(s). Para editar, abra a obra: tarefas, pendências e documentos gravam direto.</small></div></div>
+        <div class="callout"${UBY.goAttr("#/obras/prazos", "Abrir prazos e pendências")}><strong>${fmt.int(s.criticalAlerts)} alerta(s) de prazo exigem ação</strong><small>${fmt.int(s.lateTasks)} tarefa(s) atrasada(s) e ${fmt.int(s.lateDeliveries)} entrega(s) vencida(s). Para editar, abra a obra: tarefas, pendências e documentos gravam direto.</small></div></div>
       <section class="section"><div class="grid g5">
-        ${kpi("Obras ativas", fmt.int(s.count), "no painel (arquivadas fora)", "", "lead")}
-        ${kpi("Avanço médio", `${s.avgPct}%`, "tarefas OK + N/A")}
-        ${kpi("Pendências críticas", fmt.int(s.crit), "concessionária, compras, materiais, obra elétrica", "", s.crit ? "warn" : "")}
-        ${kpi("Potência da carteira", `${fmt.int(s.kw)} kW`, "soma dos carregadores")}
-        ${kpi("Alertas de prazo", fmt.int(s.criticalAlerts), "atrasos, entregas vencidas, alta prioridade", "", s.criticalAlerts ? "bad" : "")}
+        ${goKpi("#/obras/portfolio", "Ver a carteira de obras", "Obras ativas", fmt.int(s.count), `${fmt.int(inStage("Em obra"))} em obra · ${fmt.int(inStage("Concluida"))} concluída(s)`, "lead")}
+        ${goKpi("#/obras/fases", "Ver o avanço por fase", "Avanço médio", `${s.avgPct}%`, "tarefas concluídas ou que não se aplicam")}
+        ${goKpi("#/obras/fases", "Ver onde cada obra está travada", "Pendências críticas", fmt.int(s.crit), critLine(), s.crit ? "warn" : "")}
+        ${goKpi("#/obras/portfolio", "Ver a carteira de obras", "Potência da carteira", `${fmt.int(s.kw)} kW`, `${fmt.int(kwDone())} kW já em operação`)}
+        ${goKpi("#/obras/prazos", "Abrir prazos e pendências", "Alertas de prazo", fmt.int(s.criticalAlerts), `${fmt.int(s.lateTasks)} tarefa(s) atrasada(s) · ${fmt.int(s.lateDeliveries)} entrega(s) vencida(s)`, s.criticalAlerts ? "bad" : "")}
       </div></section>
       ${snap.cloud && !snap.cloud.ok ? `<div class="note" style="margin-bottom:12px;border-color:var(--uby-red)"><strong>A lista de obras NÃO veio da nuvem</strong> (${esc(snap.cloud.text || "sem resposta")}). O que aparece pode estar incompleto e nada será gravado automaticamente. Saia e entre de novo na plataforma e clique em ↻ Atualizar obras.</div>` : ""}
       ${edit.busy || edit.err || edit.msg ? `<div class="note" style="margin-bottom:12px">${statusLine()}</div>` : ""}
@@ -42,7 +91,7 @@
           <label>Nome da obra<input class="search" name="nome" required></label>
           <label>Cliente<input class="search" name="cliente"></label>
           <label>Local (cidade - UF)<input class="search" name="local"></label>
-          <label>Etapa<select class="select" name="status">${opt(STAGES.map(v => [v, v]), "Prospecção / Estudo")}</select></label>
+          <label>Etapa<select class="select" name="status">${opt(STAGES.map(v => [v, etapaNome(v)]), "Prospecção / Estudo")}</select></label>
           <label>Carregadores (quantidade)<input class="search" type="number" min="1" name="qtd" value="1"></label>
           <label>Potência de cada (kW)<input class="search" type="number" min="1" name="kw" value="60"></label>
           <label>Entrega prevista<input class="search" type="date" name="entrega"></label>
@@ -57,51 +106,51 @@
     return `
       <div class="split" style="margin-bottom:18px">
         <section class="section"><div class="section-head"><div><p class="kicker">Funil</p><h2>Obras por etapa</h2></div></div>
-          <div class="list">${snap.pipeline.map(p => `<button class="list-row" data-stage="${esc(p.stage)}" style="cursor:pointer;display:grid;grid-template-columns:170px 1fr 30px;align-items:center;gap:10px;text-align:left;${ui.stage === p.stage ? "border-color:var(--uby-green);background:var(--uby-green-soft)" : ""}">
-            <strong style="color:var(--uby-ink)">${esc(p.stage)}</strong><div class="bar"><span style="width:${p.count / total * 100}%;background:${p.stage === "Concluida" ? "var(--uby-green)" : p.stage === "Em obra" ? "var(--uby-amber)" : "var(--uby-blue)"}"></span></div><strong>${p.count}</strong></button>`).join("")}</div>
+          <div class="list">${snap.pipeline.map(p => `<button class="list-row ob-row" data-stage="${esc(p.stage)}" style="cursor:pointer;display:grid;grid-template-columns:170px 1fr 30px;align-items:center;gap:10px;text-align:left;${ui.stage === p.stage ? "border-color:var(--uby-green);background:var(--uby-green-soft)" : ""}">
+            <strong style="color:var(--uby-ink)">${esc(etapaNome(p.stage))}</strong><div class="bar"><span style="width:${p.count / total * 100}%;background:${p.stage === "Concluida" ? "var(--uby-green)" : p.stage === "Em obra" ? "var(--uby-amber)" : "var(--uby-blue)"}"></span></div><strong>${p.count}</strong></button>`).join("")}</div>
           ${ui.stage !== "all" ? `<p class="source-line"><a href="#" id="clearStage">Mostrar todas as etapas</a></p>` : ""}
         </section>
         <section class="section"><div class="section-head"><div><p class="kicker">Leitura macro</p><h2>Onde focar</h2></div></div>
-          <div class="list">${snap.macro.map(m => `<div class="list-row"><span><strong style="color:var(--uby-ink)">${esc(m.title)}</strong><small style="display:block;white-space:normal;color:var(--uby-muted)">${esc(m.text)}</small></span><span class="badge ${m.tone}">${m.tone === "bad" ? "crítico" : m.tone === "warn" ? "atenção" : "ok"}</span></div>`).join("")}</div>
+          <div class="list">${snap.macro.map(m => { const mw = snap.works.filter(w => m.text.startsWith(w.nome + " ")).sort((a, b) => b.nome.length - a.nome.length)[0]; return `<div class="list-row ob-row"${mw ? UBY.goAttr(UBY.obraHref(mw.id), "Abrir esta obra") : /Prospec/.test(m.title) ? UBY.goAttr("#/obras/prospeccao", "Abrir a prospecção") : ""}><span><strong style="color:var(--uby-ink)">${esc(m.title)}</strong><small style="display:block;white-space:normal;color:var(--uby-muted)">${esc(m.text)}</small></span><span class="badge ${m.tone}">${m.tone === "bad" ? "crítico" : m.tone === "warn" ? "atenção" : "ok"}</span></div>`; }).join("")}</div>
         </section>
       </div>
-      <section class="section"><div class="section-head"><div><p class="kicker">Carteira</p><h2>${works.length} obra(s)${ui.stage !== "all" ? ` · ${esc(ui.stage)}` : ""}</h2><p>Menor avanço primeiro dentro de cada etapa.</p></div>
+      <section class="section"><div class="section-head"><div><p class="kicker">Carteira</p><h2>${works.length} obra(s)${ui.stage !== "all" ? ` · ${esc(etapaNome(ui.stage))}` : ""}</h2><p>Menor avanço primeiro dentro de cada etapa.</p></div>
           <input class="search" id="obSearch" placeholder="Buscar obra, cliente, local ou pendência" value="${esc(ui.search)}"></div>
-        <div class="table-wrap"><table><thead><tr><th>Obra</th><th>Etapa</th><th>Fase atual</th><th style="min-width:150px">Avanço</th><th class="num">Potência</th><th class="num">Críticas</th><th>Entrega</th><th>Pontos de atenção</th></tr></thead>
+        <div class="table-wrap ob-portfolio"><table><thead><tr><th>Obra</th><th>Etapa</th><th>Fase atual</th><th style="min-width:150px">Avanço</th><th class="num">Potência</th><th class="num">Críticas</th><th>Entrega</th><th>Pontos de atenção</th></tr></thead>
           <tbody>${STAGES.flatMap(stage => works.filter(o => o.stage === stage).sort((a, b) => a.pct - b.pct || a.nome.localeCompare(b.nome))).map(o => `<tr class="clickable" data-obra="${esc(o.id)}" data-nome="${esc(o.nome)}">
-            <td><strong>${esc(o.nome)}</strong><small>${esc(o.cliente)} · ${esc(o.local)}</small></td>
-            <td><span class="badge ${o.stage === "Concluida" ? "ok" : o.stage === "Em obra" ? "warn" : "neutral"}">${esc(o.status)}</span></td>
-            <td>${esc(o.currentPhase || "—")}${o.pending ? `<small>${o.pending} pendência(s) aberta(s)</small>` : ""}</td>
+            <td><strong>${esc(o.nome)}</strong><small>${esc(o.cliente)} · ${esc(o.local)}</small>${stationsOf(o.id).map(st => `<small>⚡ ${UBY.unitLink(o.id, st.station, `${esc(UBY.shortStation(st.station))} em operação`)}</small>`).join("")}</td>
+            <td><span class="badge ${o.stage === "Concluida" ? "ok" : o.stage === "Em obra" ? "warn" : "neutral"}">${esc(etapaNome(o.status))}</span></td>
+            <td>${esc(faseNome(o.currentPhase) || "—")}${o.pending ? `<small>${o.pending} pendência(s) aberta(s)</small>` : ""}</td>
             <td><div style="display:flex;align-items:center;gap:8px"><div class="bar" style="flex:1"><span style="width:${o.pct}%;background:${barColor(o.pct)}"></span></div><strong>${o.pct}%</strong></div></td>
             <td class="num">${fmt.int(o.kw)} kW<small>${esc(o.carregadores)}</small></td><td class="num">${o.crit ? `<span class="badge bad">${o.crit}</span>` : "0"}</td>
             <td>${o.entrega ? `${fmt.date(o.entrega + "T12:00:00")}<br>${o.stage !== "Concluida" ? dayBadge(o.entregaDias) : ""}` : "—"}</td>
-            <td style="white-space:normal;min-width:200px">${o.flags.slice(0, 3).map(f => `<span class="badge ${/pendente|aumento|trafo|concessionaria/i.test(f) ? "bad" : /projeto|materiais|orcamento/i.test(f) ? "warn" : "ok"}" style="margin:1px">${esc(f)}</span>`).join(" ")}</td></tr>`).join("") || `<tr><td colspan="8" class="empty">Nenhuma obra encontrada.</td></tr>`}</tbody></table></div>
+            <td style="white-space:normal;min-width:200px">${o.flags.slice(0, 3).map(f => `<span class="badge ${/pendente|aumento|trafo|concessionaria/i.test(f) ? "bad" : /projeto|materiais|orcamento/i.test(f) ? "warn" : "ok"}" style="margin:1px">${esc(faseNome(f))}</span>`).join(" ")}</td></tr>`).join("") || `<tr><td colspan="8" class="empty">Nenhuma obra encontrada.</td></tr>`}</tbody></table></div>
       </section>`;
   }
 
   function prazos() {
     const d = snap.deadlines, p = snap.pending;
     const taskTable = (rows, empty) => `<div class="table-wrap" style="max-height:300px"><table><thead><tr><th>Tarefa</th><th>Projeto</th><th>Responsável</th><th>Prazo</th></tr></thead><tbody>
-      ${rows.map(t => `<tr><td><strong>${esc(t.title)}</strong>${t.priority === "Alta" ? ' <span class="badge bad">alta</span>' : ""}</td><td>${esc(t.project)}</td><td>${esc(t.owner || "sem responsável")}</td><td>${t.due ? fmt.date(t.due + "T12:00:00") : "—"} ${dayBadge(t.days)}</td></tr>`).join("") || `<tr><td colspan="4" class="empty">${empty}</td></tr>`}</tbody></table></div>`;
+      ${rows.map(t => { const tw = workOfName(t.project, snap.works); return `<tr${UBY.goAttr("#/tarefas", "Abrir em Tarefas")}><td style="white-space:normal;min-width:190px"><strong>${esc(t.title)}</strong>${t.priority === "Alta" ? ' <span class="badge bad">alta</span>' : ""}</td><td>${tw ? UBY.obraLink(tw.id, esc(t.project)) : esc(t.project)}</td><td>${esc(t.owner || "sem responsável")}</td><td>${t.due ? fmt.date(t.due + "T12:00:00") : "—"} ${dayBadge(t.days)}</td></tr>`; }).join("") || `<tr><td colspan="4" class="empty">${empty}</td></tr>`}</tbody></table></div>`;
     const pendTable = (rows, empty) => `<div class="table-wrap" style="max-height:300px"><table><thead><tr><th>Pendência</th><th>Obra</th><th>Responsável</th><th>Situação</th><th>Prazo</th></tr></thead><tbody>
-      ${rows.map(i => `<tr class="clickable" data-obra="${esc(i.workId)}" data-nome="${esc(i.workName)}"><td><strong>${esc(i.title)}</strong></td><td>${esc(i.workName)}</td><td>${esc(i.owner || "sem responsável")}</td><td>${esc(i.waitingOn || i.status)}</td><td>${dayBadge(i.days)}</td></tr>`).join("") || `<tr><td colspan="5" class="empty">${empty}</td></tr>`}</tbody></table></div>`;
+      ${rows.map(i => `<tr class="clickable" data-obra="${esc(i.workId)}" data-nome="${esc(i.workName)}"><td style="white-space:normal"><strong>${esc(i.title)}</strong></td><td>${esc(i.workName)}</td><td>${esc(i.owner || "sem responsável")}</td><td>${esc(i.waitingOn || i.status)}</td><td>${dayBadge(i.days)}</td></tr>`).join("") || `<tr><td colspan="5" class="empty">${empty}</td></tr>`}</tbody></table></div>`;
     return `
       <section class="section" style="border-top:3px solid ${d.critical.length ? "var(--uby-red)" : "var(--uby-green)"}"><div class="section-head"><div><p class="kicker">Central de prazos</p><h2>${d.critical.length ? `${d.critical.length} alerta(s) exigem ação imediata` : "Nenhum atraso crítico"}</h2><p>Tarefas vencidas, entregas de obra vencidas e tarefas de alta prioridade para hoje ou amanhã.</p></div></div>
-        <div class="list">${d.critical.map(a => `<div class="list-row"><span><strong style="color:var(--uby-ink)">${esc(a.title)}</strong></span><span class="badge bad">${esc(a.meta)}</span></div>`).join("") || `<div class="note">Continue acompanhando os próximos prazos e complete os cadastros sem responsável ou data.</div>`}</div>
+        <div class="list ob-scroll">${d.critical.map(a => { const cw = d.works.find(w => a.title === `Entrega da obra: ${w.nome}`); return `<div class="list-row ob-row"${cw ? UBY.goAttr(UBY.obraHref(cw.id), "Abrir esta obra") : UBY.goAttr("#/tarefas", "Abrir em Tarefas")}><span><strong style="color:var(--uby-ink)">${esc(a.title)}</strong></span><span class="badge bad">${esc(a.meta)}</span></div>`; }).join("") || `<div class="note">Continue acompanhando os próximos prazos e complete os cadastros sem responsável ou data.</div>`}</div>
       </section>
       <div class="grid g2" style="gap:18px;margin-bottom:18px">
         <section class="section" style="margin:0"><div class="section-head"><div><p class="kicker">Tarefas</p><h2>Atrasadas (${d.late.length})</h2></div></div>${taskTable(d.late, "Nenhuma tarefa vencida.")}</section>
         <section class="section" style="margin:0"><div class="section-head"><div><p class="kicker">Tarefas</p><h2>Próximos 7 dias (${d.soon.length})</h2></div></div>${taskTable(d.soon, "Nenhum prazo nos próximos 7 dias.")}</section>
-        <section class="section" style="margin:0"><div class="section-head"><div><p class="kicker">Obras</p><h2>Entregas nos próximos 14 dias (${d.works.length})</h2></div></div>
-          <div class="list">${d.works.map(w => `<div class="list-row clickable" data-obra="${esc(w.id)}" data-nome="${esc(w.nome)}" style="cursor:pointer"><span><strong style="color:var(--uby-ink)">${esc(w.nome)}</strong><small style="display:block;color:var(--uby-muted)">entrega ${fmt.date(w.delivery + "T12:00:00")}</small></span>${dayBadge(w.days)}</div>`).join("") || `<div class="note">Nenhuma entrega cadastrada para os próximos 14 dias.</div>`}</div></section>
+        <section class="section" style="margin:0"><div class="section-head"><div><p class="kicker">Obras</p><h2>Entregas vencidas ou nos próximos 14 dias (${d.works.length})</h2><p>${d.works.filter(w => w.days < 0).length} já vencida(s). Se a data mudou, corrija a entrega prevista dentro da obra.</p></div></div>
+          <div class="list ob-scroll">${d.works.map(w => `<div class="list-row ob-row clickable" data-obra="${esc(w.id)}" data-nome="${esc(w.nome)}" style="cursor:pointer"><span><strong style="color:var(--uby-ink)">${esc(w.nome)}</strong><small style="display:block;color:var(--uby-muted)">entrega ${fmt.date(w.delivery + "T12:00:00")}</small></span>${dayBadge(w.days)}</div>`).join("") || `<div class="note">Nenhuma entrega cadastrada para os próximos 14 dias.</div>`}</div></section>
         <section class="section" style="margin:0"><div class="section-head"><div><p class="kicker">Qualidade do cadastro</p><h2>Sem prazo ou responsável (${d.hygiene.length})</h2></div></div>${taskTable(d.hygiene, "Todas as tarefas abertas têm prazo e responsável.")}</section>
       </div>
       <section class="section"><div class="section-head"><div><p class="kicker">Pendências registradas nas obras</p><h2>${p.all.length} pendência(s) aberta(s)</h2><p>Itens criados dentro de cada obra. Clique para tratar no contexto do projeto.</p></div>
           <div class="meta">${p.late.length} atrasada(s) · ${p.soon.length} em 7 dias · ${p.waiting.length} aguardando terceiros</div></div>
         ${pendTable(p.all.slice().sort((a, b) => (a.days ?? 99999) - (b.days ?? 99999)), "Nenhuma pendência aberta nas obras.")}
       </section>
-      <section class="section"><div class="section-head"><div><p class="kicker">Semana</p><h2>Concluídas nos últimos 7 dias (${snap.tasks.doneWeek.length})</h2></div><div class="meta">${snap.tasks.open} tarefa(s) aberta(s) de ${snap.tasks.total}</div></div>
-        <div class="list">${snap.tasks.doneWeek.map(t => `<div class="list-row"><span><strong style="color:var(--uby-ink)">${esc(t.title)}</strong><small style="display:block;color:var(--uby-muted)">${esc(t.project)} · ${esc(t.owner || "sem responsável")}</small></span><span class="badge ok">${fmt.date(t.completedAt)}</span></div>`).join("") || `<div class="note">As conclusões desta semana aparecerão aqui.</div>`}</div>
+      <section class="section"><div class="section-head"><div><p class="kicker">Semana</p><h2>Concluídas nos últimos 7 dias (${snap.tasks.doneWeek.length})</h2></div><div class="meta">${UBY.jump("#/tarefas", `${snap.tasks.open} tarefa(s) aberta(s) de ${snap.tasks.total} →`, "Abrir Tarefas")}</div></div>
+        <div class="list">${snap.tasks.doneWeek.map(t => `<div class="list-row ob-row"${UBY.goAttr("#/tarefas", "Abrir em Tarefas")}><span><strong style="color:var(--uby-ink)">${esc(t.title)}</strong><small style="display:block;color:var(--uby-muted)">${esc(t.project)} · ${esc(t.owner || "sem responsável")}</small></span><span class="badge ok">${fmt.date(t.completedAt)}</span></div>`).join("") || `<div class="note">As conclusões desta semana aparecerão aqui.</div>`}</div>
       </section>`;
   }
 
@@ -110,12 +159,12 @@
     const names = [...new Set(withDetail.flatMap(o => o.phases.map(p => p.name)))];
     return `
       <section class="section"><div class="section-head"><div><p class="kicker">Carteira</p><h2>Avanço geral por fase</h2><p>Média das obras em cada fase (tarefas OK + N/A). Obra sem checklist usa o próprio avanço; concluída conta 100%.</p></div></div>
-        <div class="grid g5">${snap.phases.map(p => `<div class="mini"><span class="k">${esc(p.label)}</span><strong class="v">${p.pct}%</strong><div class="bar" style="margin-top:6px"><span style="width:${p.pct}%;background:${barColor(p.pct)}"></span></div>
+        <div class="grid g5">${snap.phases.map(p => `<div class="mini"><span class="k">${esc(faseNome(p.label))}</span><strong class="v">${p.pct}%</strong><div class="bar" style="margin-top:6px"><span style="width:${p.pct}%;background:${barColor(p.pct)}"></span></div>
           <span class="s" style="margin-top:4px">${p.pct >= 70 ? "Bem encaminhada" : p.pct >= 40 ? "Em andamento" : "Precisa atenção"}</span></div>`).join("")}</div>
       </section>
       <section class="section"><div class="section-head"><div><p class="kicker">Matriz obra × fase</p><h2>Onde cada obra está travada</h2><p>${withDetail.length} obra(s) com checklist de fases.</p></div></div>
-        <div class="table-wrap" style="max-height:620px"><table><thead><tr><th>Obra</th>${names.map(n => `<th class="num" style="white-space:normal;min-width:80px">${esc(n)}</th>`).join("")}</tr></thead>
-          <tbody>${withDetail.sort((a, b) => a.pct - b.pct).map(o => `<tr class="clickable" data-obra="${esc(o.id)}" data-nome="${esc(o.nome)}"><td><strong>${esc(o.nome)}</strong><small>${o.pct}% · ${esc(o.status)}</small></td>
+        <div class="table-wrap" style="max-height:620px"><table><thead><tr><th>Obra</th>${names.map(n => `<th class="num" style="white-space:normal;min-width:80px">${esc(faseNome(n))}</th>`).join("")}</tr></thead>
+          <tbody>${withDetail.sort((a, b) => a.pct - b.pct).map(o => `<tr class="clickable" data-obra="${esc(o.id)}" data-nome="${esc(o.nome)}"><td><strong>${esc(o.nome)}</strong><small>${o.pct}% · ${esc(etapaNome(o.status))}</small></td>
             ${names.map(n => { const ph = o.phases.find(p => p.name === n); return ph ? `<td class="num" title="${ph.done} de ${ph.total}${ph.doing ? ` · ${ph.doing} em andamento` : ""}"><span class="badge ${ph.pct === 100 ? "ok" : ph.pct >= 40 ? "warn" : ph.doing ? "warn" : "neutral"}">${ph.pct}%</span></td>` : '<td class="num">—</td>'; }).join("")}</tr>`).join("")}</tbody></table></div>
       </section>`;
   }
@@ -124,17 +173,17 @@
     const pr = snap.prospects;
     const kind = p => String(p.prioridade).startsWith("1.") ? "bad" : String(p.prioridade).startsWith("2.") ? "warn" : "ok";
     return `
-      <section class="section"><div class="section-head"><div><p class="kicker">Base de prospecção</p><h2>${pr.length} ponto(s) em estudo</h2><p>Áreas candidatas (tabela prospeccao_areas). Prioridade 1 é o próximo corte para virar obra.</p></div>
+      <section class="section"><div class="section-head"><div><p class="kicker">Base de prospecção</p><h2>${pr.length} ponto(s) em estudo</h2><p>Áreas candidatas. Prioridade 1 é o próximo corte para virar obra; as que já viraram obra abrem a obra com um clique.</p></div>
           <div class="meta">${pr.filter(p => kind(p) === "bad").length} de prioridade 1</div></div>
         <div class="table-wrap" style="max-height:640px"><table><thead><tr><th>#</th><th>Ponto</th><th>Prioridade</th><th>Status</th><th>Etapa / ação</th><th class="num">kW</th><th>Infra</th></tr></thead>
-          <tbody>${pr.map(p => `<tr><td>${esc(p.id)}</td><td><strong>${esc(p.ponto)}</strong><small>${esc(p.cidade)}/${esc(p.uf)} · ${esc(p.tipo)} · ${esc(p.contato || "sem contato")}</small></td>
+          <tbody>${pr.map(p => { const pw = snap.works.find(w => String(w.id) === `prospect-${p.id}`) || workOfName(p.ponto, snap.works); return `<tr${pw ? UBY.goAttr(UBY.obraHref(pw.id), "Abrir a obra deste ponto") : ""}><td>${esc(p.id)}</td><td><strong>${esc(p.ponto)}</strong>${pw ? ' <span class="badge ok">já é obra →</span>' : ""}<small>${esc(p.cidade)}/${esc(p.uf)} · ${esc(p.tipo)} · ${esc(p.contato || "sem contato")}</small></td>
             <td><span class="badge ${kind(p)}">${esc(String(p.prioridade).replace(/^[0-9]+\.\s*/, ""))}</span></td><td>${esc(p.status)}</td><td style="white-space:normal;min-width:220px">${esc(p.etapa || "sem etapa")}${p.acao ? ` · ${esc(p.acao)}` : ""}</td>
-            <td class="num">${esc(p.kw || "—")}</td><td>${esc([p.trafo, p.disjuntor].filter(Boolean).join(" / ") || "—")}</td></tr>`).join("") || `<tr><td colspan="7" class="empty">Sem pontos de prospecção.</td></tr>`}</tbody></table></div>
+            <td class="num">${esc(p.kw || "—")}</td><td>${esc([p.trafo, p.disjuntor].filter(Boolean).join(" / ") || "—")}</td></tr>`; }).join("") || `<tr><td colspan="7" class="empty">Sem pontos de prospecção.</td></tr>`}</tbody></table></div>
       </section>`;
   }
 
   function atividade() {
-    const item = a => `<div class="list-row" style="display:block"><small style="color:var(--uby-muted)">${fmt.dt(a.at)} · ${esc(a.user)}</small><strong style="display:block;color:var(--uby-ink)">${esc(a.work)}${a.title ? ` · ${esc(a.title)}` : ""}</strong><span style="white-space:normal">${esc(a.text || a.detail || "")}${a.after ? ` → ${esc(a.after)}` : ""}</span></div>`;
+    const item = a => `<div class="list-row ob-row" style="display:block"><small style="color:var(--uby-muted)">${fmt.dt(a.at)} · ${esc(a.user)}</small><strong style="display:block;color:var(--uby-ink)">${(w => w ? UBY.obraLink(w.id, esc(a.work), "historico") : esc(a.work))(snap.works.find(w => w.nome === a.work))}${a.title ? ` · ${esc(a.title)}` : ""}</strong><span style="white-space:normal">${esc(a.text || a.detail || "")}${a.after ? ` → ${esc(a.after)}` : ""}</span></div>`;
     return `
       <div class="grid g2" style="gap:18px">
         <section class="section" style="margin:0"><div class="section-head"><div><p class="kicker">Equipe</p><h2>Mensagens gerais</h2></div></div><div class="list" style="max-height:600px;overflow:auto">${snap.messages.map(item).join("") || `<div class="note">Sem mensagens ainda.</div>`}</div></section>
@@ -153,7 +202,8 @@
   const PEND_STATUS = ["Pendente", "Aguardando terceiro", "Em andamento", "Concluida"];
   const edit = { busy: false, msg: "", err: "", openTask: "", showForm: false, newObra: false, autoTried: new Set(), settled: new Set() };
   const gapText = m => [m.phases && `${m.phases} fase(s)`, m.tasks && `${m.tasks} tarefa(s)`, m.docs && `${m.docs} documento(s)`].filter(Boolean).join(", ");
-  // Completa a estrutura padrão (só acrescenta o que falta) — automático ao abrir a obra e em lote no portfólio.
+  // Completa a estrutura padrão (só acrescenta o que falta). Só grava quando a pessoa clica no botão;
+  // abrir a tela não grava nada.
   async function completeStructure(target, ids, tab, backTo) {
     if (edit.busy) return;
     edit.busy = true; edit.err = ""; edit.msg = ""; edit.step = "Abrindo o quadro de gravação (pode levar até 1 minuto)…";
@@ -199,10 +249,38 @@
     } catch (err) { edit.busy = false; edit.err = err.message || String(err); render(target, ["obra", id, "documentos"]); }
   }
 
+  // Saídas da obra para o resto da plataforma: carregador em operação, financeiro, tarefas, mapa, concessionária e analisador.
+  function obraLinks(o) {
+    const tile = (href, k, v, sub, cls = "", ext = false) => href
+      ? `<a class="ob-link ${cls}" href="${esc(href)}"${ext ? ' target="_blank" rel="noopener"' : ""}><span class="k">${k}</span><strong>${v}</strong><small>${sub}</small><i aria-hidden="true">${ext ? "↗" : "→"}</i></a>`
+      : `<div class="ob-link off"><span class="k">${k}</span><strong>${v}</strong><small>${sub}</small></div>`;
+    const sts = stationsOf(o.id), monthName = UBY.state.api && UBY.state.months.at(-1) ? UBY.state.api.monthName(UBY.state.months.at(-1)) : "";
+    const out = [];
+    sts.forEach(st => {
+      // Carregadores só com gestão ficam fora dos destaques financeiros: mostra o uso, não o faturamento.
+      const own = UBY.isUbyModel(st.model);
+      out.push(tile(UBY.unitHref(o.id, st.station), "Carregador em operação", esc(UBY.shortStation(st.station)), `${own ? `${fmt.brl(st.revenue)} · ` : ""}${fmt.int(st.sessions)} recarga(s) em ${esc(monthName)} · ${esc(UBY.modelLabel(st.model))}`, "ok"));
+      out.push(tile(UBY.stationHref(o.id, st.station), "Financeiro do carregador", "Custos e resultado", "Centro de custos desta estação"));
+    });
+    if (!sts.length) out.push(tile("", "Carregador em operação", "Ainda não", o.stage === "Concluida" ? "Sem recargas importadas neste mês para esta obra" : "Aparece aqui quando a estação começar a operar"));
+    const mine = (lastTasks || []).filter(t => { const w = workOfName(t.project, lastWorks); return w && String(w.id) === String(o.id); });
+    const open = mine.filter(t => t.status !== "Concluida"), late = open.filter(t => t.due && t.days < 0);
+    out.push(tile(`#/tarefas/obra/${encodeURIComponent(o.id)}`, "Tarefas da equipe", open.length ? `${fmt.int(open.length)} aberta(s)` : "Nenhuma aberta", late.length ? `${fmt.int(late.length)} atrasada(s)` : mine.length ? `${fmt.int(mine.length - open.length)} concluída(s)` : "Criar tarefa para esta obra", late.length ? "bad" : ""));
+    const mp = o.mapLocation;
+    out.push(tile(mp?.pointId ? `#/mapa/${encodeURIComponent(mp.pointId)}` : `#/mapa/obra/${encodeURIComponent(o.id)}`, "Mapa de implantação", mp?.pointId ? esc(mp.name || "Ponto vinculado") : "Sem ponto vinculado", mp?.pointId ? "Ver o ponto no mapa" : "Abrir o mapa para vincular"));
+    const ut = (o.phases || []).find(ph => ph.name === "Concessionaria");
+    if (ut) { const lateU = ut.tasks.filter(t => t.forecastDate && !["done", "na"].includes(t.status) && new Date(t.forecastDate + "T23:59:59") < new Date()).length;
+      out.push(tile(o.stage === "Concluida" ? UBY.obraHref(o.id, "fases") : `#/engenharia/${encodeURIComponent(o.id)}`, "Concessionária", `${ut.stats.done + ut.stats.na} de ${ut.stats.total} etapas`, lateU ? `${lateU} com previsão vencida` : ut.stats.doing ? `${ut.stats.doing} em andamento` : `${ut.tasks.filter(t => t.protocol).length} protocolo(s) registrado(s)`, lateU ? "bad" : "")); }
+    const an = analyserOf(o, analysers, o.analysis?.url);
+    if (an) out.push(tile(`#/analisadores/${encodeURIComponent(an.id)}`, "Analisador de energia", `Pico ${fmt.n1(an.pico_kw)} kW`, `Fator de potência ${fmt.n1(an.fp * 100)}% · medição de ${esc(an.data)}`, an.fp < 0.92 ? "warn" : ""));
+    else out.push(tile("#/analisadores", "Analisador de energia", "Sem medição", "Nenhum relatório de carga ligado a este local"));
+    return `<nav class="ob-links" aria-label="Esta obra em outras telas">${out.join("")}</nav>`;
+  }
+
   function obraView(target, id, tab) {
     if (!obraCache.has(id)) {
       obraCache.set(id, null);
-      UBY.obras().then(r => { obraCloudFlag = !!r.data.cloud?.ok; obraCache.set(id, r.api.obraDetail(id) || { missing: true }); }).catch(err => obraCache.set(id, { error: err.message }))
+      UBY.obras().then(r => { obraCloudFlag = !!r.data.cloud?.ok; lastWorks = r.data.works; try { lastTasks = r.api.allTasks(); } catch (_) {} obraCache.set(id, r.api.obraDetail(id) || { missing: true }); }).catch(err => obraCache.set(id, { error: err.message }))
         .finally(() => { if (decodeURIComponent(location.hash).startsWith(`#/obras/obra/${id}`)) render(target, ["obra", id, tab]); });
     }
     const o = obraCache.get(id);
@@ -212,7 +290,6 @@
     const obraCloudOk = !!(snap?.cloud?.ok || obraCloudFlag);
     const gap = o.structureMissing || { phases: 0, tasks: 0, docs: 0 };
     const hasGap = gap.phases + gap.tasks + gap.docs > 0 && !edit.settled.has(String(id));
-    if (hasGap && obraCloudOk && !edit.busy && !edit.autoTried.has(id)) { edit.autoTried.add(id); setTimeout(() => completeStructure(target, [id], tab, ["obra", id, tab]), 0); }
     const s = o.stats;
     const dd = o.entregaDias;
     let body = "";
@@ -224,14 +301,14 @@
             <label>Nome da obra<input class="search" name="obraNome" value="${esc(o.nome)}" required></label>
             <label>Cliente<input class="search" name="cliente" value="${esc(o.cliente)}"></label>
             <label>Local<input class="search" name="local" value="${esc(o.local)}"></label>
-            <label>Etapa<select class="select" name="statusExec">${opt(STAGES.map(v => [v, v]), o.status)}</select></label>
+            <label>Etapa<select class="select" name="statusExec">${opt(STAGES.map(v => [v, etapaNome(v)]), o.status)}</select></label>
             <label>Carregadores (quantidade)<input class="search" type="number" min="1" name="qtdCarregadores" value="${o.qtd || 1}"></label>
             <label>Potência de cada (kW)<input class="search" type="number" min="1" name="potenciaCarregador" value="${o.kw || 60}"></label>
             <label>Entrega prevista<input class="search" type="date" name="entrega" value="${esc(o.entrega || "")}"></label>
             <label>Planilha da obra (link)<input class="search" name="obraSheetUrl" value="${esc(o.sheetUrl || "")}"></label>
             <div style="grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" type="submit">Salvar dados</button>
               <span class="spacer"></span><button class="btn" type="button" id="obArchive" style="color:var(--uby-red)">Arquivar obra</button></div>
-          </form>` : `<div class="grid g4">${mini("Cliente", esc(o.cliente || "—"))}${mini("Local", esc(o.local || "—"))}${mini("Carregadores", `${o.qtd} × ${o.kw} kW`)}${mini("Entrega", o.entrega ? fmt.date(o.entrega + "T12:00:00") : "—")}</div>`}
+          </form>` : `<div class="grid g4">${mini("Cliente", esc(o.cliente || "—"))}${mini("Local", esc(o.local || "—"))}${mini("Etapa", esc(etapaNome(o.status || "—")))}${mini("Fase que mais segura", o.worstPhase && s.pct < 100 ? esc(faseNome(o.worstPhase.name)) : "—", o.worstPhase && s.pct < 100 ? `${o.worstPhase.pct}% feita` : "obra completa")}</div>`}
         </section>
         <div class="grid g6" style="margin-bottom:18px">
           ${kpi("Avanço", `${s.pct}%`, `${s.done} OK · ${s.na} N/A de ${s.total} tarefas`, "", "lead big")}
@@ -242,24 +319,24 @@
           ${kpi("Documentos", `${o.docsOk} / ${o.documents.length}`, "recebidos ou N/A")}
         </div>
         <div class="split" style="margin-bottom:18px">
-          <section class="section"><div class="section-head"><div><p class="kicker">Checklist</p><h2>Resumo de fases</h2><p>${o.worstPhase && s.pct < 100 ? `Gargalo atual: ${esc(o.worstPhase.name)} (${o.worstPhase.pct}%).` : "Obra operacionalmente completa."}</p></div></div>
-            <div class="list">${o.phases.map(ph => `<div class="list-row" style="display:grid;grid-template-columns:1fr auto;gap:4px"><span><strong style="color:var(--uby-ink)">${esc(ph.name)}</strong>${ph.critical ? ' <span class="badge warn">crítica</span>' : ""}<small style="display:block;color:var(--uby-muted)">${esc(ph.owner)} · ${ph.stats.done + ph.stats.na}/${ph.stats.total}${ph.stats.doing ? ` · ${ph.stats.doing} em andamento` : ""}</small></span><strong>${ph.stats.pct}%</strong>
+          <section class="section"><div class="section-head"><div><p class="kicker">Checklist</p><h2>Resumo de fases</h2><p>${o.worstPhase && s.pct < 100 ? `Gargalo atual: ${esc(faseNome(o.worstPhase.name))} (${o.worstPhase.pct}%).` : "Obra operacionalmente completa."}</p></div></div>
+            <div class="list">${o.phases.map(ph => `<div class="list-row ob-row"${UBY.goAttr(UBY.obraHref(o.id, "fases"), "Abrir fases e tarefas")} style="display:grid;grid-template-columns:1fr auto;gap:4px"><span><strong style="color:var(--uby-ink)">${esc(faseNome(ph.name))}</strong>${ph.critical ? ' <span class="badge warn">crítica</span>' : ""}<small style="display:block;color:var(--uby-muted)">${esc(ph.owner)} · ${ph.stats.done + ph.stats.na}/${ph.stats.total}${ph.stats.doing ? ` · ${ph.stats.doing} em andamento` : ""}</small></span><strong>${ph.stats.pct}%</strong>
               <div class="bar" style="grid-column:1/-1"><span style="width:${ph.stats.pct}%;background:${barColor(ph.stats.pct)}"></span></div></div>`).join("") || `<div class="note">Esta obra ainda não tem checklist de fases.</div>`}</div>
           </section>
           <section class="section"><div class="section-head"><div><p class="kicker">Atenção</p><h2>Pendências críticas (${o.critical.length})</h2></div></div>
             <div class="table-wrap" style="max-height:420px"><table><thead><tr><th>Fase</th><th>Item</th><th>Situação</th><th>Protocolo / previsão</th></tr></thead>
-              <tbody>${o.critical.map(c => `<tr><td>${esc(c.phase)}</td><td style="white-space:normal"><strong>${esc(c.title)}</strong></td><td><span class="badge ${c.status === "Em andamento" ? "warn" : "bad"}">${esc(c.status)}</span></td><td>${esc(c.protocol || "—")}${c.forecastDate ? `<small>prev. ${fmt.date(c.forecastDate + "T12:00:00")}</small>` : ""}</td></tr>`).join("") || `<tr><td colspan="4" class="empty">Nenhuma pendência crítica.</td></tr>`}</tbody></table></div>
+              <tbody>${o.critical.map(c => `<tr${UBY.goAttr(UBY.obraHref(o.id, "fases"), "Abrir fases e tarefas")}><td>${esc(faseNome(c.phase))}</td><td style="white-space:normal"><strong>${esc(faseNome(c.title))}</strong></td><td><span class="badge ${c.status === "Em andamento" ? "warn" : "bad"}">${esc(c.status)}</span></td><td>${esc(c.protocol || "—")}${c.forecastDate ? `<small>prev. ${fmt.date(c.forecastDate + "T12:00:00")}</small>` : ""}</td></tr>`).join("") || `<tr><td colspan="4" class="empty">Nenhuma pendência crítica.</td></tr>`}</tbody></table></div>
             ${o.analysis ? `<h3 style="margin:14px 0 8px">Análise de carga vinculada</h3><div class="list">
-              <div class="list-row"><span>${esc(o.analysis.title)}</span>${o.analysis.url && o.analysis.url !== "#" && !/^(file|blob):/.test(o.analysis.url) ? `<a class="btn link-btn" href="documentos/${esc(o.analysis.url)}" target="_blank" rel="noopener">Abrir ↗</a>` : ""}</div>
-              <div class="list-row"><span>Pico ${esc(o.analysis.peak)} · consumo ${esc(o.analysis.consumption)} · EV ${esc(o.analysis.ev)}</span><small>${esc(o.analysis.status)}</small></div>
-              <div class="list-row" style="display:block;white-space:normal"><small style="color:var(--uby-muted)">Concessionária: ${esc(o.analysis.utility)}<br>Ação: ${esc(o.analysis.action)}</small></div></div>` : ""}
+              <div class="list-row ob-row"><span>${esc(o.analysis.title)}</span>${o.analysis.url && o.analysis.url !== "#" && !/^(file|blob):/.test(o.analysis.url) ? `<a class="btn link-btn" href="documentos/${esc(o.analysis.url)}" target="_blank" rel="noopener">Abrir ↗</a>` : ""}</div>
+              <div class="list-row ob-row"><span>Pico ${esc(o.analysis.peak)} · consumo ${esc(o.analysis.consumption)} · EV ${esc(o.analysis.ev)}</span><small>${esc(o.analysis.status)}</small></div>
+              <div class="list-row ob-row" style="display:block;white-space:normal"><small style="color:var(--uby-muted)">Concessionária: ${esc(o.analysis.utility)}<br>Ação: ${esc(o.analysis.action)}</small></div></div>` : ""}
           </section>
         </div>`;
     } else if (tab === "fases") {
       body = o.phases.map(ph => `
-        <section class="section"><div class="section-head"><div><p class="kicker">${esc(ph.owner)}</p><h2>${esc(ph.name)}${ph.critical ? ' <span class="badge warn">fase crítica</span>' : ""}</h2></div><div class="meta"><strong>${ph.stats.pct}%</strong> · ${ph.stats.done} OK · ${ph.stats.na} N/A · ${ph.stats.doing} em andamento · ${ph.stats.pending} pendente(s)</div></div>
+        <section class="section"><div class="section-head"><div><p class="kicker">${esc(ph.owner)}</p><h2>${esc(faseNome(ph.name))}${ph.critical ? ' <span class="badge warn">fase crítica</span>' : ""}</h2></div><div class="meta"><strong>${ph.stats.pct}%</strong> · ${ph.stats.done} OK · ${ph.stats.na} N/A · ${ph.stats.doing} em andamento · ${ph.stats.pending} pendente(s)</div></div>
           <div class="table-wrap"><table><thead><tr><th>Tarefa</th><th>Situação</th><th>Protocolo</th><th>Pedido</th><th>Previsão</th><th>Observação</th><th></th></tr></thead>
-            <tbody>${ph.tasks.map(t => `<tr class="${t.status === "done" || t.status === "na" ? "muted" : ""}"><td style="white-space:normal"><strong>${esc(t.title)}</strong></td>
+            <tbody>${ph.tasks.map(t => `<tr class="${t.status === "done" || t.status === "na" ? "muted" : ""}"><td style="white-space:normal"><strong>${esc(faseNome(t.title))}</strong></td>
               <td><select class="select" data-status-task="${esc(t.id)}" data-phase="${esc(ph.name)}" data-before="${esc(t.statusLabel)}" data-title="${esc(t.title)}" aria-label="Situação de ${esc(t.title)}">${opt(TASK_STATUS, t.status)}</select></td>
               <td>${esc(t.protocol || "—")}</td><td>${t.requestDate ? fmt.date(t.requestDate + "T12:00:00") : "—"}</td><td>${t.forecastDate ? fmt.date(t.forecastDate + "T12:00:00") : "—"}</td><td style="white-space:normal;min-width:180px"><small style="color:var(--uby-muted)">${esc(t.note)}</small></td>
               <td><button class="btn" type="button" data-open-task="${esc(t.id)}" title="Protocolo, datas e observação">✎</button></td></tr>
@@ -269,7 +346,7 @@
                 <label>Previsão<input class="search" type="date" name="forecastDate" value="${esc(t.forecastDate)}"></label>
                 <label>Observação<input class="search" name="note" value="${esc(t.note)}"></label>
                 <div style="grid-column:1/-1;display:flex;gap:8px"><button class="btn primary" type="submit">Salvar tarefa</button><button class="btn" type="button" data-close-task>Cancelar</button></div></form></td></tr>` : ""}`).join("")}</tbody></table></div>
-          <form class="toolbar" data-add-task="${esc(ph.name)}" style="margin-top:8px"><input class="search" name="title" placeholder="Nova tarefa em ${esc(ph.name)}" style="flex:1"><button class="btn" type="submit">＋ Adicionar tarefa</button></form>
+          <form class="toolbar" data-add-task="${esc(ph.name)}" style="margin-top:8px"><input class="search" name="title" placeholder="Nova tarefa em ${esc(faseNome(ph.name))}" style="flex:1"><button class="btn" type="submit">＋ Adicionar tarefa</button></form>
         </section>`).join("") || `<section class="section"><div class="note">Esta obra ainda não tem checklist de fases.</div></section>`;
     } else if (tab === "pendencias") {
       const open = o.pending.filter(i => i.status !== "Concluida"), done = o.pending.filter(i => i.status === "Concluida");
@@ -291,7 +368,7 @@
     } else if (tab === "documentos") {
       body = `<section class="section"><div class="section-head"><div><p class="kicker">Arquivos da obra</p><h2>Documentos (${o.docsOk} de ${o.documents.length} recebidos)</h2></div></div>
         <div class="table-wrap"><table><thead><tr><th>Documento</th><th>Fase</th><th>Situação</th><th>Responsável</th><th>Validade / prazo</th><th>Link</th></tr></thead>
-          <tbody>${o.documents.map(d => `<tr><td><strong>${esc(d.name)}</strong>${d.fileName ? `<small>${esc(d.fileName)}</small>` : ""}<label class="btn" style="margin-top:6px;display:inline-flex;cursor:pointer">📎 Anexar<input type="file" data-doc-file="${esc(d.id)}" hidden></label></td><td>${esc(d.phase)}</td>
+          <tbody>${o.documents.map(d => `<tr><td><strong>${esc(d.name)}</strong>${d.fileName ? `<small>${esc(d.fileName)}</small>` : ""}<label class="btn" style="margin-top:6px;display:inline-flex;cursor:pointer">📎 Anexar<input type="file" data-doc-file="${esc(d.id)}" hidden></label></td><td>${esc(faseNome(d.phase))}</td>
             <td><select class="select" data-doc-status="${esc(d.id)}" data-title="${esc(d.name)}">${opt(TASK_STATUS.map(([v, l]) => [v, v === "done" ? "Recebido" : l]), d.status)}</select></td><td>${esc(d.owner || "—")}</td>
             <td>${d.due ? fmt.date(d.due + "T12:00:00") : "—"}</td><td>${/^https?:\/\//.test(d.link) ? `<a href="${esc(d.link)}" target="_blank" rel="noopener">abrir ↗</a>` : esc(d.link || "—")}</td></tr>`).join("") || `<tr><td colspan="6" class="empty">Nenhum documento cadastrado.</td></tr>`}</tbody></table></div></section>`;
     } else if (tab === "prospeccao") {
@@ -319,15 +396,17 @@
             <label>Prazo<input class="search" type="date" name="deadline"></label>
             <div style="grid-column:1/-1"><button class="btn" type="submit">＋ Adicionar protocolo</button></div></form></section></div>`;
     } else {
-      const item = a => `<div class="list-row" style="display:block"><small style="color:var(--uby-muted)">${fmt.dt(a.at)} · ${esc(a.user)}</small><strong style="display:block;color:var(--uby-ink)">${esc(a.title || "")}</strong><span style="white-space:normal">${esc(a.text || a.detail || "")}${a.after ? ` → ${esc(a.after)}` : ""}</span></div>`;
+      const item = a => `<div class="list-row ob-row" style="display:block"><small style="color:var(--uby-muted)">${fmt.dt(a.at)} · ${esc(a.user)}</small><strong style="display:block;color:var(--uby-ink)">${esc(a.title || "")}</strong><span style="white-space:normal">${esc(a.text || a.detail || "")}${a.after ? ` → ${esc(a.after)}` : ""}</span></div>`;
       body = `<div class="grid g2" style="gap:18px"><section class="section" style="margin:0"><div class="section-head"><div><p class="kicker">Equipe</p><h2>Mensagens da obra</h2></div></div><div class="list" style="max-height:600px;overflow:auto">${o.messages.map(item).join("") || `<div class="note">Nenhuma mensagem nesta obra.</div>`}</div></section>
         <section class="section" style="margin:0"><div class="section-head"><div><p class="kicker">Auditoria</p><h2>Quem alterou o quê</h2></div></div><div class="list" style="max-height:600px;overflow:auto">${o.activity.map(item).join("") || `<div class="note">Sem alterações registradas.</div>`}</div></section></div>`;
     }
+    if (!analysers) loadAnalysers().then(() => { if (decodeURIComponent(location.hash).startsWith(`#/obras/obra/${id}`) && !edit.busy && !target.querySelector("form:focus-within")) render(target, ["obra", id, tab]); });
     target.innerHTML = `
       <p style="margin:0 0 12px"><a href="#/obras" style="font-weight:800;font-size:12px">← Obras</a></p>
-      <div class="hero"><div><p class="eyebrow">Obra · ${esc(o.stage)}</p><h1>${esc(o.nome)}</h1><p class="lead">${esc(o.cliente)} · ${esc(o.local)}</p></div>
-        <div class="callout"><strong>${esc(o.status)} · ${s.pct}% concluída</strong><small>Edite aqui mesmo: dados, tarefas, pendências e documentos gravam direto na base. <span id="obEditStatus">${statusLine()}</span>${o.sheetUrl ? `<br><a href="${esc(o.sheetUrl)}" target="_blank" rel="noopener">planilha da obra ↗</a>` : ""}</small></div></div>
+      <div class="hero"><div><p class="eyebrow">Obra · ${esc(etapaNome(o.stage))}</p><h1>${esc(o.nome)}</h1><p class="lead">${esc(o.cliente)} · ${esc(o.local)}</p></div>
+        <div class="callout"><strong>${esc(etapaNome(o.status))} · ${s.pct}% concluída</strong><small>Edite aqui mesmo: dados, tarefas, pendências e documentos gravam direto na base. <span id="obEditStatus">${statusLine()}</span>${o.sheetUrl ? `<br><a href="${esc(o.sheetUrl)}" target="_blank" rel="noopener">planilha da obra ↗</a>` : ""}</small></div></div>
       ${hasGap ? `<div class="note" style="margin-bottom:12px"><strong>Estrutura padrão incompleta:</strong> faltam ${esc(gapText(gap))}. ${edit.err ? `<span class="badge bad">${esc(edit.err)}</span> ` : ""}${edit.busy ? statusLine() : `<button class="btn primary" id="obComplete" type="button">Completar estrutura agora</button>`}</div>` : ""}
+      ${obraLinks(o)}
       <div class="toolbar"><div class="seg" id="obraTabs">${OBRA_TABS.map(([k, l]) => `<button data-tab="${k}" class="${tab === k ? "on" : ""}">${l}</button>`).join("")}</div></div>
       ${body}`;
     target.querySelectorAll("#obraTabs button").forEach(b => b.onclick = () => UBY.go(`#/obras/obra/${encodeURIComponent(id)}/${b.dataset.tab}`));
@@ -413,11 +492,9 @@
       ensure(target, params);
       target.innerHTML = error
         ? `<div class="loading"><h2>Não foi possível ler as obras</h2><p>${esc(error)}</p><button class="btn" onclick="location.reload()">Tentar de novo</button></div>`
-        : `<div class="loading"><div class="spinner"></div><h2>Lendo obras, tarefas e prospecção</h2><p>O painel de obras original está carregando a base oficial no Supabase.</p></div>`;
+        : `<div class="loading"><div class="spinner"></div><h2>Lendo obras, tarefas e prospecção</h2><p>Buscando a base oficial de obras. Leva alguns segundos na primeira vez.</p></div>`;
       return;
     }
-    const gapIds = snap.cloud?.ok ? snap.works.filter(w => w.structureGap && !edit.settled.has(String(w.id))).map(w => w.id) : [];
-    if (gapIds.length && !edit.busy && !edit.autoAll) { edit.autoAll = true; setTimeout(() => completeStructure(target, gapIds, tab, params), 0); } // padrão em TODAS as obras, uma vez por sessão
     const body = { portfolio, prazos, fases, prospeccao, atividade }[tab]();
     target.innerHTML = head(tab) + body;
     target.querySelectorAll("#obTabs button").forEach(b => b.onclick = () => UBY.go(`#/obras/${b.dataset.tab}`));
@@ -440,7 +517,7 @@
         UBY.go(`#/obras/obra/${encodeURIComponent(res.id)}`);
       } catch (err) { edit.busy = false; edit.err = err.message || String(err); render(target, params); }
     };
-    target.querySelectorAll("[data-obra]").forEach(el => el.onclick = () => UBY.go(`#/obras/obra/${encodeURIComponent(el.dataset.obra)}`));
+    target.querySelectorAll("[data-obra]").forEach(el => el.onclick = ev => ev.target.closest("a,button") ? null : UBY.go(`#/obras/obra/${encodeURIComponent(el.dataset.obra)}`));
     target.querySelectorAll("[data-stage]").forEach(el => el.onclick = () => { ui.stage = ui.stage === el.dataset.stage ? "all" : el.dataset.stage; render(target, params); });
     const clear = target.querySelector("#clearStage"); if (clear) clear.onclick = e => { e.preventDefault(); ui.stage = "all"; render(target, params); };
     const search = target.querySelector("#obSearch");

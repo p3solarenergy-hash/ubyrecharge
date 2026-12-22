@@ -34,9 +34,19 @@
     ["Ocupação e análise de uso", "#/uso", "ocupacao uso horario pico hora dia semana", "Rede"],
     ["Estudos de preço", "#/precos", "preco tarifa kwh concorrencia reajuste cupom", "Rede"],
     ["Clube UBY (parceiros e cupons)", "#/clube", "clube parceiros cupom desconto beneficio qr", "Clientes"],
+    ["Clientes · alertas urgentes", "#/clientes/alertas/critico", "urgente critico cliente importante sumiu caiu risco", "Clientes"],
+    ["Clube · relatório de usos do benefício", "#/clube/relatorio", "clube uso usos beneficio qr parceiro relatorio", "Clientes"],
+    ["Clube · participantes", "#/clube/participantes", "clube participante cadastro formulario", "Clientes"],
+    ["WhatsApp · respostas dos clientes", "#/envios/respostas", "whatsapp resposta respostas mensagem cliente conversa", "Clientes"],
+    ["WhatsApp · nova campanha", "#/envios/nova", "whatsapp campanha disparo enviar mensagem", "Clientes"],
+    ["Configuração da rede (todos os carregadores)", "#/configuracao", "configuracao rede parametros vigentes todos carregadores lado a lado", "Rede"],
     ["Obras e pendências", "#/obras", "obra obras implantacao pendencia prazo", "Obras"],
     ["Mercado EV · eletrificados por cidade", "#/mercado/pfrota", "eletrificados eletricos plug-in hibridos frota carros cidade municipio senatran ibge prospeccao expansao", "Obras"],
-    ["Backups e restauração", "#/backups", "backup restaurar versao historico", "Dados"]
+    ["Backups e restauração", "#/backups", "backup restaurar versao historico", "Dados"],
+    ["Backup diário", "#/backups/diario", "backup diario copia seguranca", "Dados"],
+    ["Versões da matriz financeira", "#/backups/matriz", "backup matriz versoes restaurar custos", "Dados"],
+    ["Central de lançamentos (onde cada coisa entra)", "#/lancamentos", "lancar lancamento onde entra central mapa", "Dados"],
+    ["Ajustes · tema, notificações e dados do aparelho", "#/ajustes", "ajustes tema night claro escuro notificacao notificacoes limpar cache sessao sair", "Ajustes"]
   ];
 
   let index = null;
@@ -55,8 +65,17 @@
     try {
       (window.UBY.data("networkConfig") || []).forEach(r => {
         const key = encodeURIComponent(`${r.workId}|${r.station}`);
-        add("Carregadores", cleanSt(r.station), `${r.workName}${r.included ? "" : " · fora da operação UBY"}`, `#/parametros/carregador/${key}`, `${r.workId} ${r.kind || ""} carregador estacao ponto`,
+        // Enter abre a página do carregador (recargas, ocupação, clientes); os atalhos ao lado levam a custos, financeiro e energia.
+        add("Carregadores", cleanSt(r.station), `${r.workName}${r.included ? "" : " · fora da operação UBY"}`, window.UBY.unitHref(r.workId, r.station), `${r.workId} ${r.kind || ""} carregador estacao ponto`,
           [["Custos", `#/parametros/carregador/${key}`], ["Financeiro", window.UBY.stationHref(r.workId, r.station)], ["Energia", `#/parametros/carregador/${key}/sec%3Aenergia`]]);
+      });
+    } catch (_) {}
+    // Obras (só depois que o painel de obras já foi aberto ou carregado em segundo plano).
+    try {
+      (window.UBY_OBRAS_API?.snapshot?.()?.works || []).forEach(w => {
+        if (!w?.id || !w.nome) return;
+        add("Obras", w.nome, [w.cliente, w.local, w.status].filter(Boolean).join(" · "), window.UBY.obraHref(w.id), `obra implantacao ${w.id}`,
+          [["Fases", window.UBY.obraHref(w.id, "fases")]]);
       });
     } catch (_) {}
     // Contas: as abertas e as pagas nos últimos 2 meses.
@@ -71,7 +90,7 @@
     try {
       (window.UBY.data("customerDirectory")?.list || []).forEach(c => {
         if (!c.name && !c.email) return;
-        add("Clientes", c.name || c.email, `${c.valid} recarga(s) · ${brl(c.revenue)}${c.last ? ` · última ${day(c.last)}` : ""}`, `#/clientes/todos/${encodeURIComponent(c.key)}`, `${c.email} ${c.phone}`);
+        add("Clientes", c.name || c.email, `${c.valid} recarga(s) · ${brl(c.revenue)}${c.last ? ` · última ${day(c.last)}` : ""}`, UBY.clientHref(c.key), `${c.email} ${c.phone}`);
       });
     } catch (_) {}
     return out;
@@ -105,7 +124,7 @@
       box = document.createElement("div");
       box.className = "sx";
       box.innerHTML = `<div class="sx-panel" role="dialog" aria-label="Buscar na plataforma">
-        <div class="sx-top"><span aria-hidden="true">⌕</span><input id="sxInput" type="search" autocomplete="off" spellcheck="false" placeholder="Buscar tela, carregador, conta, cliente, ação…"><kbd>Esc</kbd></div>
+        <div class="sx-top"><span aria-hidden="true">⌕</span><input id="sxInput" type="search" autocomplete="off" spellcheck="false" placeholder="Buscar tela, carregador, obra, conta, cliente, ação…"><kbd>Esc</kbd></div>
         <div class="sx-list" id="sxList" role="listbox"></div>
         <div class="sx-foot"><span><kbd>↑</kbd><kbd>↓</kbd> escolher</span><span><kbd>Enter</kbd> abrir</span><span><kbd>Ctrl</kbd><kbd>K</kbd> buscar de qualquer tela</span></div></div>`;
       document.body.appendChild(box);

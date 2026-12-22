@@ -10,7 +10,19 @@
   const { fmt, esc, kpi } = UBY;
   const ui = { tab: "ranking", month: "", partnerForm: null, search: "", msg: null, busy: false };
   const mask = () => { try { return localStorage.getItem("uby-nova-mask") === "1"; } catch (_) { return false; } };
-  const who = n => mask() ? String(n || "").split(/\s+/).map(p => p ? p[0] + "•••" : "").join(" ") : esc(n);
+  const who = n => mask() ? String(n || "").split(/\s+/).map(p => p ? esc(p[0]) + "•••" : "").join(" ") : esc(n);
+  const TABS = [["ranking", "Ranking"], ["participantes", "Participantes"], ["parceiros", "Parceiros"], ["relatorio", "Relatório de usos"], ["cupons", "Cupons"]];
+  // Nome que abre a ficha do cliente (Clientes › Todos), achada pelo e-mail, celular ou nome.
+  // No modo apresentação não vira link comum, para o endereço da ficha não aparecer ao passar o mouse.
+  function cli(c, nome, forte) {
+    const label = forte ? `<strong>${who(nome)}</strong>` : who(nome);
+    const key = window.UBY_CONTATO?.fichaKey?.(c) || "";
+    if (!key) return label;
+    return mask() ? `<span style="cursor:pointer"${UBY.goAttr(UBY.clientHref(key))}>${label}</span>` : UBY.clientLink(key, label);
+  }
+  // Uso pelo QR: o cliente vem como "tel:…" ou "mail:…".
+  const usoCli = u => { const k = String(u.client_key || ""); return { name: u.client_name, phone: k.startsWith("tel:") ? k.slice(4) : "", email: k.startsWith("mail:") ? k.slice(5) : "" }; };
+  const kgo = (html, href, title) => html.replace('<article class="kpi', `<article${UBY.goAttr(href, title)} class="kpi`);
   const priv = v => mask() ? "•••" : esc(v || "");
   const STATUS = { active: ["Ativo", "ok"], prospect: ["Em negociação", "warn"], paused: ["Pausado", "neutral"] };
   const PRIORITY = { high: "Alta", medium: "Média", low: "Baixa" };
@@ -184,11 +196,11 @@
           <div><h3 style="margin:0 0 6px">Por parceiro</h3><div class="table-wrap"><table><thead><tr><th>Parceiro</th><th class="num">Usos</th><th class="num">Clientes</th><th>Primeiro</th><th>Último</th></tr></thead>
             <tbody>${s.byPartner.map(g => `<tr><td><strong>${esc(g.key)}</strong></td><td class="num">${fmt.int(g.n)}</td><td class="num">${fmt.int(g.clients.size)}</td><td><small>${fmt.dt(g.first)}</small></td><td><small>${fmt.dt(g.last)}</small></td></tr>`).join("") || `<tr><td colspan="5" class="empty">Nenhum uso confirmado no filtro.</td></tr>`}</tbody></table></div></div>
           <div><h3 style="margin:0 0 6px">Clientes que mais usaram</h3><div class="table-wrap"><table><thead><tr><th>Cliente</th><th class="num">Usos</th><th>Parceiros</th><th>Último</th></tr></thead>
-            <tbody>${s.byClient.slice(0, 15).map(g => `<tr><td>${who(g.sample.client_name || "—")}<small>${priv(g.sample.contact)}</small></td><td class="num">${fmt.int(g.n)}</td><td><small>${esc([...g.partners].join(", "))}</small></td><td><small>${fmt.dt(g.last)}</small></td></tr>`).join("") || `<tr><td colspan="4" class="empty">—</td></tr>`}</tbody></table></div></div>
+            <tbody>${s.byClient.slice(0, 15).map(g => `<tr><td>${cli(usoCli(g.sample), g.sample.client_name || "—")}<small>${priv(g.sample.contact)}</small></td><td class="num">${fmt.int(g.n)}</td><td><small>${esc([...g.partners].join(", "))}</small></td><td><small>${fmt.dt(g.last)}</small></td></tr>`).join("") || `<tr><td colspan="4" class="empty">—</td></tr>`}</tbody></table></div></div>
         </div>
         <h3 style="margin:0 0 6px">Usos (${fmt.int(list.length)})</h3>
         <div class="table-wrap" style="max-height:520px"><table><thead><tr><th>Data</th><th>Parceiro</th><th>Benefício</th><th>Cliente</th><th>Código</th><th>Situação</th></tr></thead>
-          <tbody>${shown.map(u => `<tr><td>${fmt.dt(u.created_at)}</td><td>${esc(u.partner)}</td><td><small>${esc(u.description)}</small></td><td>${who(u.client_name || "—")}<small>${priv(u.contact)}</small></td><td>${esc(u.code)}</td>
+          <tbody>${shown.map(u => `<tr><td>${fmt.dt(u.created_at)}</td><td>${esc(u.partner)}</td><td><small>${esc(u.description)}</small></td><td>${cli(usoCli(u), u.client_name || "—")}<small>${priv(u.contact)}</small></td><td>${esc(u.code)}</td>
             <td><span class="badge ${u.status === "CONFIRMADO" ? "ok" : "neutral"}">${u.status === "CONFIRMADO" ? "confirmado" : "cancelado"}</span></td></tr>`).join("") || `<tr><td colspan="6" class="empty">Nenhum uso neste filtro.</td></tr>`}</tbody></table></div>
         ${list.length > shown.length ? `<p class="source-line">Mostrando os ${fmt.int(shown.length)} mais recentes; a planilha e o PDF trazem todos os ${fmt.int(list.length)}.</p>` : ""}`}
       </section>`;
@@ -384,27 +396,27 @@
       : `<p style="margin:6px 0 0"><small>${pub ? `Publicado para os parceiros em ${fmt.dt(pub.publishedAt)} — vale durante ${esc(validLabel)}.` : `<strong style="color:var(--uby-red)">Ainda não publicado</strong> — publique para o benefício do Top 3 valer em ${esc(validLabel)}.`}</small></p>`;
     return `
       <section class="section"><div class="grid g5">
-        ${kpi("Participantes no mês", fmt.int(s.participants), `consumo pago em ${esc(c.label)}`, "", "lead")}
+        ${kgo(kpi("Participantes no mês", fmt.int(s.participants), `consumo pago em ${esc(c.label)}`, "", "lead"), "#/clientes/ranking", "Ver o ranking de clientes do período")}
         ${kpi("Pontos do mês", fmt.int(s.points), "1 ponto por real gasto")}
         ${kpi("Receita do mês", fmt.brl(s.revenue), "base do ranking")}
         ${kpi("Com telefone", fmt.int(s.withPhone), s.participants ? `${fmt.pct1(s.withPhone / s.participants * 100)} dos participantes` : "")}
-        ${kpi("Cadastro no formulário", fmt.int(s.registered), s.participants ? `${fmt.pct1(s.registered / s.participants * 100)} do ranking · só informativo` : "só informativo")}
+        ${kgo(kpi("Cadastro no formulário", fmt.int(s.registered), s.participants ? `${fmt.pct1(s.registered / s.participants * 100)} do ranking · só informativo` : "só informativo"), "#/clube/participantes", "Abrir os participantes cadastrados")}
       </div></section>
       <div class="split" style="margin-bottom:18px">
         <section class="section"><div class="section-head"><div><p class="kicker">Pódio · ${esc(c.label)}</p><h2>Top 3</h2>${publishLine}</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">${closed && top.length ? `<button class="btn ${pub ? "" : "primary"}" id="clubPublishTop" type="button" ${ui.busy ? "disabled" : ""}>${pub ? "Publicar de novo" : "Publicar Top 3 para os parceiros"}</button>` : ""}<button class="btn" id="copyNotice" type="button">Copiar aviso dos vencedores</button></div></div>
-          <div class="grid g3">${top.map((r, i) => `<div class="panel" style="border-top:3px solid ${medal[i]}"><p class="kicker" style="color:${medal[i]}">${i + 1}º lugar</p><h3 style="font-size:15px">${who(r.name)}</h3>
+          <div class="grid g3 clube-podio">${top.map((r, i) => `<div class="panel" style="border-top:3px solid ${medal[i]}"><p class="kicker" style="color:${medal[i]}">${i + 1}º lugar</p><h3>${cli(r, r.name)}</h3>
             <p style="margin:6px 0 0;font-size:22px;font-weight:850;color:var(--uby-forest)">${fmt.int(r.points)} pts</p><small>${fmt.brl(r.revenue)} · ${r.sessions} recarga(s)</small><br>
             </div>`).join("") || `<div class="note">Ainda sem pontuação no mês.</div>`}</div>
         </section>
-        <section class="section"><div class="section-head"><div><p class="kicker">Formulário do Clube</p><h2>Cadastros</h2><p>${f.endpoint ? "Formulário conectado." : "Formulário não conectado."} ${f.updatedAt ? `Última leitura ${fmt.dt(f.updatedAt)}.` : ""}</p></div></div>
+        <section class="section"><div class="section-head"><div><p class="kicker">Formulário do Clube</p><h2>Cadastros</h2><p>${f.endpoint ? "Formulário conectado." : "Formulário não conectado."} ${f.updatedAt ? `Última leitura ${fmt.dt(f.updatedAt)}.` : ""}</p></div><a class="btn link-btn" href="#/clube/participantes">Ver participantes</a></div>
           <div class="grid g2">${kpi("Cadastrados", fmt.int(f.total), "respostas do formulário + importados")}${kpi("Com LGPD", fmt.int(f.lgpd), f.total ? fmt.pct1(f.lgpd / f.total * 100) : "")}
-            ${kpi("Com veículo", fmt.int(f.withVehicle), "marca, modelo ou placa")}${kpi("Com consumo UBY", fmt.int(f.matched), "no ranking do mês")}</div>
+            ${kpi("Com veículo", fmt.int(f.withVehicle), "marca, modelo ou placa")}${kpi("Ainda sem recarga no mês", fmt.int(Math.max(0, f.total - f.matched)), `${fmt.int(f.matched)} cadastrado(s) já estão no ranking`, "", f.total > f.matched ? "warn" : "")}</div>
         </section>
       </div>
       <section class="section"><div class="section-head"><div><p class="kicker">Ranking completo</p><h2>${esc(c.label)} · ${c.rows.length} participante(s)</h2></div></div>
         <div class="table-wrap" style="max-height:620px"><table><thead><tr><th>#</th><th>Cliente</th><th class="num">Pontos do mês</th><th class="num">Pontos acumulados</th><th class="num">Faturamento</th><th class="num">Energia</th><th class="num">Recargas</th><th>Cadastro</th><th>Benefício</th></tr></thead>
-          <tbody>${c.rows.map(r => `<tr><td>${r.position}</td><td><strong>${who(r.name)}</strong><small>${priv(r.phone || r.email)}</small></td><td class="num"><strong>${fmt.int(r.points)}</strong></td><td class="num">${fmt.int(r.accumulatedPoints)}</td>
+          <tbody>${c.rows.map(r => `<tr><td>${r.position}</td><td>${cli(r, r.name, true)}<small>${priv(r.phone || r.email)}</small></td><td class="num"><strong>${fmt.int(r.points)}</strong></td><td class="num">${fmt.int(r.accumulatedPoints)}</td>
             <td class="num">${fmt.brl(r.revenue)}</td><td class="num">${fmt.kwh(r.energy)}</td><td class="num">${r.sessions}</td><td><span class="badge ${r.registered ? "ok" : "neutral"}">${r.registered ? "sim" : "não"}</span></td><td style="white-space:normal;min-width:220px"><small>${esc(r.benefit)}</small></td></tr>`).join("") || `<tr><td colspan="9" class="empty">Sem participantes.</td></tr>`}</tbody></table></div>
       </section>`;
   }
@@ -420,7 +432,7 @@
             <label class="btn" style="cursor:pointer">⇪ Importar planilha (CSV/Excel)<input id="clubPartImport" type="file" accept=".csv,.xlsx,.xls" hidden></label></div></div>
         <div class="toolbar"><input class="select" id="clubSearch" placeholder="Buscar por nome, e-mail, telefone ou placa" value="${esc(ui.search)}" style="min-width:320px"><span class="spacer"></span><small>${list.length} exibido(s)</small></div>
         <div class="table-wrap" style="max-height:620px"><table><thead><tr><th>Participante</th><th>Contato</th><th>Veículo</th><th>LGPD</th><th>Regulamento</th><th>Consome na UBY</th><th>Benefício desejado</th><th>Cadastro</th></tr></thead>
-          <tbody>${list.slice(0, 400).map(p => `<tr><td><strong>${who(p.name)}</strong></td><td><small>${priv(p.phone)}<br>${priv(p.email)}</small></td><td><small>${esc(p.vehicle || "—")}${p.plate ? ` · ${priv(p.plate)}` : ""}</small></td>
+          <tbody>${list.slice(0, 400).map(p => `<tr><td>${p.consumes ? cli(p, p.name, true) : `<strong>${who(p.name)}</strong>`}</td><td><small>${priv(p.phone)}<br>${priv(p.email)}</small></td><td><small>${esc(p.vehicle || "—")}${p.plate ? ` · ${priv(p.plate)}` : ""}</small></td>
             <td><span class="badge ${p.lgpd ? "ok" : "warn"}">${p.lgpd ? "sim" : "não"}</span></td><td><span class="badge ${p.regulation ? "ok" : "warn"}">${p.regulation ? "sim" : "não"}</span></td>
             <td><span class="badge ${p.consumes ? "ok" : "neutral"}">${p.consumes ? "sim" : "ainda não"}</span></td><td style="white-space:normal;min-width:180px"><small>${esc(p.desiredBenefit || "—")}</small></td><td><small>${p.createdAt ? fmt.date(p.createdAt) : "—"}</small></td></tr>`).join("") || `<tr><td colspan="8" class="empty">Nenhum participante${q ? " com essa busca" : ""}.</td></tr>`}</tbody></table></div>
       </section>`;
@@ -444,7 +456,7 @@
     return `
       <section class="section"><div class="grid g4">
         ${kpi("Parceiros", fmt.int(partners.length), "base de parcerias do clube", "", "lead")}${kpi("Ativos", fmt.int(partners.filter(p => p.status === "active").length), `${partners.filter(p => p.status === "prospect").length} em negociação`)}
-        ${kpi("Usos pelo QR", uses.rows ? fmt.int(confirmed.length) : "—", `em ${esc(data.label)} · registrados sozinhos`)}${kpi("Clientes atendidos", uses.rows ? fmt.int(new Set(confirmed.map(u => u.client_key)).size) : "—", "pessoas diferentes no mês")}
+        ${kgo(kpi("Usos pelo QR", uses.rows ? fmt.int(confirmed.length) : "—", `em ${esc(data.label)} · registrados sozinhos`), "#/clube/relatorio", "Abrir o relatório de usos")}${kpi("Clientes atendidos", uses.rows ? fmt.int(new Set(confirmed.map(u => u.client_key)).size) : "—", "pessoas diferentes no mês")}
       </div></section>
       <div class="split" style="margin-bottom:14px">
         <section class="section" style="margin:0"><div class="section-head"><div><p class="kicker">Parcerias</p><h2>Benefícios do Clube</h2><p>Parceiro ativo ganha um QR fixo para o balcão. O cliente escaneia, toca USAR AGORA e mostra a tela verde; o uso entra aqui sozinho.</p></div>${!partners.length ? `<button class="btn" id="clubDefaults" type="button">Criar parceiros iniciais</button>` : ""}</div>
@@ -482,11 +494,11 @@
         </section>
       </div>
       <section class="section"><div class="section-head"><div><p class="kicker">Usos pelo QR · ${esc(data.label)}</p><h2>Registros automáticos</h2><p>Gravados no momento em que o cliente toca USAR AGORA no caixa. Cancele um uso feito por engano (o cliente volta a poder usar).</p></div>
-          <button class="btn" id="clubUsesReload" type="button">↻ Atualizar</button></div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap"><a class="btn link-btn" href="#/clube/relatorio" title="Outros períodos, filtros, planilha e PDF">Relatório completo</a><button class="btn" id="clubUsesReload" type="button">↻ Atualizar</button></div></div>
         ${uses.error ? `<div class="note" style="border-color:var(--uby-amber)">${esc(uses.error)}</div>` : ""}
         <div class="table-wrap" style="max-height:480px"><table><thead><tr><th>Data</th><th>Parceiro</th><th>Benefício</th><th>Cliente</th><th>Código</th><th>Situação</th><th></th></tr></thead>
           <tbody>${uses.loading || (!uses.rows && !uses.error && mk) ? `<tr><td colspan="7" class="empty">Carregando…</td></tr>` : (uses.rows || []).map(u => `<tr><td>${fmt.dt(u.created_at)}</td><td>${esc(names.get(u.partner_id) || u.partner_id)}</td><td><small>${esc(u.description)}</small></td>
-            <td>${who(u.client_name || "—")}<small>${priv(String(u.client_key).replace(/^(tel|mail):/, ""))}</small></td><td>${esc(u.code)}</td>
+            <td>${cli(usoCli(u), u.client_name || "—")}<small>${priv(String(u.client_key).replace(/^(tel|mail):/, ""))}</small></td><td>${esc(u.code)}</td>
             <td><span class="badge ${u.status === "CONFIRMADO" ? "ok" : "neutral"}">${u.status === "CONFIRMADO" ? "confirmado" : "cancelado"}</span></td>
             <td>${u.status === "CONFIRMADO" ? `<button class="btn ghost" data-u-cancel="${esc(u.id)}" type="button" style="color:var(--uby-red)">Cancelar</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="7" class="empty">Nenhum uso pelo QR neste mês.</td></tr>`}</tbody></table></div>
       </section>`;
@@ -508,7 +520,7 @@
           <tbody>${k.groups.map(g => `<tr><td><strong>${esc(g.coupon)}</strong></td><td class="num">${g.uses}</td><td class="num">${g.clubMatches}</td><td class="num">${g.clients}</td><td class="num">${fmt.brl(g.value)}</td><td class="num">${fmt.brl(g.discount)}</td><td class="num"><strong>${fmt.brl(g.revenue)}</strong></td></tr>`).join("") || `<tr><td colspan="7" class="empty">Nenhum uso de cupom neste mês.</td></tr>`}</tbody></table></div></section>
       <section class="section"><div class="section-head"><div><p class="kicker">Lançamentos</p><h2>Usos do mês</h2></div></div>
         <div class="table-wrap" style="max-height:480px"><table><thead><tr><th>Data</th><th>Cupom</th><th>Cliente</th><th>Parceiro</th><th class="num">Valor</th><th class="num">Desconto</th><th></th></tr></thead>
-          <tbody>${k.rows.map(r => `<tr><td>${r.dateKey ? fmt.date(r.dateKey + "T12:00:00") : "—"}</td><td>${esc(r.coupon || "—")}</td><td>${who(r.name)}<small>${priv(r.phone || r.email)}</small></td><td>${esc(r.partner || "—")}</td><td class="num">${fmt.brl(r.value)}</td><td class="num">${fmt.brl(r.discount)}</td>
+          <tbody>${k.rows.map(r => `<tr><td>${r.dateKey ? fmt.date(r.dateKey + "T12:00:00") : "—"}</td><td>${esc(r.coupon || "—")}</td><td>${cli(r, r.name)}<small>${priv(r.phone || r.email)}</small></td><td>${esc(r.partner || "—")}</td><td class="num">${fmt.brl(r.value)}</td><td class="num">${fmt.brl(r.discount)}</td>
             <td><button class="btn ghost" data-c-del="${esc(r.key)}" type="button" style="color:var(--uby-red)">✕</button></td></tr>`).join("") || `<tr><td colspan="7" class="empty">Sem lançamentos.</td></tr>`}</tbody></table></div></section>`;
   }
 
@@ -516,16 +528,17 @@
     if (!target || !data || !location.hash.startsWith("#/clube")) return;
     const c = data;
     const legacy = legacyLocal();
+    const ativos = (c.partners || []).filter(p => p.status === "active").length;
     target.innerHTML = `
       <div class="hero"><div><p class="eyebrow">Rede de recargas · Clube UBY</p><h1>Clube UBY</h1>
-        <p class="lead">Competição mensal: cada R$ 1 gasto em carregador da operação UBY vale 1 ponto. Top 3 ganham 30% em alinhamento e balanceamento; todos têm 10% na rede Muffatão Autocenter.</p></div>
+        <p class="lead">Competição mensal: cada R$ 1 gasto em carregador da operação UBY vale 1 ponto. Quem recarregou já participa; os benefícios valem em <a href="#/clube/parceiros">${fmt.int(ativos)} parceiro(s) ativo(s)</a>, e o Top 3 do mês leva os prêmios cadastrados neles.</p></div>
         <div class="callout" style="border-left-color:var(--uby-red)"><strong>Grava na nuvem</strong><small>Parceiros, cupons e importações ficam na base (linha própria do Clube), iguais em qualquer computador. Nunca alteram receita, pontos ou a base de recargas.</small></div></div>
       ${c.cloud.error ? `<div class="note" style="border-color:var(--uby-red);margin-bottom:12px">Não consegui ler o Clube na nuvem: ${esc(c.cloud.error)}</div>` : ""}
       ${legacy.any && c.cloud.legacyImportedAt ? `<p class="source-line" style="margin:0 0 10px">Dados deste navegador já importados para a nuvem em ${fmt.dt(c.cloud.legacyImportedAt)}. <a href="#" id="clubLegacyImport">Importar de novo</a> (junta, não duplica).</p>` : ""}
       ${legacy.any && !c.cloud.legacyImportedAt ? `<div class="note" style="margin-bottom:12px;border-color:var(--uby-amber)"><strong>Dados do Clube encontrados neste navegador (plataforma atual)</strong><br>${legacy.partners.length} parceiro(s), ${legacy.coupons.length} uso(s) de cupom e ${legacy.participants.length} participante(s) guardados só neste computador. Importe para a nuvem para não perder e usar em qualquer lugar (junta com o que já existe, sem apagar nada). <button class="btn primary" id="clubLegacyImport" type="button" style="margin-left:6px" ${ui.busy ? "disabled" : ""}>Importar para a nuvem</button></div>` : ""}
       ${ui.msg ? `<div class="note" style="margin-bottom:12px;border-color:${ui.msg.ok ? "var(--uby-green, #1f9d55)" : "var(--uby-red)"}">${esc(ui.msg.text)}</div>` : ""}
       <div class="toolbar">
-        <div class="seg" id="clubTabs">${[["ranking", "Ranking"], ["participantes", "Participantes"], ["parceiros", "Parceiros"], ["relatorio", "Relatório de usos"], ["cupons", "Cupons"]].map(([v, l]) => `<button type="button" data-v="${v}" class="${ui.tab === v ? "on" : ""}">${l}</button>`).join("")}</div>
+        <div class="seg" id="clubTabs">${TABS.map(([v, l]) => `<button type="button" data-v="${v}" class="${ui.tab === v ? "on" : ""}">${l}</button>`).join("")}</div>
         <span class="spacer"></span>
         ${ui.tab === "ranking" || ui.tab === "cupons" || ui.tab === "parceiros" ? `<label>Competição <select class="select" id="clubMonth">${c.months.slice().reverse().map(m => `<option value="${m.key}" ${m.key === c.monthKey ? "selected" : ""}>${esc(m.label)}</option>`).join("")}</select></label>` : ""}
       </div>
@@ -537,7 +550,8 @@
 
   function bind() {
     const $ = s => target.querySelector(s);
-    target.querySelectorAll("#clubTabs button").forEach(b => b.onclick = () => { ui.tab = b.dataset.v; ui.msg = null; paint(); });
+    // A aba fica no endereço (#/clube/parceiros): dá para voltar, favoritar e chegar por atalho de outra tela.
+    target.querySelectorAll("#clubTabs button").forEach(b => b.onclick = () => { if (b.dataset.v !== ui.tab) UBY.go(b.dataset.v === "ranking" ? "#/clube" : `#/clube/${b.dataset.v}`); });
     if ($("#clubMonth")) $("#clubMonth").onchange = async e => { ui.month = e.target.value; await load(false); paint(); };
     if ($("#copyNotice")) $("#copyNotice").onclick = async () => {
       try { await navigator.clipboard.writeText(noticeText(data)); alert("Aviso copiado."); }
@@ -679,11 +693,26 @@
     };
   }
 
-  async function render(el) {
+  let vez = 0;
+  async function render(el, params) {
     target = el;
-    el.innerHTML = `<div class="loading"><div class="spinner"></div><h2>Abrindo o Clube UBY</h2><p>Lendo ranking, participantes, parceiros e cupons.</p></div>`;
-    try { await load(false); } catch (err) { el.innerHTML = `<div class="loading"><h2>Não foi possível abrir o Clube</h2><p>${esc(err.message || err)}</p></div>`; return; }
-    paint();
+    const aba = TABS.some(([v]) => v === params?.[0]) ? params[0] : "ranking", minha = ++vez;
+    const trocou = aba !== ui.tab;
+    if (trocou) { ui.tab = aba; ui.msg = null; }
+    const digitando = () => el.contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+    // Já aberto: troca de aba na hora, sem tela de espera.
+    if (data) { if (trocou || !el.querySelector("#clubTabs") || !digitando()) paint(); }
+    else el.innerHTML = `<div class="loading"><div class="spinner"></div><h2>Abrindo o Clube UBY</h2><p>Lendo ranking, participantes, parceiros e cupons.</p></div>`;
+    const tinha = !!data;
+    try { await load(false); }
+    catch (err) {
+      if (tinha || minha !== vez) return;
+      el.innerHTML = `<div class="loading"><h2>Não foi possível abrir o Clube</h2><p>${esc(err.message || err)}</p><p><button class="btn primary" type="button" id="clubDeNovo">Tentar de novo</button></p></div>`;
+      el.querySelector("#clubDeNovo").onclick = () => render(el, params);
+      return;
+    }
+    if (minha !== vez) return;
+    if (!tinha || !digitando()) paint();
     writer().catch(() => {});
   }
 

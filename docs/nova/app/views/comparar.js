@@ -88,6 +88,9 @@
     const D = r.deltas, c = r.clients;
     const rangeText = P => `${br(P.from)} a ${br(P.toUsed)} · ${P.days} dia(s)${P.partial ? " (parcial)" : ""}`;
     const multiSite = r.bySite.length > 1;
+    // Comparação de um carregador só: atalho de volta para a página dele (e o centro de custos).
+    const refs = [...new Set([a.scope, b.scope].filter(x => x.startsWith("ref:")).map(x => x.slice(4)))];
+    const unitJump = refs.map(ref => { const st = opts.stations.find(x => x.ref === ref); if (!st) return ""; return `${UBY.unitLink(st.workId, st.station, `Abrir ${esc(UBY.shortStation(st.station))} →`)} · ${UBY.jump(UBY.stationHref(st.workId, st.station), "centro de custos", "Abrir o centro de custos deste carregador")}`; }).filter(Boolean).join(" &nbsp;|&nbsp; ");
 
     target.innerHTML = `
       <div class="hero"><div><p class="eyebrow">Rede de recargas</p><h1>Comparar períodos</h1>
@@ -102,6 +105,7 @@
           <button class="btn" data-preset="prev">Mês anterior × atual</button>
           <button class="btn" data-preset="samePeriod">Mesmo período nos dois</button>
         </div>
+        ${unitJump ? `<p class="source-line" style="margin:8px 0 0">${unitJump}</p>` : ""}
         <p class="source-line" style="margin:8px 0 0">A: ${rangeText(r.a)} · B: ${rangeText(r.b)}${sameDays ? ` · cortado no mesmo número de dias${r.cutTime ? ` · último dia até ${r.cutTime} nos dois (hoje em andamento)` : ""}` : ""} · última recarga importada ${r.lastDay ? br(r.lastDay) : "—"}</p>
       </section>
 
@@ -115,13 +119,13 @@
       <div class="split" style="margin-bottom:18px">
         <section class="section"><div class="section-head"><div><p class="kicker">Indicadores</p><h2>A × B</h2></div></div>
           <div class="table-wrap"><table>
-            <thead><tr><th>Indicador</th><th class="num">A</th><th class="num">B</th><th class="num">Diferença</th><th class="num">Variação</th></tr></thead>
+            <thead><tr><th>Indicador</th><th class="num">A</th><th class="num">B</th><th class="num">Diferença</th><th class="num" title="B contra A">Variação</th></tr></thead>
             <tbody>${ROWS.map(([k, label, f, hint]) => `<tr><td>${esc(label)}${hint ? `<small>${esc(hint)}</small>` : ""}</td><td class="num">${f(D[k].a)}</td><td class="num"><strong>${f(D[k].b)}</strong></td>
-              <td class="num">${signed(D[k].diff, f)}</td><td class="num">${dl(k)}</td></tr>`).join("")}</tbody>
+              <td class="num">${signed(D[k].diff, f)}</td><td class="num">${delta(D[k].b, D[k].a, { label: "" })}</td></tr>`).join("")}</tbody>
           </table></div>
         </section>
         <section class="section"><div class="section-head"><div><p class="kicker">Ritmo</p><h2>Faturamento acumulado dia a dia</h2><p>Dia 1 de cada período lado a lado.</p></div></div>
-          <div class="chart-box"><canvas id="chCmpCum"></canvas></div>
+          <div class="chart-box cmp-chart"><canvas id="chCmpCum"></canvas></div>
         </section>
       </div>
 
@@ -144,9 +148,9 @@
         <div class="section-head"><div><p class="kicker">Carregadores</p><h2>Por carregador</h2></div></div>
         <div class="table-wrap"><table>
           <thead><tr><th>Carregador</th><th class="num">Faturamento A</th><th class="num">Faturamento B</th><th class="num">Variação</th><th class="num">Energia A</th><th class="num">Energia B</th><th class="num">Recargas A → B</th><th class="num">Clientes A → B</th></tr></thead>
-          <tbody>${r.bySite.map(s => `<tr><td><strong>${esc(UBY.shortStation(s.ref.split("|").slice(1).join("|") || s.site))}</strong></td>
+          <tbody>${r.bySite.map(s => { const [wid, ...st] = String(s.ref || "").split("|"), stName = st.join("|"); return `<tr${wid && stName ? UBY.goAttr(UBY.unitHref(wid, stName), "Abrir este carregador") : ""}><td><strong>${UBY.unitLink(wid, stName, esc(UBY.shortStation(stName || s.site)))}</strong></td>
             <td class="num">${fmt.brl(s.a.revenue)}</td><td class="num">${fmt.brl(s.b.revenue)}</td><td class="num">${delta(s.b.revenue, s.a.revenue, { label: "" })}</td>
-            <td class="num">${fmt.kwh0(s.a.kwh)}</td><td class="num">${fmt.kwh0(s.b.kwh)}</td><td class="num">${fmt.int(s.a.sessions)} → ${fmt.int(s.b.sessions)}</td><td class="num">${fmt.int(s.a.clients)} → ${fmt.int(s.b.clients)}</td></tr>`).join("")}</tbody>
+            <td class="num">${fmt.kwh0(s.a.kwh)}</td><td class="num">${fmt.kwh0(s.b.kwh)}</td><td class="num">${fmt.int(s.a.sessions)} → ${fmt.int(s.b.sessions)}</td><td class="num">${fmt.int(s.a.clients)} → ${fmt.int(s.b.clients)}</td></tr>`; }).join("")}</tbody>
         </table></div>
       </section>` : ""}`;
 
@@ -184,11 +188,17 @@
     });
   }
 
+  // Cliente -> ficha (só quem está no cadastro da operação UBY; parceiros ficam como texto).
+  function cli(x) {
+    const P = UBY.usageParts, label = esc(x.name || "Cliente sem nome");
+    if (!P?.hasClient) return label;
+    return UBY.clientLink(P.hasClient(x.key) ? x.key : P.clientKey(x.name, x.email), label);
+  }
   function clientTable(title, list) {
     return `<div><h3 style="margin:0 0 8px">${esc(title)}</h3>
       <div class="table-wrap" style="max-height:380px"><table>
         <thead><tr><th>Cliente</th><th class="num">A</th><th class="num">B</th><th class="num">Diferença</th></tr></thead>
-        <tbody>${list.map(x => `<tr><td>${esc(x.name || "Cliente sem nome")}<small>${esc(UBY.shortStation(x.site))} · ${x.aSessions} → ${x.bSessions} recarga(s)</small></td>
+        <tbody>${list.map(x => `<tr><td>${cli(x)}<small>${esc(UBY.shortStation(x.site))} · ${x.aSessions} → ${x.bSessions} recarga(s)</small></td>
           <td class="num">${fmt.brl(x.aRevenue)}</td><td class="num">${fmt.brl(x.bRevenue)}</td><td class="num"><strong>${signed(x.diff, fmt.brl)}</strong></td></tr>`).join("") || `<tr><td colspan="4" class="empty">Nada nesta lista.</td></tr>`}</tbody>
       </table></div></div>`;
   }

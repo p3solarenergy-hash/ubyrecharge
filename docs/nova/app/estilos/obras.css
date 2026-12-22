@@ -1,0 +1,87 @@
+/* NOVA PLATAFORMA UBY — estilos da área "obras" (complementa app/app.css). */
+
+/* Saídas da obra para as outras telas (detalhe da obra) e atalhos parecidos em Tarefas/Mapa/Analisadores. */
+.ob-links{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:10px;margin:0 0 16px}
+.ob-link{position:relative;display:flex;flex-direction:column;gap:2px;min-width:0;padding:11px 30px 11px 13px;border:1px solid var(--uby-line);border-left:3px solid var(--uby-line-strong);border-radius:11px;background:var(--uby-surface);color:var(--uby-ink);text-decoration:none;transition:border-color .15s,transform .15s,box-shadow .15s}
+a.ob-link:hover,a.ob-link:focus-visible{border-color:var(--uby-green);box-shadow:var(--uby-shadow);transform:translateY(-1px)}
+a.ob-link:focus-visible{outline:2px solid var(--uby-green);outline-offset:2px}
+.ob-link .k{color:var(--uby-muted);font-size:9.5px;font-weight:850;letter-spacing:.06em;text-transform:uppercase}
+.ob-link strong{overflow:hidden;color:var(--uby-ink);font-size:14px;letter-spacing:-.01em;text-overflow:ellipsis;white-space:nowrap}
+.ob-link small{color:var(--uby-muted);font-size:10.5px;line-height:1.4}
+.ob-link i{position:absolute;top:10px;right:12px;color:var(--uby-green);font-size:12px;font-style:normal;font-weight:800;opacity:.55;transition:opacity .15s,transform .15s}
+a.ob-link:hover i{opacity:1;transform:translateX(2px)}
+.ob-link.ok{border-left-color:var(--uby-green)}
+.ob-link.warn{border-left-color:var(--uby-amber)}
+.ob-link.bad{border-left-color:var(--uby-red)}
+.ob-link.bad small{color:var(--uby-red);font-weight:700}
+.ob-link.off{border-style:dashed;background:transparent}
+.ob-link.off strong{color:var(--uby-muted)}
+
+/* Listas longas (alertas, entregas): rolam dentro do bloco em vez de esticar a página. */
+.ob-scroll{max-height:330px;overflow:auto;padding-right:2px;scrollbar-gutter:stable}
+
+/* Selo dentro de linha de lista: não estica na altura da linha. */
+.ob-area .list-row > .badge,.ob-row > .badge{align-self:center;flex:none;white-space:nowrap}
+
+/* Carteira de obras: o nome quebra linha para a tabela caber sem rolagem lateral. */
+.ob-portfolio td:first-child{min-width:170px;max-width:290px;white-space:normal}
+.ob-portfolio td:nth-child(3){max-width:190px;white-space:normal}
+.ob-portfolio td small a.jump{color:var(--uby-green);font-weight:700}
+
+/* Filtros rápidos (Tarefas, Engenharia). */
+.ob-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.ob-chip{height:28px;padding:0 11px;border:1px solid var(--uby-line-strong);border-radius:999px;background:var(--uby-surface);color:var(--uby-muted);font-size:11px;font-weight:780;cursor:pointer;transition:border-color .15s,color .15s,background .15s}
+.ob-chip:hover{border-color:var(--uby-green);color:var(--uby-green)}
+.ob-chip.on{border-color:var(--uby-forest);background:var(--uby-forest);color:var(--uby-on-accent)}
+.ob-chip.bad:not(.on){border-color:var(--uby-red);color:var(--uby-red)}
+.ob-chip b{margin-left:4px;font-weight:850}
+
+/* Tarefas: cartão do quadro e atrasadas em destaque. */
+.tk-card{margin-bottom:8px;border-left:3px solid transparent}
+.tk-card.late{border-left-color:var(--uby-red);background:var(--uby-red-soft)}
+.tk-card.today{border-left-color:var(--uby-amber)}
+.tk-card .tk-title{display:block;color:var(--uby-ink);font-size:12.5px}
+.tk-late-strip{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:0 0 16px;padding:11px 14px;border:1px solid var(--uby-red);border-left-width:4px;border-radius:12px;background:var(--uby-red-soft);color:var(--uby-ink);font-size:12px}
+.tk-late-strip strong{color:var(--uby-red)}
+tr.tk-late > td:first-child{box-shadow:inset 3px 0 0 var(--uby-red)}
+
+/* Linha destacada ao chegar por um atalho (obra → engenharia, obra → analisador). */
+.ob-focus{animation:obFocus 2.4s ease-out 1}
+tr.ob-focus > td{background:var(--uby-citrus-soft)}
+article.ob-focus,.ob-focus.panel{outline:2px solid var(--uby-citrus);outline-offset:3px}
+@keyframes obFocus{0%,60%{box-shadow:0 0 0 3px var(--uby-citrus-soft)}100%{box-shadow:none}}
+@media (prefers-reduced-motion:reduce){.ob-focus{animation:none}}
+
+/* Engenharia: etapas em sequência. */
+.eg-steps{display:flex;flex-wrap:wrap;gap:3px}
+.eg-age{display:block;color:var(--uby-muted);font-size:10px}
+.eg-age.bad{color:var(--uby-red);font-weight:700}
+details.eg-idle > summary{cursor:pointer;padding:9px 2px 2px;color:var(--uby-muted);font-size:11.5px;font-weight:780}
+details.eg-idle > summary:hover{color:var(--uby-green)}
+details.eg-idle[open] > summary{margin-bottom:8px}
+
+/* Mapa: no tema night os azulejos do mapa escurecem para não ofuscar. */
+#ubyMap{background:var(--uby-surface-soft)}
+html[data-theme="night"] #ubyMap .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.92) contrast(.88) saturate(.7)}
+html[data-theme="night"] #ubyMap .leaflet-control-zoom a,html[data-theme="night"] #ubyMap .leaflet-control-attribution{background:var(--uby-surface);color:var(--uby-ink);border-color:var(--uby-line)}
+html[data-theme="night"] #ubyMap .leaflet-control-attribution a{color:var(--uby-green)}
+html[data-theme="night"] .leaflet-tooltip{background:var(--uby-surface);border-color:var(--uby-line);color:var(--uby-ink)}
+html[data-theme="night"] .leaflet-tooltip-top::before{border-top-color:var(--uby-line)}
+.map-dot{display:inline-block;flex:none;width:12px;height:12px;border-radius:50%}
+.map-off{display:grid;place-items:center;height:100%;padding:24px;color:var(--uby-muted);font-size:12px;text-align:center}
+
+@media (max-width:760px){
+  .ob-links{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .ob-link strong{font-size:13px}
+  #ubyMap{height:380px!important}
+  .ob-scroll{max-height:280px}
+}
+
+/* Mercado EV: tabelas dentro de cartão estreito quebram o texto em vez de cortar a última coluna. */
+.mk-table td{white-space:normal}
+.mk-table td.num{white-space:nowrap}
+
+@media (max-width:760px){
+  .tk-filters .search{flex:1 1 100%;min-width:0}
+  .tk-filters .select{flex:1 1 calc(50% - 8px);min-width:0}
+}

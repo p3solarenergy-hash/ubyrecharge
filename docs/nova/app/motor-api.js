@@ -1562,7 +1562,8 @@
       if (!u.email && c.userEmail) u.email = c.userEmail;
       if (!u.phone && c.userPhone) u.phone = c.userPhone;
     });
-    const list = [...map.values()].filter(u => u.valid || u.revenue).map(u => ({ key: u.key, name: u.name, email: u.email, phone: u.phone, valid: u.valid, failed: u.failed,
+    // Mesma base de Alertas e Recorrência: só quem tem pelo menos 1 recarga válida.
+    const list = [...map.values()].filter(u => u.valid).map(u => ({ key: u.key, name: u.name, email: u.email, phone: u.phone, valid: u.valid, failed: u.failed,
       energy: u.energy, revenue: u.revenue, first: u.first ? new Date(u.first).toISOString() : "", last: u.last ? new Date(u.last).toISOString() : "",
       daysSince: u.last ? Math.floor((asOf - u.last) / 86400000) : null, n30: u.n30, kwh30: u.kwh30, kwhP30: u.kwhP30,
       trendPct: u.kwhP30 > 0 ? (u.kwh30 / u.kwhP30 - 1) * 100 : null,
@@ -3033,7 +3034,7 @@
         reimbursement, reimbursementExact: reimburse ? n0(r.energyCost) : 0, areaExact: areaCalc, areaPct: n0(r.areaSharePct), areaMode: "gross", area, total, due, paidAt,
         computedTotal, own, dueAmount, adjusted: aa.own !== null, adjustment: Math.round((own - computedTotal) * 100) / 100, adjustNote: aa.note,
         carryIn: aa.carryIn, carryFrom: aa.carryFrom, carryFromLabel: aa.carryFrom ? monthLabel(aa.carryFrom) : "",
-        paidAmount: aa.paidAmount, paidDiff: aa.paidAmount !== null ? aa.diff : 0, paidDiffMode: aa.diffMode, status, atSource,
+        paidAmount: aa.paidAmount, paidGap: aa.paidAmount !== null ? Math.round((dueAmount - aa.paidAmount - aa.diff) * 100) / 100 : 0, paidDiff: aa.paidAmount !== null ? aa.diff : 0, paidDiffMode: aa.diffMode, status, atSource,
         // Recebido inteiro pela UBY: imposto retido = parte do local − valor a repassar.
         receivedByUby, withheldTax: receivedByUby ? Math.round((computedTotal - own) * 100) / 100 : 0, withheldTaxPct: receivedByUby ? n0(cfg.adjust[mk].taxPct) || taxRateFor(mk) : 0, occupancy, occHours, occPower: n0(workPowerById(row.workId, mk)) || occPower, occCapKWh: occCap,
         sessions, busyHours, avgMinutes, occPoints, timeOccupancy, clients: monthClients.size, clientsToDate: seenClients.size,
