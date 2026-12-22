@@ -612,6 +612,45 @@
     setTimeout(out, ms);
     return el;
   }
+  /** Janela de confirmação no padrão da plataforma (no lugar do confirm do navegador).
+   *  Uso: if (!await UBY.confirm({ title, text, ok, danger })) return;
+   *  Esc, clique fora, Cancelar ou troca de tela = não. */
+  let confirmOpen = null;
+  function confirmBox({ title = "Confirmar", text = "", ok = "Confirmar", cancel = "Cancelar", danger = false } = {}) {
+    confirmOpen?.(false);
+    return new Promise(resolve => {
+      const back = document.activeElement;
+      const wrap = document.createElement("div");
+      wrap.className = "uby-confirm";
+      wrap.innerHTML = `<div class="uby-confirm-box" role="alertdialog" aria-modal="true" aria-labelledby="ubyConfirmT" aria-describedby="ubyConfirmD">
+        <h2 id="ubyConfirmT">${esc(title)}</h2>
+        <div id="ubyConfirmD">${String(text).split(/\n+/).filter(Boolean).map(p => `<p>${esc(p)}</p>`).join("")}</div>
+        <div class="uby-confirm-act"><button type="button" class="btn" data-no>${esc(cancel)}</button><button type="button" class="btn ${danger ? "danger" : "primary"}" data-yes>${esc(ok)}</button></div></div>`;
+      const no = wrap.querySelector("[data-no]"), yes = wrap.querySelector("[data-yes]");
+      const close = answer => {
+        if (confirmOpen !== close) return;
+        confirmOpen = null;
+        document.removeEventListener("keydown", key, true);
+        window.removeEventListener("hashchange", leave);
+        wrap.remove();
+        if (back?.isConnected) back.focus?.({ preventScroll: true });
+        resolve(answer);
+      };
+      const leave = () => close(false);
+      const key = e => {
+        if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(false); }
+        else if (e.key === "Tab") { e.preventDefault(); (document.activeElement === yes ? no : yes).focus(); }
+      };
+      confirmOpen = close;
+      no.onclick = leave;
+      yes.onclick = () => close(true);
+      wrap.addEventListener("click", e => { if (e.target === wrap) close(false); });
+      document.addEventListener("keydown", key, true);
+      window.addEventListener("hashchange", leave);
+      document.body.appendChild(wrap);
+      (danger ? no : yes).focus();
+    });
+  }
   function wireTopButton() {
     const btn = document.createElement("button");
     btn.type = "button"; btn.className = "to-top"; btn.title = "Voltar ao topo"; btn.setAttribute("aria-label", "Voltar ao topo"); btn.textContent = "↑"; btn.hidden = true;
@@ -767,6 +806,6 @@
     });
   }
 
-  window.UBY = { toast, nightify, isNight, unitHref, unitLink, clientHref, clientKey, clientLink, obraHref, obraLink, goAttr, jump, nav: NAV, routes: ROUTES, icon: ico, shortStation, start, checkCloudSession, state, fmt, esc, delta, kpi, mini, chart, baseChartOptions, PALETTE, data, periodArg, obras, obrasEdit, sha1, rerender, modelLabel, isUbyModel, stationHref, stationLink,
+  window.UBY = { toast, confirm: confirmBox, nightify, isNight, unitHref, unitLink, clientHref, clientKey, clientLink, obraHref, obraLink, goAttr, jump, nav: NAV, routes: ROUTES, icon: ico, shortStation, start, checkCloudSession, state, fmt, esc, delta, kpi, mini, chart, baseChartOptions, PALETTE, data, periodArg, obras, obrasEdit, sha1, rerender, modelLabel, isUbyModel, stationHref, stationLink,
     register: (id, view) => { VIEWS[id] = view; }, go: hash => { location.hash = hash; }, ROUTES };
 })();

@@ -720,7 +720,7 @@
       const arr = [...fileList].filter(isSheetFile);
       if (!arr.length) { $("#impStatus").innerHTML = `<div class="note">Arquivo não reconhecido. Envie .xlsx, .xls ou .csv.</div>`; return; }
       if (!ui.month) { $("#impStatus").innerHTML = `<div class="note">Escolha o mês da planilha.</div>`; return; }
-      if (ui.mode === "replace" && !confirm(`Substituir o mês ${ui.month} completo desta obra pela planilha "${arr[0].name}"?\n\nO mês atual fica salvo no histórico de backups.`)) return;
+      if (ui.mode === "replace" && !await UBY.confirm({ title: `Substituir ${monthName(ui.month)} inteiro?`, text: `O mês desta obra passa a ser o da planilha "${arr[0].name}".\n\nO mês atual fica salvo no histórico de backups.`, ok: "Substituir", danger: true })) return;
       if (job.running) { $("#impStatus").innerHTML = `<div class="note">Já há uma importação em andamento (veja o aviso no canto da tela). Espere terminar.</div>`; return; }
       $("#impDrop").style.opacity = ".5";
       $("#impStatus").innerHTML = `<div class="note">Importando ${esc(arr.map(f => f.name).join(", "))}… Pode ir para outras telas: a importação continua e o aviso no canto mostra quando terminar.</div>`;
@@ -789,9 +789,9 @@
     const undo = $("#impUndo");
     if (undo) undo.onclick = async () => {
       const info = I().infoDesfazer();
-      if (!info) { alert("Não há importação recente para desfazer nesta obra."); return; }
+      if (!info) { UBY.toast("Não há importação recente para desfazer nesta obra.", "warn"); return; }
       const when = info.createdAt ? new Date(info.createdAt).toLocaleString("pt-BR") : "agora";
-      if (!confirm(`Desfazer a última importação de ${info.workName}? O estado voltará para antes de ${when}.`)) return;
+      if (!await UBY.confirm({ title: "Desfazer a última importação?", text: `${info.workName} volta ao estado de antes de ${when}.`, ok: "Desfazer", danger: true })) return;
       try { await I().desfazer(); const r = await waitIdle(w, target); log(`Desfazer última planilha → ${r}`); refreshPanels(); }
       catch (err) { log(`Desfazer última planilha → ${err.message}`, "bad"); }
       draw(target, w, works);
@@ -799,9 +799,9 @@
     const clr = $("#impClearMonth");
     if (clr) clr.onclick = async () => {
       const mk = ui.month, n = I().recargasDoMes(mk), nome = works.find(x => x.id === ui.work)?.label || ui.work;
-      if (!mk) { alert("Escolha o mês que deseja excluir."); return; }
-      if (!n) { alert(`Não há recargas salvas em ${monthName(mk)} para esta obra.`); return; }
-      if (!confirm(`Excluir somente ${monthName(mk)} de ${nome}? Serão removidas ${n} recarga(s), mantendo os outros meses.`)) return;
+      if (!mk) { UBY.toast("Escolha o mês que deseja excluir.", "warn"); return; }
+      if (!n) { UBY.toast(`Não há recargas salvas em ${monthName(mk)} para esta obra.`, "warn"); return; }
+      if (!await UBY.confirm({ title: `Excluir ${monthName(mk)}?`, text: `${n} ${n === 1 ? "recarga" : "recargas"} de ${nome} ${n === 1 ? "sai" : "saem"} da base. Os outros meses continuam.`, ok: "Excluir", danger: true })) return;
       try { await I().excluirMes(mk); const r = await waitIdle(w, target); log(`Excluir mês ${mk} → ${r}`); refreshPanels(); }
       catch (err) { log(`Excluir mês ${mk} → ${err.message}`, "bad"); }
       draw(target, w, works);
@@ -873,11 +873,9 @@
     adrop.ondragover = e => { e.preventDefault(); adrop.style.background = "var(--uby-green-soft)"; };
     adrop.ondragleave = () => { adrop.style.background = ""; };
     adrop.ondrop = e => { e.preventDefault(); adrop.style.background = ""; addSpott(e.dataTransfer.files); };
-    target.querySelectorAll("[data-auto-work]").forEach(el => el.onchange = () => {
+    target.querySelectorAll("[data-auto-work]").forEach(el => el.onchange = async () => {
       const g = a.groups[+el.dataset.autoWork];
-      if (el.value && !confirm(`Mandar as ${g.charges} recargas do Local "${g.local || "sem Local"}" para ${label(el.value)}?
-
-O motor ainda confere o Local oficial de cada obra antes de gravar.`)) { el.value = g.workId; return; }
+      if (el.value && !await UBY.confirm({ title: `Mandar para ${label(el.value)}?`, text: `${g.charges} recargas do Local "${g.local || "sem Local"}".\n\nO motor ainda confere o Local oficial de cada obra antes de gravar.`, ok: "Mandar" })) { el.value = g.workId; return; }
       g.workId = el.value; g.auto = false; g.how = el.value ? "Escolhido manualmente" : g.how; draw(target, w, works);
     });
     target.querySelectorAll("[data-auto-month]").forEach(el => el.onchange = () => { a.groups[+el.dataset.autoMonth].month = el.value; draw(target, w, works); });
@@ -899,7 +897,7 @@ O motor ainda confere o Local oficial de cada obra antes de gravar.`)) { el.valu
         publishState(); return;
       }
       const obras = new Set(todo.map(g => g.workId)).size;
-      if (!robot && !confirm(`Importar ${todo.length} planilha(s) (${[...new Set(todo.map(g => g.platform))].join(" e ")}) em ${obras} obra(s), no modo "Consolidar no mês"?\n\nRecargas que já estão na base são reconhecidas e não duplicam. Cada importação pode ser desfeita no histórico de backups.`)) return;
+      if (!robot && !await UBY.confirm({ title: `Importar ${todo.length} ${todo.length === 1 ? "planilha" : "planilhas"}?`, text: `${[...new Set(todo.map(g => g.platform))].join(" e ")} · ${obras} ${obras === 1 ? "obra" : "obras"} · consolidar no mês.\n\nRecarga que já está na base não duplica. Dá para desfazer no histórico de backups.`, ok: "Importar" })) return;
       if (job.running) { a.errors = ["Já há uma importação em andamento (veja o aviso no canto da tela). Espere terminar."]; draw(target, w, works); return; }
       a.running = true;
       let okCount = 0, idx = 0;

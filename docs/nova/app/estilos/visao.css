@@ -1,16 +1,6 @@
 /* NOVA PLATAFORMA UBY — estilos da área "visao" (complementa app/app.css). */
 
 /* ---------- Comando da rede ---------- */
-/* Faixa "precisa de atenção": avisos urgentes com atalho direto. */
-.cmd-attn{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 18px;padding:10px 14px;border:1px solid var(--uby-line);border-left:3px solid var(--uby-amber);border-radius:12px;background:var(--uby-surface)}
-.cmd-attn>strong{margin-right:4px;color:var(--uby-ink);font-size:11.5px;font-weight:850;letter-spacing:.01em}
-.cmd-chip{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:5px 10px;border:1px solid transparent;border-radius:999px;font-size:11px;font-weight:700;line-height:1.3;text-decoration:none;transition:border-color .15s,transform .15s}
-.cmd-chip b{font-weight:900;opacity:.7}
-.cmd-chip.bad{color:var(--uby-red);background:var(--uby-red-soft)}
-.cmd-chip.warn{color:var(--uby-amber);background:var(--uby-amber-soft)}
-.cmd-chip.more{margin-left:auto;color:var(--uby-green);background:transparent;border-color:var(--uby-line)}
-.cmd-chip:hover{border-color:currentColor;transform:translateY(-1px)}
-@media (prefers-reduced-motion:reduce){.cmd-chip:hover{transform:none}}
 
 /* Cartão do dia inteiro clicável. */
 .dt-card[data-go]{transition:border-color .15s,box-shadow .15s}
@@ -49,9 +39,5 @@ button.kpi.av-bucket:hover,button.kpi.av-cat:hover{border-color:var(--uby-green)
 .flow-step[data-go]{transition:border-color .15s,background .15s}
 .flow-step[data-go]:hover{border-color:var(--uby-green);background:var(--uby-green-soft)}
 
-@media (max-width:700px){
-  .cmd-attn{padding:10px}
-  .cmd-chip.more{margin-left:0}
-}
 /* No celular a tabela de contas rola para o lado em vez de espremer as colunas. */
 .av-table table{min-width:760px}

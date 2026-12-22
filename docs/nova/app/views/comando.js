@@ -279,26 +279,6 @@
     box.querySelector("#dtDay").onchange = e => goDay(e.target.value);
   }
 
-  // Faixa "precisa de atenção": os avisos urgentes do sino, já com o atalho para onde cada um se resolve.
-  function attention() {
-    if (!UBY.state.full) return "";
-    let a;
-    try { a = UBY.data("alerts"); } catch (_) { return ""; }
-    if (!a || !a.totals) return "";
-    const t = a.totals, chips = [];
-    const due = t.vencida.amount + t.hoje.amount, week = t["3dias"].amount + t["7dias"].amount;
-    // Só fala em conta vencida depois de saber o que já está agendado no banco (conta agendada não é vencida).
-    if (due > 0 && window.__UBY_BANK_SCHEDULED) chips.push(["bad", `Contas vencidas ou para hoje · ${fmt.brl(due)}`, "#/parametros/contas"]);
-    if (week > 0) chips.push(["warn", `Contas dos próximos 7 dias · ${fmt.brl(week)}`, "#/parametros/contas"]);
-    a.items.filter(i => i.level === "critico").forEach(i => chips.push(["bad", i.title, i.link || "#/avisos"]));
-    a.items.filter(i => i.level === "atencao").forEach(i => chips.push(["warn", i.title, i.link || "#/avisos"]));
-    if (!chips.length) return "";
-    const shown = chips.slice(0, 4);
-    return `<nav class="cmd-attn" aria-label="Precisa de atenção"><strong>Precisa de atenção</strong>
-      ${shown.map(([cls, text, href]) => `<a class="cmd-chip ${cls}" href="${esc(href)}">${esc(text)} <b>→</b></a>`).join("")}
-      <a class="cmd-chip more" href="#/avisos">${chips.length > shown.length ? `+${chips.length - shown.length} · ` : ""}ver todos os avisos →</a></nav>`;
-  }
-
   function render(target) {
     const r = UBY.data("command", UBY.periodArg());
     const n = r.network, p = r.partners;
@@ -314,7 +294,6 @@
         <div class="callout"><strong>${esc(r.period.label)} · ${fmt.date(r.period.start)} a ${fmt.dt(r.period.end)}</strong>
           <small>${fmt.int(n.chargers)} carregador(es) UBY em ${fmt.int(n.units)} unidade(s). DC entra por padrão; ajustes manuais da plataforma são respeitados.${full ? "" : " Histórico completo ainda carregando: comparativos podem mudar em instantes."}</small></div>
       </div>
-      ${attention()}
 
       <section class="section" id="dayTrackSection"></section>
 
