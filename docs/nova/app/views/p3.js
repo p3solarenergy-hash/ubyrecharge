@@ -53,6 +53,7 @@
         ${kpi("Só gestão P3", fmt.brl(sum("so_gestao")), "acumulado · fora da UBY")}
         ${kpi("Sociedade P3", fmt.brl(sum("sociedade")), "acumulado · lucro da sociedade")}
       </div></section>
+      ${window.UBY_SEGUROS ? UBY_SEGUROS.p3BlocoHtml() : ""}
       <section class="section"><div class="section-head"><div><p class="kicker">Mês a mês</p><h2>Receita da P3 por origem</h2></div></div>
         <div class="chart-box"><canvas id="chP3"></canvas></div>
         <div class="table-wrap" style="margin-top:12px"><table><thead><tr><th>Competência</th>${GROUPS.map(([, l]) => `<th class="num">${esc(l)}</th>`).join("")}<th class="num">Total P3</th><th class="num">Faturamento dos pontos</th><th class="num">% do faturamento</th></tr></thead>

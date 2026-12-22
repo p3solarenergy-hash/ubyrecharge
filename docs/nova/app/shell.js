@@ -42,6 +42,7 @@
     ] },
     { label: "VISÃO E ESTRUTURA", items: [
       { id: "avisos", label: "Avisos e contas a vencer", type: "view" },
+      { id: "seguros", label: "Seguros e garantias", type: "view" },
       { id: "resumo", label: "Resumo executivo", type: "view", period: true },
       { id: "modelo", label: "Modelo operacional", type: "view" }
     ] },
@@ -93,7 +94,7 @@
   // Aba = id de rota ou um caminho "#/..." (ex.: abas de Parâmetros).
   const NAV = [
     { label: "VISÃO GERAL", items: [
-      { icon: "gauge", label: "Comando da rede", tabs: [["comando", "Comando da rede"], ["resumo", "Resumo executivo"], ["modelo", "Modelo operacional"], ["avisos", "Avisos e contas a vencer"]] }
+      { icon: "gauge", label: "Comando da rede", tabs: [["comando", "Comando da rede"], ["resumo", "Resumo executivo"], ["modelo", "Modelo operacional"], ["avisos", "Avisos e contas a vencer"], ["seguros", "Seguros e garantias"]] }
     ] },
     { label: "REDE DE RECARGAS", items: [
       { icon: "zap", label: "Carregadores e uso", tabs: [["unidades", "Unidades e carregadores"], ["uso", "Análise de uso"], ["comparar", "Comparar períodos"], ["locais", "Shopping Aurora (AC + DC)"], ["precos", "Estudos de preço"]] },
@@ -112,7 +113,7 @@
     ] },
     // A P3 é prestadora de serviço da UBY: sempre depois da UBY.
     { label: "P3 · PRESTADORA", items: [
-      { icon: "solar", label: "P3 Solar · gestão", tabs: [["p3", "P3 Solar · gestão"]] }
+      { icon: "solar", label: "P3 Solar · gestão", tabs: [["p3", "P3 Solar · gestão"], ["#/seguros/p3", "Seguros e garantias"]] }
     ] },
     // Preferências do aparelho (notificações): no fim do menu, fora do caminho do dia a dia.
     { label: "AJUSTES", items: [

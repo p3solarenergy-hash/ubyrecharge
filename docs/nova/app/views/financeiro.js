@@ -55,6 +55,7 @@
     const otherTotal = otherCosts.reduce((a, [, v]) => a + Number(v || 0), 0);
     const uRow = (label, v, cls = "") => `<tr class="${cls}"><td>${label}</td><td class="num">${fmt.brl(v)}</td><td class="num">${perKwh(perSold(v))}</td></tr>`;
     return `
+      ${window.UBY_SEGUROS ? UBY_SEGUROS.carimboHtml({ workId: s.workId, station: s.station, model: s.model || f.model }) : ""}
       <div class="toolbar"><label>Estação <select class="select" id="finStation">
           <optgroup label="Ativos UBY">${list.filter(x => UBY.isUbyModel(x.model)).map(x => `<option value="${esc(`${x.workId}|${x.station}`)}" ${`${x.workId}|${x.station}` === ui.station ? "selected" : ""}>${esc(x.station)}${x.model === "third_party_management" ? " (parceiro)" : ""}</option>`).join("")}</optgroup>
           <optgroup label="Fora da UBY · só gestão P3">${list.filter(x => !UBY.isUbyModel(x.model)).map(x => `<option value="${esc(`${x.workId}|${x.station}`)}" ${`${x.workId}|${x.station}` === ui.station ? "selected" : ""}>${esc(x.station)}</option>`).join("")}</optgroup>

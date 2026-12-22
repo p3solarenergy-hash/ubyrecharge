@@ -54,5 +54,6 @@ Ações da mesma função, disparadas por agendamento (`pg_cron`) com o cabeçal
 
 - **`diario`** (`uby-push-resumo-diario`, 8h): contas vencidas, que vencem hoje e nos próximos 3 dias, e avisos urgentes.
 - **`robo`** (`uby-push-robo`, de hora em hora no minuto 37): avisa quando o robô das recargas para (mais de 5 h sem rodada da Spott ou da Raio) ou quando a última rodada teve problema, e avisa de novo quando volta. Só entre 7h e 22h; parado continua parado → repete uma vez por dia. Tabela e agendamento: `supabase/robo_alerta_20261219.sql`. Para ver a mensagem sem enviar: `{"action":"robo","simular":true}`.
+- **`vencimentos`** (`uby-push-seguros`, 8h05 de Brasília): seguros e garantias de equipamento/serviço cobertos pela UBY ou P3. Seguro avisa quando faltam 30, 7 e 0 dias e, vencido sem renovar, toda segunda-feira (se o aviso do dia 0 foi perdido, na rodada seguinte e depois toda segunda); garantia avisa só no último mês (30 dias). Garantia dada a cliente, item renovado ou encerrado nunca avisa. No máximo uma notificação por dia (várias linhas, se houver mais de um item); rodar duas vezes no mesmo dia não repete. Tabela e agendamento: `supabase/seguros_garantias_20261221.sql`. Para ver a mensagem sem enviar nem gravar: `{"action":"vencimentos","simular":true}`.
 
 Ideias para depois: carregador sem recarga.
