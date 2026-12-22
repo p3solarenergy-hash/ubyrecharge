@@ -115,12 +115,13 @@
   function interpret(text, fileName = "", today = new Date()) {
     const s = plain(text);
     const line = findLine(text, today);
-    const receipt = /comprovante|pagamento (efetuado|realizado)|transacao (efetuada|realizada)|pix (enviado|realizado)|autenticacao/.test(s) && !/pagavel (em|preferencialmente)/.test(s);
+    // "Autenticação mecânica" é o campo em branco impresso em toda guia e boleto: não prova pagamento.
+    const receipt = /comprovante|pagamento (efetuado|realizado)|transacao (efetuada|realizada)|pix (enviado|realizado)|autenticacao(?! mecanica)/.test(s) && !/pagavel (em|preferencialmente)/.test(s);
     const kind = line ? (line.kind === "arrecadacao" ? "fatura" : "boleto") : /nota fiscal|nf-?e|danfe/.test(s) ? "nota_fiscal" : /fatura/.test(s) ? "fatura" : receipt ? "recibo" : "outro";
     const value = (line && line.value) || moneyNear(text, "valor (do documento|cobrado|a pagar|total)|total a pagar|valor pago|valor:|^valor\\b|total") || 0;
     const due = (line && line.due) || dateNear(text, "vencimento|vence em|data de vencimento");
     const paidAt = receipt ? (dateNear(text, "data (do pagamento|da transacao|de pagamento)|pago em|realizad|efetuad") || dateNear(text, "data")) : "";
-    const issuer = /copel distribui/.test(s) ? "Copel" : /sanepar/.test(s) ? "Sanepar" : "";
+    const issuer = /copel distribui/.test(s) ? "Copel" : /sanepar/.test(s) ? "Sanepar" : /receitas federais|\bdarf\b/.test(s) ? "Receita Federal" : "";
     const supplier = issuer || nameNear(text, "beneficiario|cedente|favorecido|recebedor|razao social|emitente") || "";
     return { kind, value: Math.round(value * 100) / 100, due, paid: receipt, paidAt, supplier, line: line ? line.line : "",
       description: supplier || String(fileName || "Documento").replace(/\.[a-z0-9]+$/i, "") };

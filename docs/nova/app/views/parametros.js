@@ -291,7 +291,15 @@
   // contas, operação e documentos. Cada bloco grava com as mesmas funções de antes.
   const normSt = v => String(v || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/^uby recharge\s*-\s*/, "").replace(/[^a-z0-9]+/g, " ").trim();
   const CC_SECTIONS = [["resultado", "Resultado"], ["contrato", "Contrato e splits"], ["energia", "Energia"], ["area", "Repasse à área"], ["custos", "Custos e contas"], ["operacao", "Operação"], ["docs", "Documentos"]];
-  const NC_CATS = ["Internet / dados", "Locação / aluguel", "Seguro", "Manutenção", "Licença / plataforma", "Energia", "Outros custos"];
+  const NC_CATS = ["Internet / dados", "Locação / aluguel", "Seguro", "Manutenção", "Licença / plataforma", "Energia", "Impostos", "Outros custos"];
+  // A categoria já gravada aparece sempre, mesmo fora da lista: sem isso o seletor mostrava a primeira opção.
+  const catOptions = cur => (cur && !NC_CATS.includes(cur) ? [cur, ...NC_CATS] : NC_CATS).map(c => `<option ${cur === c ? "selected" : ""}>${esc(c)}</option>`).join("");
+  // Conta da rede toda (imposto, contador…): sem carregador de destino.
+  const CENTRAL = "__central", CENTRAL_LABEL = "Rede UBY · central (toda a operação)";
+  const targetOptions = (targets, cur) => `<option value="">Selecione</option><option value="${CENTRAL}" ${cur === CENTRAL ? "selected" : ""}>${CENTRAL_LABEL}</option>${targets.map(t => `<option value="${esc(t.value)}" ${cur === t.value ? "selected" : ""}>${esc(t.text)}</option>`).join("")}`;
+  // Dia que vale no formulário: conta de um mês só mostra o vencimento lido do documento, se houver.
+  const oneMonth = c => !!c.startMonth && c.startMonth === c.endMonth;
+  const formDueDay = c => { const d = oneMonth(c) ? c.paymentLedger?.[c.startMonth]?.dueDate : ""; return d && d.slice(0, 7) === c.startMonth ? Number(d.slice(8, 10)) : c.dueDay; };
   // Tipo do custo pelo nome/categoria: liga a linha do resultado à conta mensal do mesmo item mesmo com valor diferente.
   const COST_KINDS = [/internet|dados|chip|camera|câmera/i, /alug|loca|vaga/i, /segur/i, /manut/i, /limpez|conserva/i, /monitor|telemetr/i, /licen|software/i];
   const costKindOf = txt => COST_KINDS.findIndex(re => re.test(String(txt || "")));
@@ -382,14 +390,14 @@
       if (!ui.payForm) {
         const t0 = (editing.targets || [])[0] || {};
         const scope = tgt.options.some(t => t.value === t0.scope) ? t0.scope : (tgt.options.find(t => t.value.split("::")[0] === String(t0.workId || "")) || {}).value || tgt.value;
-        ui.payForm = { target: scope, name: editing.name, supplier: editing.supplier || "", category: editing.category || "Outros custos", amount: editing.amount, dueDay: editing.dueDay, startMonth: editing.startMonth || "", endMonth: editing.endMonth || "" };
+        ui.payForm = { target: scope, name: editing.name, supplier: editing.supplier || "", category: editing.category || "Outros custos", amount: editing.amount, dueDay: formDueDay(editing), startMonth: editing.startMonth || "", endMonth: editing.endMonth || "" };
       }
       const pf = ui.payForm;
       const pinp = (k, label, type = "text", extra = "") => field(label, `<input class="select" data-pf="${k}" type="${type}" value="${esc(pf[k] ?? "")}" ${extra} style="width:100%">`);
       const paired = it.rules.find(x => x.pair && x.pair.id === editing.id);
       editBox = `<div class="note" data-focus="pay:${esc(editing.id)}" style="margin-top:12px;border-color:var(--uby-forest)"><strong>Editando a conta mensal: ${esc(editing.name)}</strong>
         <div class="grid g4" style="gap:8px;margin-top:8px">${pinp("name", "Conta")}${pinp("supplier", "Fornecedor")}
-          ${field("Categoria", `<select class="select" data-pf="category">${NC_CATS.map(x => `<option ${pf.category === x ? "selected" : ""}>${x}</option>`).join("")}</select>`)}
+          ${field("Categoria", `<select class="select" data-pf="category">${catOptions(pf.category)}</select>`)}
           ${pinp("amount", "Valor mensal (R$)", "number", 'min="0" step="0.01"')}${pinp("dueDay", "Dia do vencimento", "number", 'min="1" max="31"')}${pinp("startMonth", "Inicia em", "month")}${pinp("endMonth", "Termina em (opcional)", "month")}</div>
         <small>Vale para todos os meses desta conta.${paired ? ` Se mudar o valor, a linha "${esc(paired.r.label)}" do resultado é atualizada junto (a partir de ${esc(mName(it.mk))}).` : ""}</small>
         <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn primary" id="pmPayEditSave" type="button" ${can}>Salvar conta</button><button class="btn" id="pmPayEditCancel" type="button">Cancelar</button>
@@ -673,8 +681,8 @@
     if (ui.payEditing && !editing) ui.payEditing = "";
     if (editing && !ui.payForm) {
       const t0 = (editing.targets || [])[0] || {};
-      const scope = targets.some(t => t.value === t0.scope) ? t0.scope : (targets.find(t => t.value.split("::")[0] === String(t0.workId || "")) || {}).value || "";
-      ui.payForm = { target: scope, name: editing.name, supplier: editing.supplier || "", category: editing.category || "Outros custos", amount: editing.amount, dueDay: editing.dueDay, startMonth: editing.startMonth || "", endMonth: editing.endMonth || "" };
+      const scope = !(editing.targets || []).length ? CENTRAL : targets.some(t => t.value === t0.scope) ? t0.scope : (targets.find(t => t.value.split("::")[0] === String(t0.workId || "")) || {}).value || "";
+      ui.payForm = { target: scope, name: editing.name, supplier: editing.supplier || "", category: editing.category || "Outros custos", amount: editing.amount, dueDay: formDueDay(editing), startMonth: editing.startMonth || "", endMonth: editing.endMonth || "" };
     }
     const pf = ui.payForm || (ui.payForm = { target: "", name: "", supplier: "", category: "Internet / dados", amount: "", dueDay: 11, startMonth: mk, endMonth: "" });
     const inp = (k, label, type = "text", extra = "") => field(label, `<input class="select" data-pf="${k}" type="${type}" value="${esc(pf[k] ?? "")}" ${extra} style="width:100%">`);
@@ -685,17 +693,17 @@
       <section class="section"><div class="section-head"><div><p class="kicker">Calendário de caixa</p><h2>Pagamentos da competência</h2></div></div>
         <div class="table-wrap"><table><thead><tr><th>Pagamento</th><th>Carregador / obra</th><th>Vencimento</th><th class="num">Valor</th><th>Situação</th><th></th></tr></thead>
           <tbody>${rows.map(r => `<tr><td><strong>${esc(r.name)}</strong><small>${r.source ? `${esc(r.source)} · ` : ""}${esc(r.category)}${r.supplier ? ` · ${esc(r.supplier)}` : ""}</small></td>
-            <td>${r.target.workId && r.target.targetCount <= 1 ? UBY.stationLink(r.target.workId, r.target.station || r.target.workName || "Carregador") : esc(r.target.station || "Carregador não identificado")}<small>${esc(r.target.workName || (r.target.targetCount > 1 ? `rateado para ${r.target.targetCount} carregadores` : ""))}</small></td>
+            <td>${r.target.workId && r.target.targetCount <= 1 ? UBY.stationLink(r.target.workId, r.target.station || r.target.workName || "Carregador") : esc(r.target.targetCount === 1 ? r.target.station || "Carregador não identificado" : "Rede UBY · central")}<small>${esc(r.target.targetCount > 1 ? `rateado para ${r.target.targetCount} carregadores` : r.target.workName || "")}</small></td>
             <td>${r.due.toLocaleDateString("pt-BR")}<small>todo dia ${r.dueDay}</small></td><td class="num">${fmt.brl(r.amount)}</td>
             <td><span class="badge ${r.st.key === "paid" ? "ok" : r.st.key === "overdue" ? "bad" : r.st.key === "pending" ? "neutral" : "warn"}">${esc(r.st.label)}</span></td>
             <td style="white-space:nowrap">${r.st.key === "paid" ? `<button class="btn ghost" data-pay="${esc(r.id)}|pending" type="button" ${can}>Reabrir</button>` : `<button class="btn" data-pay="${esc(r.id)}|paid" type="button" ${can}>Marcar pago</button>`}
               ${r.sched ? `<button class="btn ghost" data-pay-edit="${esc(r.id)}" type="button">Editar</button>` : `<a class="btn ghost link-btn" href="#/parametros/matriz/-/${encodeURIComponent(`cost:${r.id}`)}/${esc(mk)}">Editar</a>`}</td></tr>`).join("") || `<tr><td colspan="6" class="empty">Nenhum pagamento programado nesta competência.</td></tr>`}</tbody></table></div>
       </section>
-      <section class="section" data-focus="${editing ? `pay:${esc(editing.id)}` : "pay:new"}"><div class="section-head"><div><p class="kicker">${editing ? "Editando" : "Novo compromisso"}</p><h2>${editing ? esc(editing.name) : "Adicionar pagamento recorrente de um carregador"}</h2><p>${editing ? "A alteração vale para todos os meses deste pagamento, inclusive os já lançados. Para parar de cobrar, use \"Remover daqui em diante\": os meses anteriores e o que já foi pago continuam no histórico." : "Entra no calendário de caixa; não altera o DRE sem lançamento financeiro."}</p></div></div>
+      <section class="section" data-focus="${editing ? `pay:${esc(editing.id)}` : "pay:new"}"><div class="section-head"><div><p class="kicker">${editing ? "Editando" : "Novo compromisso"}</p><h2>${editing ? esc(editing.name) : "Adicionar pagamento recorrente"}</h2><p>${editing ? "A alteração vale para todos os meses deste pagamento, inclusive os já lançados. Para parar de cobrar, use \"Remover daqui em diante\": os meses anteriores e o que já foi pago continuam no histórico." : "Entra no calendário de caixa; não altera o DRE sem lançamento financeiro."}</p></div></div>
         <div class="grid g4" style="gap:8px">
-          ${field("Carregador", `<select class="select" data-pf="target"><option value="">Selecione</option>${targets.map(t => `<option value="${esc(t.value)}" ${pf.target === t.value ? "selected" : ""}>${esc(t.text)}</option>`).join("")}</select>`)}
+          ${field("De quem é a conta", `<select class="select" data-pf="target">${targetOptions(targets, pf.target)}</select>`)}
           ${inp("name", "Pagamento")}${inp("supplier", "Fornecedor")}
-          ${field("Categoria", `<select class="select" data-pf="category">${["Internet / dados", "Energia", "Locação / aluguel", "Seguro", "Manutenção", "Licença / plataforma", "Outros custos"].map(c => `<option ${pf.category === c ? "selected" : ""}>${c}</option>`).join("")}</select>`)}
+          ${field("Categoria", `<select class="select" data-pf="category">${catOptions(pf.category)}</select>`)}
           ${inp("amount", "Valor mensal (R$)", "number", 'min="0" step="0.01"')}${inp("dueDay", "Dia do vencimento", "number", 'min="1" max="31"')}${inp("startMonth", "Inicia em", "month")}${inp("endMonth", "Termina em (opcional)", "month")}
         </div>
         ${editing ? `<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn primary" id="pmPayEditSave" type="button" ${can}>Salvar alteração</button><button class="btn" id="pmPayEditCancel" type="button">Cancelar</button><button class="btn ghost" data-pay-end="${esc(editing.id)}" type="button" style="color:var(--uby-red)" ${can}>Remover daqui em diante (a partir de ${esc(UBY.state.api?.monthName?.(mk) || mk)})</button></div>`
@@ -951,7 +959,7 @@
           ${rp.removed.map(id => `<tr><td colspan="4"><small>${esc(id)}: sem recebido na base</small></td><td><span class="badge warn">será removida</span></td></tr>`).join("")}
         </tbody></table></div>
         ${plan.warnings.map(m => `<div class="note" style="border-color:var(--uby-amber,#c9962b);margin-top:8px">${esc(m)}</div>`).join("")}
-        <p class="source-line">Base: entradas de Spott, Move, Raio (Pix e Stripe) e cartão, no mês do recebimento. "Rendimentos", "Outras entradas" e "Não é da UBY" ficam de fora. Antes de out/2026 valem as guias reais já emitidas. Vencimento que cai em fim de semana vai para o dia útil anterior (feriados não são considerados).</p>
+        <p class="source-line">Base: entradas de Spott, Move, Raio (Pix e Stripe) e cartão, no mês do recebimento. "Rendimentos", "Outras entradas" e "Não é da UBY" ficam de fora. Antes de out/2026 valem as guias reais já emitidas. Vencimento que cai em fim de semana ou feriado nacional vai para o dia útil anterior. A data lida na guia anexada tem prioridade.</p>
       </section>`;
     })();
     const docPanel = b => {
@@ -967,7 +975,8 @@
             ${field("Tipo", `<select class="select" data-c-doc-type style="width:140px">${[["boleto", "Boleto"], ["nota_fiscal", "Nota fiscal"], ["fatura", "Fatura"], ["recibo", "Comprovante"], ["contrato", "Contrato"], ["outro", "Outro"]].map(([v, l]) => `<option value="${v}">${l}</option>`).join("")}</select>`)}
             ${field("Número (opcional)", `<input class="select" data-c-doc-num style="width:150px">`)}
             ${field("Arquivo", `<input class="select" type="file" data-c-doc-file accept="application/pdf,image/jpeg,image/png,image/webp" style="width:230px;padding-top:6px">`)}
-            <button class="btn primary" data-c-doc-save="${esc(b.key)}" type="button" ${can}>Anexar</button></div>
+            ${b.kind === "matriz" && !b.paid ? field("Vencimento", `<input class="select" type="date" data-c-doc-due value="${esc(dueOf(b))}" style="width:150px">`) : ""}
+            <button class="btn primary" data-c-doc-save="${esc(b.key)}" type="button" ${can}>Anexar</button></div><small data-c-doc-read></small>
           ${docsOf(b).length ? `<small>Já anexado: ${docsOf(b).map(d => esc(d.file_name || d.document_type)).join(", ")}</small>` : ""}</div>
         </div><div style="margin-top:8px"><button class="btn ghost" data-c-doc-close type="button">Fechar</button></div></td></tr>`;
     };
@@ -1090,10 +1099,10 @@
     const newPanel = t => {
       const f = ui.bankNewForm || {};
       return `<tr><td colspan="5"><div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap">
-        ${field("Carregador", `<select class="select" data-bn="target" style="width:260px"><option value="">Selecione</option>${targets.map(o => `<option value="${esc(o.value)}" ${f.target === o.value ? "selected" : ""}>${esc(o.text)}</option>`).join("")}</select>`)}
+        ${field("De quem é a conta", `<select class="select" data-bn="target" style="width:260px">${targetOptions(targets, f.target)}</select>`)}
         ${field("Conta", `<input class="select" data-bn="name" value="${esc(f.name ?? t.description)}" style="width:200px">`)}
         ${field("Fornecedor", `<input class="select" data-bn="supplier" value="${esc(f.supplier ?? t.description)}" style="width:170px">`)}
-        ${field("Categoria", `<select class="select" data-bn="category">${["Internet / dados", "Energia", "Locação / aluguel", "Seguro", "Manutenção", "Licença / plataforma", "Outros custos"].map(c => `<option ${(f.category || "Internet / dados") === c ? "selected" : ""}>${c}</option>`).join("")}</select>`)}
+        ${field("Categoria", `<select class="select" data-bn="category">${catOptions(f.category || "Internet / dados")}</select>`)}
         <small style="padding-bottom:8px">${fmt.brl(t.value)} · pago em ${fmtDay(t.date)}</small>
         <button class="btn primary" data-bank-new-save="${esc(t.id)}" type="button" ${can}>Lançar e vincular</button>
         <button class="btn ghost" data-bank-new-cancel type="button">Cancelar</button></div>
@@ -1159,12 +1168,12 @@
         if (ui.payEditing) { ui.payEditing = ""; ui.payForm = null; }
         const pf = ui.payForm || (ui.payForm = { target: "", name: "", supplier: "", category: "Internet / dados", amount: "", dueDay: 11, startMonth: mk, endMonth: "" });
         const pinp = (k, label, type = "text", extra = "") => field(label, `<input class="select" data-pf="${k}" type="${type}" value="${esc(pf[k] ?? "")}" ${extra} style="width:100%">`);
-        return `<details class="section" ${ui.payAddOpen ? "open" : ""} id="pmPayAddBox" data-focus="sec:nova"><summary style="cursor:pointer;font-weight:850;color:var(--uby-forest)">＋ Lançar conta nova de um carregador (internet, aluguel, manutenção…)</summary>
+        return `<details class="section" ${ui.payAddOpen ? "open" : ""} id="pmPayAddBox" data-focus="sec:nova"><summary style="cursor:pointer;font-weight:850;color:var(--uby-forest)">＋ Lançar conta nova (internet, aluguel, manutenção, imposto…)</summary>
           <p style="margin:10px 0">Pagamento recorrente: entra aqui em Pagamentos todo mês, no dia do vencimento. Para custo dividido entre carregadores, parcelado ou seguro, use <a href="#/parametros/matriz">Custos centrais</a>; para energia, <a href="#/parametros/energia">Faturas de energia</a> (na página do carregador); para boleto ou nota em PDF, <a href="#/parametros/boleto">Lançar boleto</a>.</p>
           <div class="grid g4" style="gap:8px">
-            ${field("Carregador", `<select class="select" data-pf="target"><option value="">Selecione</option>${targets.map(t => `<option value="${esc(t.value)}" ${pf.target === t.value ? "selected" : ""}>${esc(t.text)}</option>`).join("")}</select>`)}
+            ${field("De quem é a conta", `<select class="select" data-pf="target">${targetOptions(targets, pf.target)}</select>`)}
             ${pinp("name", "Conta")}${pinp("supplier", "Fornecedor")}
-            ${field("Categoria", `<select class="select" data-pf="category">${["Internet / dados", "Energia", "Locação / aluguel", "Seguro", "Manutenção", "Licença / plataforma", "Outros custos"].map(c => `<option ${pf.category === c ? "selected" : ""}>${c}</option>`).join("")}</select>`)}
+            ${field("Categoria", `<select class="select" data-pf="category">${catOptions(pf.category)}</select>`)}
             ${pinp("amount", "Valor mensal (R$)", "number", 'min="0" step="0.01"')}${pinp("dueDay", "Dia do vencimento", "number", 'min="1" max="31"')}${pinp("startMonth", "Inicia em", "month")}${pinp("endMonth", "Termina em (opcional)", "month")}
           </div>
           <button class="btn primary" id="pmPayAdd" type="button" style="margin-top:12px" ${can}>Lançar conta</button></details>`;
@@ -1236,19 +1245,22 @@
       </section>`;
   }
   // Baixa (ou reabertura) de uma conta, pelo tipo: custo da matriz, fatura de energia ou repasse à área.
-  // Valor do boleto deste mês numa conta mensal (o cadastro e os outros meses não mudam).
-  async function setBillAmount(w, b, value) {
+  // Valor e vencimento do boleto deste mês numa conta (o cadastro e os outros meses não mudam).
+  async function setBillFromDoc(w, b, { value, due }) {
     if (b.kind !== "matriz") return "";
     await resyncMatrix(w);
     const list = w.loadMatrizCosts();
     const item = list.find(i => i.id === b.costId);
     if (!item) throw new Error("Conta não encontrada na nuvem. Nada foi gravado.");
     const now = new Date().toISOString(), cur = item.paymentLedger?.[b.monthKey] || { status: "pending", paidAt: "" };
-    item.paymentLedger = { ...(item.paymentLedger || {}), [b.monthKey]: { ...cur, billAmount: Math.round(Number(value) * 100) / 100, updatedAt: now } };
+    item.paymentLedger = { ...(item.paymentLedger || {}), [b.monthKey]: { ...cur, ...(value > 0 ? { billAmount: Math.round(Number(value) * 100) / 100 } : {}), ...(due ? { dueDate: due } : {}), updatedAt: now } };
     item.updatedAt = now;
     w.saveMatrizCosts(list);
     return await awaitMatrixSave(w);
   }
+  // Vencimento lido no documento que muda o da conta em aberto (até 45 dias: além disso é leitura errada ou outra conta).
+  const docDueFor = (b, due) => b.kind === "matriz" && !b.paid && /^\d{4}-\d{2}-\d{2}$/.test(due || "") && due !== String(b.due || "").slice(0, 10)
+    && Math.abs(new Date(`${due}T12:00:00`) - new Date(`${String(b.due).slice(0, 10)}T12:00:00`)) / 86400000 <= 45 ? due : "";
   async function setBillPaid(w, b, date, opts = {}) {
     if (b.kind === "matriz") {
       await resyncMatrix(w);
@@ -1257,7 +1269,7 @@
       if (!item) throw new Error("Custo não encontrado na matriz. Nada foi gravado.");
       const now = new Date().toISOString();
       const paidAmount = opts.amount !== undefined && Math.abs(Number(opts.amount) - Number(opts.due ?? b.dueAmount ?? b.amount)) > 0.009 ? Math.round(Number(opts.amount) * 100) / 100 : undefined;
-      const keep = item.paymentLedger?.[b.monthKey]?.billAmount != null ? { billAmount: item.paymentLedger[b.monthKey].billAmount } : {};
+      const was = item.paymentLedger?.[b.monthKey] || {}, keep = { ...(was.billAmount != null ? { billAmount: was.billAmount } : {}), ...(was.dueDate ? { dueDate: was.dueDate } : {}) };
       item.paymentLedger = { ...(item.paymentLedger || {}), [b.monthKey]: date ? { status: "paid", paidAt: `${date}T12:00:00`, updatedAt: now, ...keep, ...(paidAmount !== undefined ? { amount: paidAmount } : {}) } : { status: "pending", paidAt: "", updatedAt: now, ...keep } };
       item.updatedAt = now;
       w.saveMatrizCosts(list);
@@ -2096,7 +2108,7 @@
     set: (sup, billId) => { if (!sup || !billId) return; try { const a = bqAlias.all(); a[normSt(sup)] = billId; localStorage.setItem("uby-boleto-fornecedor", JSON.stringify(a)); } catch (_) {} } };
   const bqLast = { get: () => { try { return localStorage.getItem("uby-boleto-destino") || ""; } catch (_) { return ""; } }, set: v => { try { localStorage.setItem("uby-boleto-destino", v); } catch (_) {} } };
   const bqNum = v => { let s = String(v ?? "").replace(/[R$\s]/g, ""); if (/,/.test(s)) s = s.replace(/\./g, "").replace(",", "."); const x = Number(s); return Number.isFinite(x) ? Math.round(x * 100) / 100 : 0; };
-  const bqCat = t => { const k = costKindOf(t); return ["Internet / dados", "Locação / aluguel", "Seguro", "Manutenção", "Outros custos", "Outros custos", "Licença / plataforma"][k] || "Outros custos"; };
+  const bqCat = t => { if (/receita federal|receitas federais/i.test(t)) return "Impostos"; const k = costKindOf(t); return ["Internet / dados", "Locação / aluguel", "Seguro", "Manutenção", "Outros custos", "Outros custos", "Licença / plataforma"][k] || "Outros custos"; };
   function bqTargets(w) {
     try { return schedTargets(w); } catch (_) { return []; }
   }
@@ -2133,6 +2145,7 @@
     return (wid && hits.find(b => String(b.workId) === wid)) || (hits.length === 1 ? hits[0] : null);
   };
   function bqGuessTarget(x, targets) {
+    if (/receita federal/i.test(x.f.supplier)) return CENTRAL;
     const t = normSt(`${x.shared || ""} ${x.text || ""}`);
     const hit = targets.find(o => normSt(o.text).split(" ").filter(p => p.length >= 4 && !/recharge|shopping|posto|central/.test(p)).some(p => t.includes(p)));
     return hit?.value || (targets.some(o => o.value === bqLast.get()) ? bqLast.get() : "");
@@ -2196,7 +2209,7 @@
       const opt = (v, l) => `<option value="${esc(v)}" ${x.dest === v ? "selected" : ""}>${esc(l)}</option>`;
       const destSel = `<select class="select" data-bqf="dest" style="width:100%"><option value="">Escolha onde lançar…</option>
         ${cands.length ? `<optgroup label="Anexar a uma conta que já existe">${cands.map(c => opt(`bill:${c.b.key}`, `${c.b.name} · ${billCenter(c.b)} · vence ${fmtDay(String(c.b.due || "").slice(0, 10))} · ${fmt.brl(c.b.amount)}${c.b.paid ? " · paga" : ""}`)).join("")}</optgroup>` : ""}
-        <optgroup label="Criar conta nova no carregador / obra">${targets.map(t => opt(`new:${t.value}`, t.text)).join("")}</optgroup></select>`;
+        <optgroup label="Criar conta nova">${opt(`new:${CENTRAL}`, CENTRAL_LABEL)}${targets.map(t => opt(`new:${t.value}`, t.text)).join("")}</optgroup></select>`;
       const isNew = x.dest.startsWith("new:");
       return `<div class="bq-card" data-bq="${x.id}">
         <div class="bq-prev">${prev}<a href="${x.url}" target="_blank" rel="noopener"><small>abrir</small></a></div>
@@ -2264,7 +2277,10 @@
             status: f.paid || b.paid ? "paid" : "pending", notes: `${b.name} · conta:${b.key}` }, x.file);
           let paid = "", changed = "";
           const planned = Number(b.dueAmount ?? b.amount);
-          if (b.kind === "matriz" && !b.paid && Math.abs(planned - f.value) > 0.009) { await setBillAmount(w, b, f.value); changed = ` · valor deste mês ${fmt.brl(planned)} → ${fmt.brl(f.value)}`; }
+          const newVal = b.kind === "matriz" && !b.paid && Math.abs(planned - f.value) > 0.009 ? f.value : 0, newDue = docDueFor(b, f.due);
+          if (newVal || newDue) await setBillFromDoc(w, b, { value: newVal, due: newDue });
+          if (newVal) changed += ` · valor deste mês ${fmt.brl(planned)} → ${fmt.brl(f.value)}`;
+          if (newDue) changed += ` · vencimento ${fmtDay(b.due)} → ${fmtDay(newDue)}`;
           bqAlias.set(f.supplier, b.billId || b.costId);
           if (f.paid && !b.paid) { await setBillPaid(w, b, f.paidAt || new Date().toISOString().slice(0, 10), { amount: f.value, due: Number(b.dueAmount ?? b.amount) }); paid = ` · paga em ${fmtDay(f.paidAt)}`; }
           x.done = `Anexado a ${b.name} (${billCenter(b)}) · ${fmt.brl(f.value)}${changed}${paid}`;
@@ -2274,10 +2290,10 @@
           const item = w.loadMatrizCosts().filter(i => i.scheduledPayment && i.name === name && Math.abs(Number(i.amount) - f.value) < 0.005 && i.startMonth === mk).pop();
           if (!item) throw new Error("A conta foi criada, mas não a encontrei para anexar o arquivo. Anexe em Contas a pagar.");
           const key = `${item.id}|${mk}`;
-          await w.UBY_SUPABASE.createFinanceDocument({ scope: "charger", workId: tgt.split("::")[0] || null, matrixCostId: item.id, competenceKey: mk, supplier: f.supplier || name,
+          await w.UBY_SUPABASE.createFinanceDocument({ scope: tgt === CENTRAL ? "matrix" : "charger", workId: tgt === CENTRAL ? null : tgt.split("::")[0] || null, matrixCostId: item.id, competenceKey: mk, supplier: f.supplier || name,
             category: item.category || "Outros custos", documentNumber: f.line || "", documentType: docType, amount: f.value, dueDate: f.due || null, status: f.paid ? "paid" : "pending", notes: `${name} · conta:${key}` }, x.file);
           if (f.paid) await setBillPaid(w, { kind: "matriz", costId: item.id, monthKey: mk, amount: f.value, dueAmount: f.value }, f.paidAt || when);
-          bqLast.set(tgt);
+          if (tgt !== CENTRAL) bqLast.set(tgt);
           x.done = `Conta nova "${name}" de ${fmt.brl(f.value)} · vence ${fmtDay(f.due || when)}${f.paid ? ` · paga em ${fmtDay(f.paidAt || when)}` : ""}`;
         }
         await bqForget(x.key);
@@ -2515,18 +2531,36 @@
       saveSched(bill, { date, at: new Date().toISOString().slice(0, 10), by: UBY.state.status?.user?.email || "" });
     });
     target.querySelectorAll("[data-c-unsched]").forEach(btn => btn.onclick = () => { const bill = cBill(btn.dataset.cUnsched); if (bill) saveSched(bill, null); });
+    // Ao escolher o arquivo, lê o vencimento dele e já preenche o campo (dá para corrigir antes de anexar).
+    let docRead = Promise.resolve();
+    if ($("[data-c-doc-file]")) $("[data-c-doc-file]").onchange = e => {
+      const file = e.target.files?.[0], dueEl = $("[data-c-doc-due]"), note = $("[data-c-doc-read]"), bill = cBill($("[data-c-doc-save]")?.dataset.cDocSave);
+      if (!file || !dueEl || !bill || !window.UBY_BOLETO) return;
+      dueEl.onchange = () => { dueEl.dataset.manual = "1"; };
+      note.textContent = "Lendo o vencimento no arquivo…";
+      docRead = window.UBY_BOLETO.read(file, msg => { note.textContent = msg; }).then(text => {
+        if ($("[data-c-doc-file]")?.files?.[0] !== file) return;
+        const due = window.UBY_BOLETO.interpret(text, file.name).due;
+        if (docDueFor(bill, due) && !dueEl.dataset.manual) dueEl.value = due;
+        note.textContent = due ? `Vencimento lido no arquivo: ${fmtDay(due)}.` : "Não achei o vencimento no arquivo. Confira a data acima.";
+      }).catch(() => { note.textContent = "Não consegui ler o arquivo. Confira a data acima."; });
+    };
     target.querySelectorAll("[data-c-doc-save]").forEach(btn => btn.onclick = () => {
       const bill = cBill(btn.dataset.cDocSave); const file = target.querySelector("[data-c-doc-file]")?.files?.[0];
       if (!bill) return;
       if (!file) { UBY.toast("Escolha o arquivo (PDF ou imagem).", "warn"); return; }
       const type = target.querySelector("[data-c-doc-type]")?.value || "boleto", num = target.querySelector("[data-c-doc-num]")?.value || "";
+      const dueEl = target.querySelector("[data-c-doc-due]");
       run(target, w, `Documento · ${bill.name}`, async () => {
+        await docRead;
+        const newDue = docDueFor(bill, dueEl?.value);
         await w.UBY_SUPABASE.createFinanceDocument({
           scope: bill.workId ? "charger" : "matrix", workId: bill.workId || null, matrixCostId: bill.kind === "matriz" ? bill.billId : null, competenceKey: bill.monthKey,
-          supplier: bill.supplier || bill.name, category: billCategory(bill), documentNumber: num, documentType: type, amount: Number(bill.amount) || 0, dueDate: bill.due || null,
+          supplier: bill.supplier || bill.name, category: billCategory(bill), documentNumber: num, documentType: type, amount: Number(bill.amount) || 0, dueDate: newDue || bill.due || null,
           status: bill.paid ? "paid" : "pending", notes: `${bill.name} · conta:${bill.key}`
         }, file);
-        return `${file.name} anexado`;
+        if (newDue) await setBillFromDoc(w, bill, { due: newDue });
+        return `${file.name} anexado${newDue ? ` · vencimento ${fmtDay(bill.due)} → ${fmtDay(newDue)}` : ""}`;
       });
     });
     target.querySelectorAll("[data-c-confirm]").forEach(btn => btn.onclick = () => {
@@ -2702,8 +2736,8 @@
       const tx = (data.bank?.transactions || []).find(t => t.id === btn.dataset.bankNewSave); if (!tx) return;
       const f = { category: "Internet / dados", name: tx.description, supplier: tx.description, ...(ui.bankNewForm || {}) };
       target.querySelectorAll("[data-bn]").forEach(el => { f[el.dataset.bn] = el.value; });
-      const opt = schedTargets(w).find(o => o.value === f.target);
-      if (!opt || !String(f.name || "").trim()) { UBY.toast("Escolha o carregador e dê um nome à conta.", "warn"); return; }
+      const central = f.target === CENTRAL, opt = central ? { value: "", dataset: {} } : schedTargets(w).find(o => o.value === f.target);
+      if (!opt || !String(f.name || "").trim()) { UBY.toast("Escolha de quem é a conta e dê um nome a ela.", "warn"); return; }
       const mk = tx.date.slice(0, 7), value = Math.round(-tx.amount * 100) / 100;
       ui.bankNew = ""; ui.bankNewForm = null;
       run(target, w, `Conta "${f.name}" lançada e vinculada (${fmt.brl(value)})`, async () => {
@@ -2713,7 +2747,7 @@
         const item = w.matrizNormalizeCost({ id, name: String(f.name).trim(), amount: value, scheduledPayment: true, costKind: "recurring", installments: 1, coverageMonths: 1,
           category: f.category, supplier: String(f.supplier || "").trim(), startMonth: mk, endMonth: mk, dueDay: Number(tx.date.slice(8, 10)), allocation: "equal", enabled: true,
           paymentLedger: { [mk]: { status: "paid", paidAt: `${tx.date}T12:00:00`, updatedAt: new Date().toISOString() } },
-          targets: [{ scope: opt.value, workId, station: opt.dataset.station || "", workName: opt.dataset.workName || "", startMonth: mk, share: 100 }] });
+          targets: central ? [] : [{ scope: opt.value, workId, station: opt.dataset.station || "", workName: opt.dataset.workName || "", startMonth: mk, share: 100 }] });
         w.saveMatrizCosts([...w.loadMatrizCosts(), item]);
         await awaitMatrixSave(w);
         // Vincula e aprende: a mesma descrição do banco vai sugerir esta conta nos próximos meses.
@@ -3036,7 +3070,7 @@
     target.querySelectorAll("[data-pf]").forEach(el => el.onchange = () => { ui.payForm[el.dataset.pf] = el.value; });
     if ($("#pmPayAdd")) $("#pmPayAdd").onclick = () => {
       const p = ui.payForm;
-      if (!p.target || !String(p.name || "").trim() || !(Number(p.amount) > 0)) { log("Pagamento: informe carregador, nome e valor.", "bad"); draw(target, w); return; }
+      if (!p.target || !String(p.name || "").trim() || !(Number(p.amount) > 0)) { log("Pagamento: informe de quem é a conta, nome e valor.", "bad"); draw(target, w); return; }
       run(target, w, `Pagamento ${p.name}`, async () => {
         const fb = await addScheduled(w, p, ui.payMonth);
         ui.payForm = null;
@@ -3070,17 +3104,23 @@
       const pairIdx = cc && before && data.form ? (() => { const live = r => r.basis === "fixed" && Number(r.value) > 0 && r.enabled !== false; const k = costKindOf(`${before.name} ${before.category}`);
         const byVal = data.form.cost.findIndex(r => live(r) && Math.abs(Number(r.value) - Number(before.amount)) < 0.01);
         return byVal >= 0 ? byVal : k >= 0 ? data.form.cost.findIndex(r => live(r) && costKindOf(`${r.id} ${r.label}`) === k) : -1; })() : -1;
-      if (!p.target || !String(p.name || "").trim() || !(Number(p.amount) > 0) || !/^\d{4}-\d{2}$/.test(p.startMonth || "") || (p.endMonth && !/^\d{4}-\d{2}$/.test(p.endMonth))) { log("Pagamento: informe carregador, nome, valor e mês de início.", "bad"); draw(target, w); return; }
+      if (!p.target || !String(p.name || "").trim() || !(Number(p.amount) > 0) || !/^\d{4}-\d{2}$/.test(p.startMonth || "") || (p.endMonth && !/^\d{4}-\d{2}$/.test(p.endMonth))) { log("Pagamento: informe de quem é a conta, nome, valor e mês de início.", "bad"); draw(target, w); return; }
       run(target, w, `Pagamento ${p.name}`, async () => {
         await resyncMatrix(w);
         const opt = schedTargets(w).find(o => o.value === p.target);
         const list = w.loadMatrizCosts();
         const idx = list.findIndex(c => c.id === id && c.scheduledPayment);
         if (idx < 0) throw new Error("Este pagamento não existe mais na nuvem (pode ter sido removido em outra aba). Nada foi gravado.");
-        const it = list[idx], t0 = (it.targets || [])[0] || {};
-        list[idx] = w.matrizNormalizeCost({ ...it, name: String(p.name).trim(), supplier: p.supplier || "", category: p.category || "Outros custos", amount: Number(p.amount), dueDay: Number(p.dueDay) || 1,
+        const it = list[idx], t0 = (it.targets || [])[0] || {}, day = Math.min(31, Math.max(1, Number(p.dueDay) || 1));
+        // Conta de um mês só (guia de imposto, avulsa): o dia escolhido fica no mês, e recalcular os impostos não o desfaz.
+        const ledger = { ...(it.paymentLedger || {}) };
+        if (oneMonth(p) && day !== Number(formDueDay(it))) {
+          const [y, m] = p.startMonth.split("-").map(Number), last = new Date(y, m, 0).getDate();
+          ledger[p.startMonth] = { status: "pending", paidAt: "", ...(ledger[p.startMonth] || {}), dueDate: `${p.startMonth}-${String(Math.min(day, last)).padStart(2, "0")}`, updatedAt: new Date().toISOString() };
+        }
+        list[idx] = w.matrizNormalizeCost({ ...it, name: String(p.name).trim(), supplier: p.supplier || "", category: p.category || "Outros custos", amount: Number(p.amount), dueDay: day, paymentLedger: ledger,
           startMonth: p.startMonth, endMonth: p.endMonth || "", updatedAt: new Date().toISOString(),
-          targets: [{ ...t0, scope: p.target, workId: String(p.target).split("::")[0], station: opt?.dataset.station || t0.station || "", workName: opt?.dataset.workName || t0.workName || "", startMonth: t0.startMonth || p.startMonth, share: 100 }] });
+          targets: p.target === CENTRAL ? [] : [{ ...t0, scope: p.target, workId: String(p.target).split("::")[0], station: opt?.dataset.station || t0.station || "", workName: opt?.dataset.workName || t0.workName || "", startMonth: t0.startMonth || p.startMonth, share: 100 }] });
         w.saveMatrizCosts(list);
         const fb = await awaitMatrixSave(w);
         ui.payEditing = ""; ui.payForm = null;

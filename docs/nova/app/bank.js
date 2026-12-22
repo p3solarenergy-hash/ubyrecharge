@@ -375,17 +375,28 @@
 
   // ---------- Impostos projetados sobre o recebido (Lucro Presumido, serviços) ----------
   // Uma linha de conta por guia, calculada sobre o que entrou na conta (Spott, Move, cartão):
-  //   PIS/COFINS: mensal, 0,65% + 3% do recebido no mês, vence dia 25 do mês seguinte;
+  //   PIS/COFINS: mensal, 0,65% + 3% do recebido no mês, vence dia 25 do mês seguinte (ou no dia útil anterior);
   //   IRPJ/CSLL: trimestral, base presumida de 32% (15% + 9%; + adicional de 10% do que passar de R$ 60 mil
   //   por trimestre), vence no último dia útil do mês seguinte ao trimestre.
-  // Só a partir de TAX.from: antes disso valem as guias reais já emitidas. Feriados não são considerados.
+  // Só a partir de TAX.from: antes disso valem as guias reais já emitidas.
   const TAX = Object.freeze({ from: "2026-10", pis: 0.0065, cofins: 0.03, presumption: 0.32, irpj: 0.15, csll: 0.09,
     adicionalAbove: 60000, adicional: 0.10, sources: REVENUE_SOURCES });
   const MES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
   const brl = v => Number(v).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  // Feriados nacionais em que o banco não abre (fixos + Carnaval, Sexta-feira Santa e Corpus Christi).
+  const FIXED_HOLIDAYS = ["01-01", "04-21", "05-01", "09-07", "10-12", "11-02", "11-15", "11-20", "12-25"];
+  function easter(y) {
+    const a = y % 19, b = Math.floor(y / 100), c = y % 100, h = (19 * a + b - Math.floor(b / 4) - Math.floor((b - Math.floor((b + 8) / 25) + 1) / 3) + 15) % 30;
+    const l = (32 + 2 * (b % 4) + 2 * Math.floor(c / 4) - h - c % 4) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451), n = h + l - 7 * m + 114;
+    return Date.UTC(y, Math.floor(n / 31) - 1, n % 31 + 1);
+  }
+  function isBankHoliday(dt) {
+    if (FIXED_HOLIDAYS.includes(dt.toISOString().slice(5, 10))) return true;
+    return [-48, -47, -2, 60].includes(Math.round((dt.getTime() - easter(dt.getUTCFullYear())) / 86400000));
+  }
   function backToBusinessDay(y, m, d) {
     const dt = new Date(Date.UTC(y, m - 1, d));
-    while (dt.getUTCDay() === 0 || dt.getUTCDay() === 6) dt.setUTCDate(dt.getUTCDate() - 1);
+    while (dt.getUTCDay() === 0 || dt.getUTCDay() === 6 || isBankHoliday(dt)) dt.setUTCDate(dt.getUTCDate() - 1);
     return dt.toISOString().slice(0, 10);
   }
   const nextMonth = (y, m) => m === 12 ? [y + 1, 1] : [y, m + 1];

@@ -301,19 +301,21 @@
   }
   // addScheduledPayment sem tela. p = { target, name, supplier, category, amount, dueDay, startMonth, endMonth }
   async function salvarPagamento(p, fallbackMonth) {
-    const opt = alvosPagamento().find(o => o.value === p.target);
+    // "__central" = conta da rede toda (imposto, contador…): fica sem carregador de destino.
+    const central = p.target === "__central";
+    const opt = central ? { value: "" } : alvosPagamento().find(o => o.value === p.target);
     const name = N.safeText(p.name || "").trim(), amount = Math.max(0, Number(p.amount || 0));
     const startMonth = p.startMonth || fallbackMonth || N.monthKey(new Date());
     if (!opt || !name || !amount || !/^\d{4}-\d{2}$/.test(startMonth)) throw new Error("Informe carregador, pagamento, valor e mês inicial.");
     const [workId] = String(opt.value).split("::");
-    const item = N.matrizNormalizeCost({ id: `p${Date.now().toString(36)}`, name, amount, scheduledPayment: true, costKind: "recurring", installments: 1, coverageMonths: 1, category: p.category || "Outros custos", supplier: p.supplier || "", startMonth, endMonth: p.endMonth || "", dueDay: p.dueDay || 11, allocation: "equal", paymentLedger: {}, enabled: true, targets: [{ scope: opt.value, workId, station: opt.station, workName: opt.workName, startMonth, share: 100 }] });
+    const item = N.matrizNormalizeCost({ id: `p${Date.now().toString(36)}`, name, amount, scheduledPayment: true, costKind: "recurring", installments: 1, coverageMonths: 1, category: p.category || "Outros custos", supplier: p.supplier || "", startMonth, endMonth: p.endMonth || "", dueDay: p.dueDay || 11, allocation: "equal", paymentLedger: {}, enabled: true, targets: central ? [] : [{ scope: opt.value, workId, station: opt.station, workName: opt.workName, startMonth, share: 100 }] });
     await salvarMatriz([...N.loadMatrizCosts(), item]);
     return "Pagamento programado salvo.";
   }
   async function situacaoPagamento(id, mk, status) {
     const list = N.loadMatrizCosts(); const item = list.find(c => c.id === id);
     if (!item || !/^\d{4}-\d{2}$/.test(mk || "")) throw new Error("Pagamento não encontrado.");
-    item.paymentLedger = { ...(item.paymentLedger || {}), [mk]: { status: status === "paid" ? "paid" : "pending", paidAt: status === "paid" ? new Date().toISOString() : "", updatedAt: new Date().toISOString() } };
+    item.paymentLedger = { ...(item.paymentLedger || {}), [mk]: { ...(item.paymentLedger?.[mk] || {}), status: status === "paid" ? "paid" : "pending", paidAt: status === "paid" ? new Date().toISOString() : "", updatedAt: new Date().toISOString() } };
     item.updatedAt = new Date().toISOString();
     await salvarMatriz(list);
     return status === "paid" ? "pago" : "reaberto";

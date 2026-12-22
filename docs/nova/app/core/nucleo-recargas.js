@@ -3822,7 +3822,9 @@ function matrizNormalizeCost(raw = {}) {
           // NOVA PLATAFORMA (13/10/2026): valor efetivamente pago (desconto, juros, mês proporcional).
           ...(entry?.status === 'paid' && entry?.amount !== undefined && entry?.amount !== null && entry?.amount !== '' && Number.isFinite(Number(entry.amount)) ? { amount: Math.max(0, Number(entry.amount)) } : {}),
           // NOVA PLATAFORMA (05/11/2026): valor do boleto deste mês quando difere do cadastro (vale só no mês).
-          ...(entry?.billAmount !== undefined && entry?.billAmount !== null && entry?.billAmount !== '' && Number.isFinite(Number(entry.billAmount)) ? { billAmount: Math.max(0, Number(entry.billAmount)) } : {})
+          ...(entry?.billAmount !== undefined && entry?.billAmount !== null && entry?.billAmount !== '' && Number.isFinite(Number(entry.billAmount)) ? { billAmount: Math.max(0, Number(entry.billAmount)) } : {}),
+          // NOVA PLATAFORMA (22/12/2026): vencimento do documento deste mês (guia, boleto) quando difere do cadastro.
+          ...(/^\d{4}-\d{2}-\d{2}$/.test(String(entry?.dueDate || '')) ? { dueDate: String(entry.dueDate) } : {})
         };
         return ledger;
       }, {}) : {},
@@ -4151,6 +4153,8 @@ function scheduledPaymentApplies(item, monthKeyValue) {
 }
 
 function scheduledPaymentDueDate(item, monthKeyValue) {
+  const own = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(item.paymentLedger?.[monthKeyValue]?.dueDate || ''));
+  if (own) return new Date(Number(own[1]), Number(own[2]) - 1, Number(own[3]), 12, 0, 0);
   const [year, month] = String(monthKeyValue).split('-').map(Number);
   const day = Math.min(Math.max(1, Number(item.dueDay || 1)), new Date(year, month, 0).getDate());
   return new Date(year, month - 1, day, 12, 0, 0);

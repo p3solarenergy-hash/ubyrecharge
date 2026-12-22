@@ -1230,7 +1230,8 @@
         const paidAmount = led?.status === "paid" && led.amount !== undefined && led.amount !== null && led.amount !== "" ? Number(led.amount) : null;
         const amount = paidAmount !== null ? paidAmount : planned;
         return { id: item.id, kind: "matriz", costId: item.id, workId: target.targetCount === 1 ? target.workId : "", targetCount: target.targetCount, name: item.name, category: item.category, supplier: item.supplier || "", source: item.scheduledPayment ? "Pagamento programado" : "Custo da matriz",
-          station: target.station || (item.scheduledPayment && !target.targetCount ? "Rede UBY · central" : "Carregador não identificado"), workName: target.workName || (target.targetCount > 1 ? `rateado para ${target.targetCount} carregadores` : ""),
+          // Sem destino ou com vários (ex.: Aluguel Matriz) a conta é da rede; só com um destino ela é do carregador.
+          station: target.targetCount === 1 ? target.station || "Carregador não identificado" : "Rede UBY · central", workName: target.targetCount > 1 ? `rateado para ${target.targetCount} carregadores` : target.workName || "",
           due: iso(scheduledPaymentDueDate(item, mk)), dueDay: item.dueDay, amount, status: status.key, statusLabel: status.label,
           paidAt: item.paymentLedger?.[mk]?.paidAt || "", paidAmount, dueAmount: planned };
       }).concat(energyPayments(mk, pre?.energy), areaPayments(mk, pre?.area)).sort((a, b) => String(a.due).localeCompare(String(b.due)));
