@@ -931,7 +931,7 @@
     if (error) throw error;
     await insertAuditLog(sb, user, {
       modulo: "seguros", entidadeTipo: "uby_seguros", entidadeId: data, acao: "renovar",
-      resumo: { descricao: (novo || {}).descricao || "", vence: (novo || {}).vence || "", substitui: antigoId }
+      resumo: { substitui: antigoId, vence: (novo || {}).vence || "" }
     });
     return data;
   }

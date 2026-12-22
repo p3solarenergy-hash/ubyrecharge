@@ -85,7 +85,12 @@
     const seguro = maiorVence(vigentes.filter(ehSeguro));
     const seguroVencido = seguro ? null : maiorVence(lista.filter(i => ehSeguro(i) && !i.renovado_por && !i.encerrado_em
       && i.vence < hoje && cobreLocal(i, carregador)));
-    return { garantia, seguro, seguroVencido };
+    let futuro = null;
+    if (!garantia && !seguro && !seguroVencido) {
+      futuro = lista.filter(i => !i.encerrado_em && !i.renovado_por && i.inicio > hoje && cobreLocal(i, carregador))
+        .reduce((m, i) => (!m || i.inicio < m.inicio ? i : m), null);
+    }
+    return { garantia, seguro, seguroVencido, futuro };
   }
 
   function validarItem(row) {

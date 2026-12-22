@@ -51,9 +51,9 @@ create table if not exists public.uby_seguros (
 );
 
 create or replace function public.uby_seguros_atualizado() returns trigger
-language plpgsql as $f$
+language plpgsql set search_path = '' as $f$
 begin
-  new.atualizado_em := now();
+  new.atualizado_em := pg_catalog.now();
   return new;
 end $f$;
 drop trigger if exists uby_seguros_atualizado on public.uby_seguros;
@@ -61,17 +61,19 @@ create trigger uby_seguros_atualizado before update on public.uby_seguros
   for each row execute function public.uby_seguros_atualizado();
 
 alter table public.uby_seguros enable row level security;
-revoke all on public.uby_seguros from anon;
+create index if not exists uby_seguros_substitui_id_idx on public.uby_seguros (substitui_id);
+create index if not exists uby_seguros_renovado_por_idx on public.uby_seguros (renovado_por);
+revoke all on public.uby_seguros from anon, authenticated;
 grant select, insert, update on public.uby_seguros to authenticated;
 drop policy if exists uby_seguros_select on public.uby_seguros;
 create policy uby_seguros_select on public.uby_seguros for select to authenticated
-  using (private.uby_equipe_interna());
+  using ((select private.uby_equipe_interna()));
 drop policy if exists uby_seguros_insert on public.uby_seguros;
 create policy uby_seguros_insert on public.uby_seguros for insert to authenticated
-  with check (private.uby_equipe_interna());
+  with check ((select private.uby_equipe_interna()));
 drop policy if exists uby_seguros_update on public.uby_seguros;
 create policy uby_seguros_update on public.uby_seguros for update to authenticated
-  using (private.uby_equipe_interna()) with check (private.uby_equipe_interna());
+  using ((select private.uby_equipe_interna())) with check ((select private.uby_equipe_interna()));
 -- Sem política de delete: encerrar em vez de apagar.
 
 -- Renovação: cria o item novo ligado ao antigo (substitui_id) e marca o antigo (renovado_por).

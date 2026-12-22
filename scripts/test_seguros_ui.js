@@ -41,6 +41,24 @@ assert.strictEqual(S.donoDoModelo('fora_da_operacao'), '');
 S._definir([{ id: 'x', tipo: 'garantia_equipamento', descricao: '<b>x</b>', garante: '<i>y</i>', contato: '<u>z</u>', coberto: 'UBY', locais: [{ work_id: '1', station: '' }], inicio: '2026-01-01', vence: '2026-12-25' }]);
 const esc = S.carimboHtml({ workId: '1', station: 'A', model: 'uby' }) + S.centralHtml();
 assert(!/<(b|i|u)>/.test(esc) && esc.includes('&lt;b&gt;'), 'escapa texto do usuário');
+// item futuro: não convida a cadastrar de novo; "renovar" tem link próprio
+S._definir([
+  { id: 'f1', tipo: 'garantia_equipamento', descricao: 'Futura', garante: 'Fab Z', coberto: 'UBY', locais: [{ work_id: '7', station: '' }], inicio: '2027-02-01', vence: '2028-02-01' },
+  { id: 'f2', tipo: 'garantia_equipamento', descricao: 'Mais futura', garante: 'Fab Y', coberto: 'UBY', locais: [{ work_id: '7', station: '' }], inicio: '2027-06-01', vence: '2028-06-01' }
+]);
+const fut = S.carimboHtml({ workId: '7', station: 'X', model: 'uby' });
+assert(fut.includes('Garantia a partir de 01/02/2027 · Fab Z') && fut.includes('#/seguros/item/f1') && !fut.includes('Sem garantia nem seguro'));
+S._definir([{ id: 'fs', tipo: 'seguro', descricao: 'Seg', garante: 'Seg Q', coberto: 'UBY', locais: [{ work_id: '7', station: '' }], inicio: '2027-02-01', vence: '2028-02-01' }]);
+assert(S.carimboHtml({ workId: '7', station: 'X', model: 'uby' }).includes('Seguro a partir de 01/02/2027 · Seg Q'));
+assert(c.includes('href="#/seguros/renovar/v"') && c.includes('>renovar</a>'));
+assert(!S.centralHtml().includes('kicker'), 'título da Central só uma vez');
+// módulo de regras ausente: nada quebra, tudo vazio
+const guarda = globalThis.UBY_SEGUROS_REGRAS;
+delete globalThis.UBY_SEGUROS_REGRAS;
+assert.strictEqual(S.carimboHtml({ workId: '12', station: 'A', model: 'uby' }), '');
+assert.strictEqual(S.centralHtml(), '');
+assert.strictEqual(S.p3BlocoHtml(), '');
+globalThis.UBY_SEGUROS_REGRAS = guarda;
 S._definir([]);
 assert(S.centralHtml().includes('Nada vence nos próximos 90 dias.'));
 assert.strictEqual(rerenders, 0, 'nunca recarrega a tela inteira');

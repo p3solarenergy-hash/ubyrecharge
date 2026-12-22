@@ -214,7 +214,7 @@
         <div class="callout"><strong>${esc(periodLabel)} · ocupação ${fmt.pct(d.occupancy)} (${esc(d.band)})</strong><small>${fmt.n1(d.hours)} h disponíveis no período. ${/aurora/i.test(d.station) ? `<a href="#/locais">Shopping Aurora AC + DC juntos</a> · ` : ""}<a href="#/financeiro/estacao">Financeiro da estação</a> · <a href="#/parametros/carregador/${encodeURIComponent(`${d.workId}|${d.station}`)}">Editar valores</a> · <a href="#/parametros/operacao/${encodeURIComponent(`${d.workId}|${d.station}`)}">Horários e potência</a></small>
           <p style="margin:10px 0 0"><a class="btn primary link-btn" href="#/importar/${encodeURIComponent(d.workId)}/${month || new Date().toISOString().slice(0, 7)}/${encodeURIComponent(location.hash)}/${encodeURIComponent(d.station)}">⇪ Importar planilha desta estação</a></p></div></div>
 
-      ${window.UBY_SEGUROS ? UBY_SEGUROS.carimboHtml({ workId: d.workId, station: d.station, model: (UBY.data("financeStations").find(x => String(x.workId) === String(d.workId)) || {}).model }) : ""}
+      ${window.UBY_SEGUROS ? UBY_SEGUROS.carimboHtml({ workId: d.workId, station: d.station, model: ((st, n) => (st.find(x => String(x.workId) === String(d.workId) && n && window.UBY_SEGUROS_REGRAS.normEstacao(x.station) === n) || st.find(x => String(x.workId) === String(d.workId)) || {}).model)(UBY.data("financeStations") || [], window.UBY_SEGUROS_REGRAS ? UBY_SEGUROS_REGRAS.normEstacao(d.station) : "") }) : ""}
 
       <nav class="unit-jump" aria-label="Partes desta página">${jump.map(([id, l]) => `<a href="#${id}" data-jump="${id}">${l}</a>`).join("")}<span class="spacer"></span><a class="btn primary link-btn" href="${cmpHref}">⇄ Comparar períodos</a></nav>
 

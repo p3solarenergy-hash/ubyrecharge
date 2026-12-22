@@ -36,6 +36,14 @@ assert.strictEqual(R.grupoCentral(velho, H), null);
 // seguro vencido sem renovação aparece como vencido no carimbo
 const venc = it({ id: 'v', locais: [{ work_id: '12', station: '' }] });
 assert.deepStrictEqual([R.carimbo([venc], dc, H).seguro, R.carimbo([venc], dc, H).seguroVencido.id], [null, 'v']);
+// item que só começa no futuro vira "futuro" (o mais próximo), sem garantia/seguro atuais
+const fa = it({ id: 'fa', tipo: 'garantia_equipamento', locais: [{ work_id: '12', station: '' }], inicio: '2027-03-01', vence: '2028-03-01' });
+const fb = it({ id: 'fb', tipo: 'garantia_equipamento', locais: [{ work_id: '12', station: '' }], inicio: '2027-02-01', vence: '2028-02-01' });
+const fenc = it({ id: 'fe', locais: [{ work_id: '12', station: '' }], inicio: '2027-01-01', vence: '2028-01-01', encerrado_em: '2026-12-01T00:00:00Z' });
+assert.strictEqual(R.carimbo([fa, fb, fenc], dc, H).futuro.id, 'fb');
+assert.strictEqual(R.carimbo([fa, venc], dc, H).futuro, null);
+assert.strictEqual(R.carimbo([fa, gar], dc, H).futuro, null);
+assert.strictEqual(R.carimbo([], dc, H).futuro, null);
 // validação
 assert.deepStrictEqual(R.validarItem(it({})), []);
 assert(R.validarItem(it({ vence: '2025-01-01' })).some(m => /vencimento/i.test(m)));

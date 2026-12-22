@@ -30,7 +30,10 @@
   }
   // Só o cadastro novo não depende da lista: nele nunca se re-renderiza (apagaria o que está sendo digitado).
   const esperaLista = acao => acao !== "novo";
-  window.UBY_SEGUROS_VIEW = { filtrar, kpis, esperaLista };
+  // Rerender global do shell (nuvem, histórico, tema) não pode apagar formulário aberto: na mesma rota, mantém.
+  const ACOES_FORM = ["novo", "editar", "renovar"];
+  const manterForm = (acao, hashAtual, rotaNoDom) => ACOES_FORM.includes(acao) && !!rotaNoDom && rotaNoDom === hashAtual;
+  window.UBY_SEGUROS_VIEW = { filtrar, kpis, esperaLista, manterForm, aviso: (tipo, coberto) => aviso(tipo, coberto) };
 
   // ---------- apoio ----------
   function estacoes() {
@@ -46,7 +49,8 @@
   }
   const prazo = (item, h) => { const d = R().diasAte(item.vence, h); return d < 0 ? `venceu há ${-d} dia${d === -1 ? "" : "s"}` : d === 0 ? "vence hoje" : `em ${d} dia${d === 1 ? "" : "s"}`; };
   const badge = s => `<span class="badge ${SIT[s][0]}">${SIT[s][1]}</span>`;
-  const quem = i => `${esc(i.garante)}${i.garante_p3 ? " (P3)" : ""} → ${esc(i.coberto === "cliente" ? `cliente ${i.cliente || ""}`.trim() : i.coberto)}`;
+  const garanteTxt = i => `${esc(i.garante)}${i.garante_p3 && String(i.garante).trim() !== "P3" ? " (P3)" : ""}`;
+  const quem = i => `${garanteTxt(i)} → ${esc(i.coberto === "cliente" ? `cliente ${i.cliente || ""}`.trim() : i.coberto)}`;
   function onde(i, obras) {
     const p = [];
     if (i.toda_rede) p.push(`toda a rede ${i.coberto === "cliente" ? "" : i.coberto}`.trim());
@@ -56,10 +60,11 @@
     });
     return p.length ? p.map(esc).join("<br>") : "—";
   }
-  const aviso = (tipo, coberto) => tipo === "seguro"
+  const aviso = (tipo, coberto) => coberto === "cliente"
+    ? `${tipo === "seguro" ? "Seguro de cliente" : "Garantia dada a cliente"}: não gera aviso no celular nem na Central de avisos.`
+    : tipo === "seguro"
     ? "Avisa a equipe no celular quando faltarem 30 e 7 dias, no dia do vencimento e toda segunda-feira enquanto estiver vencido sem renovar."
-    : coberto === "cliente" ? "Garantia dada a cliente: não gera aviso no celular nem na Central de avisos."
-      : "Avisa a equipe no celular quando faltarem 30 dias. Depois de vencida, a garantia expira sozinha.";
+    : "Avisa a equipe no celular quando faltarem 30 dias. Depois de vencida, a garantia expira sozinha.";
   const voltar = `<p style="margin:0 0 10px"><a href="#/seguros">← Seguros e garantias</a></p>`;
   const msgErro = e => (e && e.message) || String(e);
   const avisoLeitura = () => `<div class="note">${esc(S().erro ? S().erro() : "")}</div>`;
@@ -123,7 +128,7 @@
     const novo = !item.id;
     target.innerHTML = `${voltar}
       <div class="hero"><div><p class="eyebrow">Seguros e garantias</p><h1>${esc(titulo)}</h1></div></div>
-      <section class="section"><form id="sgForm" novalidate>
+      <section class="section" data-rota="${esc(location.hash)}"><form id="sgForm" novalidate>
         <div style="${GRID}">
           ${campo("Tipo", `<select ${IN} id="sgTipo">${TIPOS.map(([v, n]) => `<option value="${v}" ${item.tipo === v ? "selected" : ""}>${n}</option>`).join("")}</select>`)}
           ${campo("Descrição", `<input ${IN} id="sgDesc" value="${esc(item.descricao)}">`)}
@@ -203,7 +208,7 @@
     target.innerHTML = `${voltar}
       <div class="hero"><div><p class="eyebrow">Renovar</p><h1>${esc(velho.descricao)}</h1>
         <p class="lead">A vigência anterior (até ${dia(velho.vence)}) fica no histórico. O que não for preenchido aqui é copiado dela (tipo, quem garante, onde vale, contato…).</p></div></div>
-      <section class="section"><form id="sgRen" novalidate><div style="${GRID}">
+      <section class="section" data-rota="${esc(location.hash)}"><form id="sgRen" novalidate><div style="${GRID}">
         ${campo("Novo início", `<input ${IN} type="date" id="rIni" value="${esc(ini)}">`)}
         ${campo("Prazo em meses", `<input ${IN} type="number" min="1" max="240" id="rMeses" value="12">`)}
         ${campo("Novo vencimento", `<input ${IN} type="date" id="rVence" value="${esc(R().venceComPrazo(ini, 12))}">`)}
@@ -258,12 +263,12 @@
         <p>${aberto ? `<a class="btn lead" href="#/seguros/renovar/${enc(item.id)}">Renovar</a> ` : ""}<a class="btn" href="#/seguros/editar/${enc(item.id)}">Editar</a>
           ${aberto ? ` <button class="btn" type="button" id="sgEncerrar">Encerrar: não vai renovar</button>` : ""}</p>
         <div class="list">
-          ${lin("Quem garante", esc(item.garante) + (item.garante_p3 ? " (P3)" : ""))}${lin("Quem está coberto", esc(item.coberto === "cliente" ? `Cliente: ${item.cliente || ""}` : item.coberto))}
+          ${lin("Quem garante", garanteTxt(item))}${lin("Quem está coberto", esc(item.coberto === "cliente" ? `Cliente: ${item.cliente || ""}` : item.coberto))}
           ${lin("Onde vale", onde(item, obras))}${lin("Início", dia(item.inicio))}${lin("Vencimento", dia(item.vence))}
           ${lin("Nº da apólice ou termo", esc(item.numero))}${lin("Cobertura", esc(item.cobertura))}${lin("Responsável", esc(item.responsavel))}
           ${lin("Contato para acionar", esc(item.contato))}${lin("Observação", esc(item.observacao))}
           ${lin("Documento", item.documento_path ? `<button class="btn" type="button" id="sgDoc">${esc(item.documento_nome || "Abrir documento")}</button>` : "")}
-          ${item.encerrado_em ? lin("Encerrado", `${esc(dia(String(item.encerrado_em).slice(0, 10)))}${item.encerrado_motivo ? ` · ${esc(item.encerrado_motivo)}` : ""}`) : ""}
+          ${item.encerrado_em ? lin("Encerrado", `${esc(dia(R().hojeSP(new Date(item.encerrado_em))))}${item.encerrado_motivo ? ` · ${esc(item.encerrado_motivo)}` : ""}`) : ""}
         </div>
         <div class="note" style="margin-top:12px"><strong>Avisos deste item:</strong> ${esc(aviso(item.tipo, item.coberto))}</div>
       </section>
@@ -294,6 +299,8 @@
   // ---------- rota ----------
   function render(target, params) {
     const p = params || window.UBY.state.params || [], [acao, id] = p;
+    const atual = target.querySelector && target.querySelector("[data-rota]");
+    if (manterForm(acao, location.hash, atual && atual.dataset.rota)) return;
     if (S().lista() === null && esperaLista(acao)) {
       S().carregar().then(() => { if (location.hash.startsWith("#/seguros")) window.UBY.rerender(); });
     }

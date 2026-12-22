@@ -60,6 +60,22 @@ state.today = '2026-12-28'; await call({ action: 'vencimentos' });
 assert(state.sent.length === 4 && state.sent[3].body === 'Seguro Aurora venceu há 18 dias, sem renovação');
 assert.strictEqual(state.sent[3].title, 'UBY · seguro vencido');
 await call({ action: 'vencimentos' }); assert.strictEqual(state.sent.length, 4, 'vencido: uma vez por segunda');
+// R11: vencido que nunca recebeu o aviso do dia 0 / vencido sai no dia seguinte, mesmo fora da segunda
+const n0 = state.sent.length;
+state.today = '2026-12-22'; // terça-feira
+state.seguros = [seg({ id: '13', vence: '2026-12-18', ultimo_marco: '7' })];
+await call({ action: 'vencimentos' });
+assert(state.sent.length === n0 + 1 && state.sent.at(-1).title === 'UBY · seguro vencido', 'vencido perdido avisa na terça');
+await call({ action: 'vencimentos' }); assert.strictEqual(state.sent.length, n0 + 1, 'mesmo dia: não repete');
+state.today = '2026-12-23'; await call({ action: 'vencimentos' }); assert.strictEqual(state.sent.length, n0 + 1, 'quarta: não repete');
+// singular e último dia
+state.today = '2026-12-21';
+state.seguros = [seg({ id: '14', vence: '2026-12-22' })];
+await call({ action: 'vencimentos' });
+assert(state.sent.at(-1).title === 'UBY · seguro vence em 1 dia' && state.sent.at(-1).body === 'Seguro Aurora vence em 1 dia (22/12/2026)');
+state.seguros = [seg({ id: '15', tipo: 'garantia_equipamento', descricao: 'DC 60 kW', garante: 'Fabricante B', vence: '2026-12-21' })];
+await call({ action: 'vencimentos' });
+assert(state.sent.at(-1).title === 'UBY · garantia acaba hoje' && state.sent.at(-1).body === 'DC 60 kW: último dia para acionar Fabricante B (vence 21/12/2026)');
 state.today = '2026-12-21';
 state.seguros = [seg({ id: '5', tipo: 'garantia_equipamento', descricao: 'DC 60 kW', garante: 'Fabricante B', vence: '2027-01-15' }),
                  seg({ id: '6', tipo: 'garantia_servico', descricao: 'Instalação Jardins', garante: 'P3', coberto: 'cliente', vence: '2026-12-27' }),

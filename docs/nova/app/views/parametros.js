@@ -453,7 +453,7 @@
           ${energyTab(w, data, true, { shared: true })}</details>`
         : energyTab(w, data, true));
     // Fora da operação UBY o modelo vem vazio e viraria "UBY": usa o modelo P3 da obra ou "fora_da_operacao" (sem seguro da rede inteira).
-    const seloModel = c.included ? c.model : (m => ["management_only", "p3_society"].includes(m) ? m : "fora_da_operacao")((UBY.data("financeStations").find(x => String(x.workId) === String(c.workId)) || {}).model);
+    const seloModel = c.included ? c.model : (m => ["management_only", "p3_society"].includes(m) ? m : "fora_da_operacao")(((st, n) => (st.find(x => String(x.workId) === String(c.workId) && n && window.UBY_SEGUROS_REGRAS.normEstacao(x.station) === n) || st.find(x => String(x.workId) === String(c.workId)) || {}).model)(UBY.data("financeStations") || [], window.UBY_SEGUROS_REGRAS ? UBY_SEGUROS_REGRAS.normEstacao(c.station) : ""));
     return `${window.UBY_SEGUROS ? UBY_SEGUROS.carimboHtml({ workId: c.workId, station: c.station, model: seloModel }) : ""}${p.toolbar}
       <nav class="cc-jump" aria-label="Ir para">${CC_SECTIONS.map(([id, l]) => `<button type="button" data-jump="cc-${id}">${l}</button>`).join("")}</nav>
       ${head("resultado", "Resultado", `${esc(c.station)} · ${esc(UBY.state.api?.monthName?.(ui.month) || ui.month)}`, "", `<a class="btn ghost link-btn" href="#/financeiro/estacao/${encodeURIComponent(c.workId)}">DRE completo do carregador →</a>`)}

@@ -59,7 +59,9 @@ insert into cron.job values ('uby-push-resumo-diario', '0 11 * * *', 'select net
     assert.throws(() => comoUsuario(COTISTA, `insert into uby_seguros (tipo, descricao, garante, coberto, inicio, vence) values ('seguro','x','y','UBY','2026-01-01','2027-01-01')`));
     assert.throws(() => q(`set role anon; select count(*) from uby_seguros`));
     // sem delete: encerrar em vez de apagar
-    assert.throws(() => comoUsuario(ENG, `delete from uby_seguros`));
+    assert.throws(() => comoUsuario(ENG, `delete from uby_seguros`), /permission denied/);
+    assert.strictEqual(q(`select has_table_privilege('authenticated', 'public.uby_seguros', 'delete') or has_table_privilege('authenticated', 'public.uby_seguros', 'truncate')`), 'f');
+    assert.strictEqual(q(`select count(*) from pg_indexes where tablename = 'uby_seguros' and indexname in ('uby_seguros_substitui_id_idx', 'uby_seguros_renovado_por_idx')`), '2');
     assert.strictEqual(q(`select count(*) from uby_seguros`), '1');
     // atualizado_em muda no update (sentinela gravada com o gatilho desligado)
     q(`alter table uby_seguros disable trigger uby_seguros_atualizado; update uby_seguros set atualizado_em = '2020-01-01'; alter table uby_seguros enable trigger uby_seguros_atualizado`);

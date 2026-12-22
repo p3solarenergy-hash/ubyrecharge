@@ -14,9 +14,11 @@
   const dia = iso => (/^\d{4}-\d{2}-\d{2}/.test(iso || "") ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : "—");
   const hoje = () => R().hojeSP();
   const ligado = () => rows !== null;
+  // Sem o módulo de regras (falha de carga) nada é desenhado: as páginas que usam o carimbo seguem funcionando.
+  const ativo = () => !!R();
 
   function preencher() {
-    if (typeof document === "undefined") return;
+    if (typeof document === "undefined" || !ativo()) return;
     document.querySelectorAll("[data-seg]").forEach(el => {
       const k = el.getAttribute("data-seg");
       if (k === "carimbo") el.innerHTML = carimboInner({ workId: el.getAttribute("data-work"), station: el.getAttribute("data-station"), model: el.getAttribute("data-model") });
@@ -63,13 +65,18 @@
     if (c.seguro) cards.push(`<a class="seg-card ok" href="${esc(link(c.seguro.id))}">Seguro: ${esc(c.seguro.garante)} até ${dia(c.seguro.vence)}</a>`);
     if (c.seguroVencido) {
       const s = c.seguroVencido;
-      cards.push(`<a class="seg-card bad" href="${esc(link(s.id))}">Seguro vencido em ${dia(s.vence)} · ${esc(s.garante)} · renovar</a>`);
+      cards.push(`<div class="seg-card bad"><a href="${esc(link(s.id))}">Seguro vencido em ${dia(s.vence)} · ${esc(s.garante)}</a> · <a href="#/seguros/renovar/${encodeURIComponent(s.id)}">renovar</a></div>`);
+    }
+    if (c.futuro) {
+      const f = c.futuro;
+      cards.push(`<a class="seg-card neutral" href="${esc(link(f.id))}">${f.tipo === "seguro" ? "Seguro" : "Garantia"} a partir de ${dia(f.inicio)} · ${esc(f.garante)}</a>`);
     }
     if (!cards.length) cards.push(`<a class="seg-card neutral" href="#/seguros/novo">Sem garantia nem seguro cadastrados</a>`);
     return cards.join("");
   }
 
   function carimboHtml({ workId, station, model }) {
+    if (!ativo()) return "";
     const attrs = ` data-work="${esc(workId)}" data-station="${esc(station)}" data-model="${esc(model)}"`;
     return marcador("carimbo", attrs, ligado() ? carimboInner({ workId, station, model }) : "");
   }
@@ -103,11 +110,11 @@
     const corpo = grupos.length
       ? grupos.map(g => `<div class="seg-grupo"><h3>${g.nome}</h3>${g.itens.map(i => linha(i, g.cls, h)).join("")}</div>`).join("")
       : `<div class="note">Nada vence nos próximos 90 dias.</div>`;
-    return `<section class="section"><div class="section-head"><div><p class="kicker">Seguros e garantias</p><h2>Seguros e garantias</h2>
+    return `<section class="section"><div class="section-head"><div><h2>Seguros e garantias</h2>
       <p>UBY e P3 juntos, com a empresa marcada na linha.</p></div><div class="meta"><a href="#/seguros">Ver todos →</a></div></div>${corpo}</section>`;
   }
 
-  function centralHtml() { return marcador("central", "", ligado() ? centralInner() : ""); }
+  function centralHtml() { if (!ativo()) return ""; return marcador("central", "", ligado() ? centralInner() : ""); }
 
   function p3Inner() {
     if (!ligado()) { lista(); return ""; }
@@ -123,7 +130,7 @@
       <div class="meta"><a href="#/seguros/p3">Ver todos da P3 →</a></div></div>${corpo}${mais}</section>`;
   }
 
-  function p3BlocoHtml() { return marcador("p3", "", ligado() ? p3Inner() : ""); }
+  function p3BlocoHtml() { if (!ativo()) return ""; return marcador("p3", "", ligado() ? p3Inner() : ""); }
 
   global.UBY_SEGUROS = { carregar, lista, invalidar, donoDoModelo, carimboHtml, centralHtml, p3BlocoHtml, erro: () => erro, _definir };
 })(typeof window !== "undefined" ? window : globalThis);

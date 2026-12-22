@@ -11,13 +11,13 @@ Controle de vencimento de seguros e garantias (UBY e P3) na Nova. Só a equipe i
 
 ## Testar sem enviar notificação
 
-Chame a função `uby-push` com:
+Chame a função `uby-push` com o cabeçalho `x-uby-cron` (senha `uby-push` em `uby_cron_keys`, a mesma da chamada de teste do robô, ver `supabase/NOTIFICACOES_CELULAR.md`) e o corpo:
 
 ```json
 {"action":"vencimentos","simular":true}
 ```
 
-Ela devolve quem seria avisado e por qual marco, sem enviar nada nem gravar `ultimo_marco`.
+A resposta é `{ ok, simulado, mensagem: { title, body, url, tag }, itens }`: a notificação que sairia hoje e quantos itens ela traz. Não envia nada nem grava `ultimo_marco`.
 
 ## Regras da notificação
 

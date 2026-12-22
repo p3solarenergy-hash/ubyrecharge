@@ -233,28 +233,34 @@ function marcoSeguro(s: Seguro, today: string): "30" | "7" | "0" | "vencido" | n
 }
 
 // Vencido repete toda segunda-feira (uma vez por dia); os demais marcos avisam uma única vez.
+// Se o item nunca recebeu o aviso do dia 0 nem o de vencido (servidor parado, ou cadastrado já vencido),
+// o aviso de vencido sai no próximo dia em que a função rodar, não só na segunda.
 function deveAvisar(s: Seguro, marco: string | null, today: string): boolean {
   if (!marco) return false;
-  if (marco === "vencido") return new Date(`${today}T12:00:00Z`).getUTCDay() === 1 && s.ultimo_aviso_dia !== today;
+  if (marco === "vencido") {
+    if (s.ultimo_marco !== "0" && s.ultimo_marco !== "vencido") return true;
+    return new Date(`${today}T12:00:00Z`).getUTCDay() === 1 && s.ultimo_aviso_dia !== today;
+  }
   return marco !== s.ultimo_marco;
 }
 
+const diasTxt = (n: number) => (n === 1 ? "1 dia" : `${n} dias`);
 const dataBR = (iso: string) => iso.slice(0, 10).split("-").reverse().join("/");
 
 function mensagemSeguros(lista: Array<{ s: Seguro; marco: string }>, today: string) {
   const linha = ({ s, marco }: { s: Seguro; marco: string }) => {
     const nome = `${s.descricao}${s.coberto === "P3" ? " (P3)" : ""}`;
     const d = daysUntil(s.vence, today);
-    if (s.tipo !== "seguro") return `${nome}: último mês para acionar ${s.garante} (vence ${dataBR(s.vence)})`;
-    if (marco === "vencido") return `${nome} venceu há ${-d} dias, sem renovação`;
+    if (s.tipo !== "seguro") return `${nome}: ${d === 0 ? "último dia" : "último mês"} para acionar ${s.garante} (vence ${dataBR(s.vence)})`;
+    if (marco === "vencido") return `${nome} venceu há ${diasTxt(-d)}, sem renovação`;
     if (marco === "0") return `${nome} vence hoje`;
-    return `${nome} vence em ${d} dias (${dataBR(s.vence)})`;
+    return `${nome} vence em ${diasTxt(d)} (${dataBR(s.vence)})`;
   };
   let title = `UBY · ${lista.length} vencimentos`;
   if (lista.length === 1) {
     const { s, marco } = lista[0];
     const d = daysUntil(s.vence, today);
-    title = s.tipo !== "seguro" ? `UBY · garantia acaba em ${d} dias` : marco === "vencido" ? "UBY · seguro vencido" : marco === "0" ? "UBY · seguro vence hoje" : `UBY · seguro vence em ${d} dias`;
+    title = s.tipo !== "seguro" ? (d === 0 ? "UBY · garantia acaba hoje" : `UBY · garantia acaba em ${diasTxt(d)}`) : marco === "vencido" ? "UBY · seguro vencido" : marco === "0" ? "UBY · seguro vence hoje" : `UBY · seguro vence em ${diasTxt(d)}`;
   }
   return { title, body: lista.map(linha).join("\n"), url: SEGUROS_URL, tag: "uby-seguros" };
 }
