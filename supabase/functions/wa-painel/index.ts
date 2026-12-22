@@ -4,7 +4,7 @@
 // Exige login (verify_jwt) E perfil admin em profiles. Tudo o mais roda com service_role aqui dentro:
 // nenhuma tabela wa_* fica aberta para o navegador.
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
-import { DIA_MS, contatoDentroDe14, diaBrasilia, resultado30d, telefoneFmt } from "./relac.ts";
+import { DIA_MS, contatoDentroDe14, diaBrasilia, resultado30d, resumoFila, telefoneFmt } from "./relac.ts";
 
 const URL_SB = Deno.env.get("SUPABASE_URL")!;
 const db = createClient(URL_SB, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -127,6 +127,9 @@ function resumoContato(base: Base, r: ReturnType<typeof resolver>) {
     _env: env, _conv: conv, _notas: notas,
   };
 }
+// Campanha automática fica na fila como '<base>@AAAA-MM-DD': pela base, pega todos os dias. Vazio = todas.
+const porCampanha = (q: any, campanha: string) => !campanha ? q
+  : campanha.startsWith("auto-") && !campanha.includes("@") ? q.like("campanha", `${campanha}@%`) : q.eq("campanha", campanha);
 const semInternos = (o: any) => { const { _env, _conv, _notas, ...rest } = o; return rest; };
 
 async function admin(req: Request) {
@@ -140,9 +143,14 @@ async function admin(req: Request) {
 
 async function handle(a: string, b: any, user: { id: string; email?: string }) {
   if (a === "estado") {
-    const cfg = must(await db.from("wa_config").select("campanha, ativo, limite_dia, hora_inicio, hora_fim, intervalo_min_seg, intervalo_extra_seg, erros_seguidos, updated_at").eq("id", 1).single());
+    const cfg = must(await db.from("wa_config").select("campanha, ativo, auto_ativo, limite_dia, auto_limite_dia, hora_inicio, hora_fim, intervalo_min_seg, intervalo_extra_seg, erros_seguidos, updated_at").eq("id", 1).single());
     const camps = must(await db.from("wa_campanhas").select("campanha, titulo, mensagem, imagem_url, publico, criada_em").order("criada_em", { ascending: false })) || [];
-    const resumos = await Promise.all(camps.map(async (c: any) => must(await db.rpc("wa_resumo", { p_campanha: c.campanha }))));
+    // As automáticas somam todos os dias da fila ('auto-x@AAAA-MM-DD'); as manuais usam o resumo completo do banco.
+    const filaAuto = await todas("wa_disparos", "campanha, status, enviado_em, entregue_em, lido_em, clicou_em", "id", q => q.like("campanha", "auto-%"));
+    const resumos = await Promise.all(camps.map(async (c: any) => String(c.campanha).startsWith("auto-") ? resumoFila(filaAuto, c.campanha) : must(await db.rpc("wa_resumo", { p_campanha: c.campanha }))));
+    const inicioDia = new Date(`${diaBrasilia(Date.now())}T00:00:00-03:00`).toISOString();
+    const auto = { ativo: !!cfg.auto_ativo, limite: cfg.auto_limite_dia, naFila: filaAuto.filter((l: any) => l.status === "pendente" || l.status === "processando").length,
+      hoje: filaAuto.filter((l: any) => l.status === "enviado" && l.enviado_em && l.enviado_em >= inicioDia).length };
     let whatsapp: Record<string, unknown> = { conectado: null };
     try {
       const z = zapi();
@@ -150,12 +158,14 @@ async function handle(a: string, b: any, user: { id: string; email?: string }) {
       whatsapp = { conectado: !!st?.connected, celular: st?.smartphoneConnected ?? null, erro: st?.error ?? null };
     } catch (e) { whatsapp = { conectado: null, erro: String(e).slice(0, 160) }; }
     const ultimoStatus = must(await db.from("wa_disparos").select("entregue_em").not("entregue_em", "is", null).order("entregue_em", { ascending: false }).limit(1).maybeSingle());
-    return { ok: true, config: cfg, campanhas: camps.map((c: any, i: number) => ({ ...c, resumo: resumos[i] })), whatsapp, statusAtivo: !!ultimoStatus };
+    return { ok: true, config: cfg, campanhas: camps.map((c: any, i: number) => ({ ...c, resumo: resumos[i] })), whatsapp, statusAtivo: !!ultimoStatus, auto };
   }
 
   if (a === "envios") {
-    let q = db.from("wa_disparos").select("id, ordem, nome, primeiro_nome, telefone, status, erro, enviado_em, entregue_em, lido_em, clicou_em", { count: "exact" })
-      .eq("campanha", String(b.campanha || ""));
+    // campanha vazia com todas=true lista os envios de todas as campanhas, do mais novo para o mais antigo.
+    const campanha = String(b.campanha || "");
+    if (!campanha && !b.todas) throw new Error("Escolha a campanha.");
+    let q = porCampanha(db.from("wa_disparos").select("id, ordem, campanha, nome, primeiro_nome, telefone, status, erro, enviado_em, entregue_em, lido_em, clicou_em", { count: "exact" }), campanha);
     if (b.status === "lidos") q = q.not("lido_em", "is", null);
     else if (b.status === "cliques") q = q.not("clicou_em", "is", null);
     else if (b.status === "nao_lidos") q = q.eq("status", "enviado").is("lido_em", null);
@@ -163,9 +173,30 @@ async function handle(a: string, b: any, user: { id: string; email?: string }) {
     const busca = String(b.busca || "").trim();
     if (busca) q = /\d{4}/.test(busca) ? q.ilike("telefone", `%${busca.replace(/\D/g, "")}%`) : q.ilike("nome", `%${busca}%`);
     const off = Math.max(0, Number(b.offset) || 0);
-    const r = await q.order("ordem", { ascending: true }).range(off, off + 199);
+    const r = await (campanha && !campanha.startsWith("auto-") ? q.order("ordem", { ascending: true }) : q.order("id", { ascending: !!campanha })).range(off, off + 199);
     if (r.error) throw new Error(r.error.message);
     return { ok: true, linhas: r.data, total: r.count };
+  }
+
+  // Linha do tempo: o que sai a seguir (na ordem real do envio) e o que já saiu, somando todas as campanhas.
+  // A previsão de horário é calculada na tela a partir destes dados.
+  if (a === "linha_tempo") {
+    const cfg = must(await db.from("wa_config").select("campanha, ativo, auto_ativo, limite_dia, auto_limite_dia, hora_inicio, hora_fim, intervalo_min_seg, intervalo_extra_seg").eq("id", 1).single());
+    const inicioDia = new Date(`${diaBrasilia(Date.now())}T00:00:00-03:00`).toISOString();
+    const conta = (q: any) => q.eq("status", "enviado").gte("enviado_em", inicioDia);
+    const [rAuto, rManual] = await Promise.all([
+      conta(db.from("wa_disparos").select("id", { count: "exact", head: true }).like("campanha", "auto-%")),
+      conta(db.from("wa_disparos").select("id", { count: "exact", head: true }).not("campanha", "like", "auto-%")),
+    ]);
+    if (rAuto.error) throw new Error(rAuto.error.message);
+    if (rManual.error) throw new Error(rManual.error.message);
+    const cols = "id, campanha, nome, telefone, status";
+    const naFila = ["pendente", "processando"];
+    // Mesma ordem de wa_pegar_proximo_auto (created_at, id) e da fila manual (ordem).
+    const filaAuto = must(await db.from("wa_disparos").select(cols).like("campanha", "auto-%").in("status", naFila).order("created_at", { ascending: true }).order("id", { ascending: true }).limit(300)) || [];
+    const filaManual = cfg.campanha ? must(await db.from("wa_disparos").select(cols).eq("campanha", cfg.campanha).in("status", naFila).order("ordem", { ascending: true }).limit(300)) || [] : [];
+    const feitos = must(await db.from("wa_disparos").select("id, campanha, nome, telefone, status, enviado_em, entregue_em, lido_em, clicou_em").not("enviado_em", "is", null).order("enviado_em", { ascending: false }).limit(150)) || [];
+    return { ok: true, config: cfg, autoHoje: rAuto.count ?? 0, manualHoje: rManual.count ?? 0, filaAuto, filaManual, feitos };
   }
 
   if (a === "respostas") {

@@ -1,6 +1,6 @@
 // Testa as regras puras da tela Relacionamento (relac.ts, sem imports; Node 22 remove os tipos).
 import assert from "node:assert/strict";
-import { telefoneFmt, resultado30d, diaBrasilia, contatoDentroDe14 } from "../supabase/functions/wa-painel/relac.ts";
+import { telefoneFmt, resultado30d, diaBrasilia, contatoDentroDe14, campanhaBase, resumoFila } from "../supabase/functions/wa-painel/relac.ts";
 
 const DIA = 86400000, agora = Date.parse("2026-12-20T12:00:00Z");
 const ha = d => new Date(agora - d * DIA).toISOString();
@@ -81,5 +81,17 @@ t("contatoDentroDe14: data de Brasília > hoje - 14", () => {
   assert.equal(contatoDentroDe14("2026-12-07T02:59:00Z", "2026-12-20"), false); // 06/12 BR = hoje-14
   assert.equal(contatoDentroDe14("2026-12-20T10:00:00Z", "2026-12-20"), true);
   assert.equal(contatoDentroDe14(null, "2026-12-20"), false);
+});
+t("resumoFila soma todos os dias da campanha automática", () => {
+  const l = (campanha, status, enviado_em = null, lido_em = null, clicou_em = null) => ({ campanha, status, enviado_em, entregue_em: null, lido_em, clicou_em });
+  const linhas = [l("auto-risco@2026-12-21", "enviado", ha(2), ha(2)), l("auto-risco@2026-12-22", "enviado", ha(1), null, ha(1)), l("auto-risco@2026-12-22", "pendente"),
+    l("auto-risco@2026-12-22", "processando"), l("auto-risco@2026-12-22", "pulado"), l("auto-perdido@2026-12-22", "pendente")];
+  assert.equal(campanhaBase("auto-risco@2026-12-22"), "auto-risco");
+  assert.equal(campanhaBase("clube-uby"), "clube-uby");
+  const r = resumoFila(linhas, "auto-risco");
+  assert.deepEqual([r.total, r.pendentes, r.enviados, r.pulados, r.erros, r.entregues, r.lidos, r.cliques], [5, 2, 2, 1, 0, 1, 1, 1]);
+  assert.equal(r.primeiro_envio, ha(2)); assert.equal(r.ultimo_envio, ha(1));
+  assert.equal(resumoFila(linhas, "auto-perdido").pendentes, 1);
+  assert.equal(resumoFila(linhas, "auto-esfriando").total, 0);
 });
 console.log(`ok: ${n} testes`);

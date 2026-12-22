@@ -48,6 +48,15 @@ html[data-theme="night"] .wa-fundo{background:#1c2622}
 .wa-conv.aberta{border-color:var(--uby-green)}
 .wa-conv .topo{display:flex;gap:10px;align-items:center;flex-wrap:wrap;cursor:pointer}
 .wa-conv .trecho{font-size:12px;margin-top:4px;color:var(--uby-ink)}
+.wa-dia{margin-top:14px}
+.wa-dia h3{margin:0;font-size:14px}
+.wa-dia h3::first-letter{text-transform:uppercase}
+.wa-dia h3 small{color:var(--uby-muted);font-weight:600;margin-left:6px}
+.wa-dia-camp{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 8px}
+.wa-linha{list-style:none;margin:0 0 0 6px;padding:0 0 0 16px;border-left:2px solid var(--uby-line)}
+.wa-linha li{position:relative;display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:6px 0;font-size:13px}
+.wa-linha li::before{content:"";position:absolute;left:-21px;top:13px;width:8px;height:8px;border-radius:50%;background:var(--uby-green)}
+.wa-linha time{min-width:52px;font-weight:700;font-variant-numeric:tabular-nums}
 .wa-funil{display:grid;gap:7px}
 .wa-funil>div{display:grid;grid-template-columns:150px 1fr 90px;gap:10px;align-items:center;font-size:12px}
 @media (max-width:760px){
