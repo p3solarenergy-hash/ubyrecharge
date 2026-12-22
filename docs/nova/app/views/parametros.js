@@ -3235,9 +3235,11 @@
         if (action === "approve") ledger[mk] = { ...prev, status: "aprovado", approvedAt: now, approvedBy: email, paidAt: "", snapshot: closingSnapshot(inv, idx), updatedAt: now };
         else if (action === "pay") ledger[mk] = { ...prev, status: "pago", paidAt, updatedAt: now };
         else ledger[mk] = { ...prev, status: "pendente", approvedAt: "", approvedBy: "", paidAt: "", snapshot: null, updatedAt: now };
-        const saved = w.saveNetworkDistribution({ ...cur, paymentLedger: ledger });
-        const fb = await awaitMatrixSave(w);
-        if (saved.paymentLedger?.[mk]?.status !== ledger[mk].status) throw new Error("a situação não foi aceita pela plataforma original");
+        // A gravação é assíncrona (devolve promessa): a conferência lê o núcleo depois que ela termina.
+        w.saveNetworkDistribution({ ...cur, paymentLedger: ledger });
+        await awaitMatrixSave(w);
+        const saved = w.loadNetworkDistribution();
+        if (saved.paymentLedger?.[mk]?.status !== ledger[mk].status) throw new Error("a situação não foi aceita pela plataforma");
         if (action === "approve" && !saved.paymentLedger?.[mk]?.snapshot) throw new Error("os números aprovados não foram guardados");
         return action === "approve" ? `aprovado · pool ${fmt.brl(m.investorPool)}` : action === "pay" ? `pago em ${fmt.date(paidAt + "T12:00:00")}` : "reaberto";
       });
@@ -3257,8 +3259,9 @@
       const current = w.loadNetworkDistribution();
       const investors = ui.policyEdits.investors.map(i => deriveInvestor(i, ui.policyEdits.quotaValue)).filter(i => String(i.name || "").trim() && Number(i.quotas) > 0 && i.eligibleFrom);
       const next = { ...current, ...ui.policyEdits, investors };
-      const saved = w.saveNetworkDistribution(next);
+      w.saveNetworkDistribution(next);
       const fb = await awaitMatrixSave(w);
+      const saved = w.loadNetworkDistribution();
       if (Number(saved.founderPct) !== Number(next.founderPct) || saved.investors.filter(i => i.founder).length !== investors.filter(i => i.founder).length || saved.investors.filter(i => i.newQuota).length !== investors.filter(i => i.newQuota).length) throw new Error("A política não foi aceita pela plataforma original (bloco fundador).");
       if (Number(saved.quotaValue) !== Number(next.quotaValue) || Number(saved.taxRatePct || 0) !== Number(next.taxRatePct || 0) || JSON.stringify(saved.taxRateFrom || {}) !== JSON.stringify(next.taxRateFrom || {})) throw new Error("A política não foi aceita pela plataforma original (valor da cota ou impostos).");
       ui.policyEdits = null; ui.rowOrder = null;
