@@ -50,3 +50,21 @@ export function contatoDentroDe14(instante: string | null | undefined, hoje: str
   if (!instante || !Number.isFinite(Date.parse(instante))) return false;
   return diaBrasilia(instante) > new Date(Date.parse(`${hoje}T00:00:00Z`) - 14 * DIA_MS).toISOString().slice(0, 10);
 }
+
+// A fila automática grava a campanha como '<base>@AAAA-MM-DD'; o painel mostra a base.
+export const campanhaBase = (campanha: string): string => String(campanha || "").split("@")[0];
+
+export type LinhaFila = { campanha: string; status: string; enviado_em: string | null; entregue_em: string | null; lido_em: string | null; clicou_em: string | null };
+// Resumo de uma campanha automática somando todos os dias (mesmos campos de wa_resumo, sem os cruzamentos
+// de resposta, uso de benefício e saída, que ficam de fora).
+export function resumoFila(linhas: LinhaFila[], base: string) {
+  const d = linhas.filter(l => campanhaBase(l.campanha) === base);
+  const env = d.filter(l => l.status === "enviado" && l.enviado_em);
+  const datas = env.map(l => String(l.enviado_em)).sort();
+  return {
+    total: d.length, pendentes: d.filter(l => l.status === "pendente" || l.status === "processando").length, enviados: env.length,
+    pulados: d.filter(l => l.status === "pulado").length, erros: d.filter(l => l.status === "erro").length,
+    entregues: env.filter(l => l.entregue_em || l.lido_em).length, lidos: env.filter(l => l.lido_em).length, cliques: env.filter(l => l.clicou_em).length,
+    primeiro_envio: datas[0] ?? null, ultimo_envio: datas[datas.length - 1] ?? null,
+  };
+}

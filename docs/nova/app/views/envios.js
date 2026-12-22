@@ -26,9 +26,9 @@
   const STATUS = { pendente: ["Na fila", "warn"], processando: ["Enviando", "warn"], enviado: ["Enviada", "ok"], pulado: ["Pulada", ""], erro: ["Erro", "bad"] };
   const FILTROS = [["", "Todos"], ["pendente", "Na fila"], ["enviado", "Enviadas"], ["nao_lidos", "Enviadas e não lidas"], ["lidos", "Lidas"], ["cliques", "Clicaram no link"], ["pulado", "Puladas"], ["erro", "Com erro"]];
 
-  const ui = { tab: "painel", camp: "", msg: null, busy: false, estado: null, envios: null, envFiltro: "", envBusca: "", respostas: null, publico: null, aberto: "", draft: null, nova: null };
+  const ui = { tab: "painel", camp: "*", linha: null, msg: null, busy: false, estado: null, envios: null, envFiltro: "", envBusca: "", respostas: null, publico: null, aberto: "", draft: null, nova: null };
   let target = null, timer = null;
-  const TABS = [["painel", "Painel"], ["nova", "Nova campanha"], ["envios", "Envios"], ["respostas", "Respostas"], ["ajustes", "Ajustes"]];
+  const TABS = [["painel", "Painel"], ["linha", "Linha do tempo"], ["nova", "Nova campanha"], ["envios", "Envios"], ["respostas", "Respostas"], ["ajustes", "Ajustes"]];
   // Modo apresentação (o mesmo de Clientes): esconde nome e celular sem mudar os números.
   const mask = () => !!window.UBY_CONTATO?.mascara?.();
   const who = n => mask() ? String(n || "").split(/\s+/).map(p => p ? esc(p[0]) + "•••" : "").join(" ") : esc(n);
@@ -68,6 +68,8 @@
   const dt = v => v ? new Date(v).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
   const pct = (a, b) => b ? `${Math.round(a / b * 100)}%` : "—";
   const telFmt = t => { const d = String(t || "").replace(/\D/g, "").replace(/^55/, ""); return d.length >= 10 ? `(${d.slice(0, 2)}) ${d.slice(2, -4)}-${d.slice(-4)}` : t || ""; };
+  const isAuto = c => String(c || "").startsWith("auto-");
+  const tituloDe = c => { const b = window.UBY_WA_FILA.base(c); return (ui.estado?.campanhas || []).find(x => x.campanha === c || x.campanha === b)?.titulo || b; };
   const camp = () => (ui.estado?.campanhas || []).find(c => c.campanha === ui.camp) || null;
   // Prévia como no WhatsApp: *negrito*, _itálico_, {nome} e {link}
   function whats(texto, nome = "Maria") {
@@ -94,7 +96,7 @@
   async function loadEstado() {
     ui.estado = await api("estado");
     const ids = ui.estado.campanhas.map(c => c.campanha);
-    if (!ids.includes(ui.camp)) ui.camp = ui.estado.config.campanha && ids.includes(ui.estado.config.campanha) ? ui.estado.config.campanha : ids[0] || "";
+    if (!ids.includes(ui.camp)) ui.camp = "*"; // "*" = visão geral, todas as campanhas
   }
 
   // ---------- cabeçalho ----------
@@ -104,12 +106,14 @@
     const pendAtiva = ativa?.resumo?.pendentes || 0;
     const wpill = w.conectado === true ? `<span class="pill"><span class="dot"></span>WhatsApp conectado</span>`
       : w.conectado === false ? `<span class="pill err"><span class="dot"></span>WhatsApp desconectado</span>` : `<span class="pill warn"><span class="dot"></span>WhatsApp sem resposta</span>`;
-    const epill = cfg.ativo ? `<span class="pill"><span class="dot"></span>Envio ligado</span>` : `<span class="pill warn"><span class="dot"></span>Envio pausado</span>`;
+    const epill = cfg.ativo ? `<span class="pill"><span class="dot"></span>Campanha manual ligada</span>` : `<span class="pill warn"><span class="dot"></span>Campanha manual pausada</span>`;
+    const au = e.auto, apill = !au ? "" : `<span class="pill ${au.ativo ? "" : "warn"}"><span class="dot"></span>Automáticas ${au.ativo ? "ligadas" : "pausadas"}</span>`;
     return `<section class="section"><div class="section-head"><div><p class="kicker">Clube UBY · WhatsApp</p><h2>Envios WhatsApp</h2>
-        <p>Campanha ativa: <strong>${esc(ativa?.titulo || cfg.campanha || "nenhuma")}</strong> · ${fmt.int(pendAtiva)} na fila · até ${fmt.int(cfg.limite_dia)} por dia, das ${cfg.hora_inicio}h às ${cfg.hora_fim}h, uma a cada ${Math.round(cfg.intervalo_min_seg / 60)}–${Math.round((cfg.intervalo_min_seg + cfg.intervalo_extra_seg) / 60)} min.</p></div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${wpill}${epill}
-          ${cfg.ativo ? `<button class="btn" id="waPausar" type="button" ${ui.busy ? "disabled" : ""}>Pausar envio</button>`
-            : `<button class="btn primary" id="waLigar" type="button" ${ui.busy || !pendAtiva ? "disabled" : ""} title="${pendAtiva ? "" : "A campanha ativa não tem ninguém na fila"}">Ligar envio</button>`}
+        <p>Campanha manual: <strong>${esc(ativa?.titulo || cfg.campanha || "nenhuma")}</strong> · ${fmt.int(pendAtiva)} na fila · até ${fmt.int(cfg.limite_dia)} por dia, das ${cfg.hora_inicio}h às ${cfg.hora_fim}h, uma a cada ${Math.round(cfg.intervalo_min_seg / 60)}–${Math.round((cfg.intervalo_min_seg + cfg.intervalo_extra_seg) / 60)} min.</p>
+        ${au ? `<p>Automáticas (boas-vindas, esfriando, risco e perdido): <strong>${fmt.int(au.naFila)} na fila</strong> · ${fmt.int(au.hoje)} de ${fmt.int(au.limite)} enviadas hoje. Liga e desliga em <a href="#/relacionamento">Relacionamento</a>.</p>` : ""}</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${wpill}${apill}${epill}
+          ${cfg.ativo ? `<button class="btn" id="waPausar" type="button" ${ui.busy ? "disabled" : ""}>Pausar campanha manual</button>`
+            : `<button class="btn primary" id="waLigar" type="button" ${ui.busy || !pendAtiva ? "disabled" : ""} title="${pendAtiva ? "" : "A campanha ativa não tem ninguém na fila"}">Ligar campanha manual</button>`}
           <button class="btn" id="waAtualizar" type="button" ${ui.busy ? "disabled" : ""}>Atualizar</button></div></div>
       ${cfg.erros_seguidos >= 3 ? `<div class="note" style="border-color:var(--uby-red)">O envio parou sozinho depois de 3 erros seguidos. Veja a aba Envios → "Com erro" antes de ligar de novo.</div>` : ""}
       ${!e.statusAtivo ? `<div class="callout" style="margin-top:10px"><strong>Entregue e lido ainda não são registrados</strong><small>Falta ligar na Z-API o aviso de status das mensagens. Sem ele a tela mostra enviadas, cliques, respostas e usos, mas não quem leu. <button class="btn" id="waLigarStatus" type="button" style="margin-left:6px" ${ui.busy ? "disabled" : ""}>Ligar aviso de entregue/lido</button></small></div>` : ""}
@@ -122,13 +126,63 @@
   function funil(r) {
     const env = r.enviados || 0;
     const linhas = [["Enviadas", env, ""], ["Entregues", r.entregues, pct(r.entregues, env)], ["Lidas", r.lidos, pct(r.lidos, env)], ["Clicaram no link", r.cliques, pct(r.cliques, env)],
-      ["Responderam", r.respostas, pct(r.respostas, env)], ["Usaram um benefício", r.usaram, pct(r.usaram, env)], ["Pediram para sair", r.sairam, pct(r.sairam, env)]];
+      ["Responderam", r.respostas, pct(r.respostas, env)], ["Usaram um benefício", r.usaram, pct(r.usaram, env)], ["Pediram para sair", r.sairam, pct(r.sairam, env)]].filter(l => l[1] !== undefined); // automáticas não têm os três últimos
     const max = Math.max(env, 1);
     return `<div class="wa-funil">${linhas.map(([l, v, p], i) => `<div>
       <span>${l}</span><span style="height:12px;border-radius:6px;background:var(--uby-line);overflow:hidden"><span style="display:block;height:100%;width:${Math.max(v ? 2 : 0, v / max * 100)}%;background:${i === 6 ? "var(--uby-red)" : i === 5 ? "var(--uby-citrus, #b9c52b)" : "var(--uby-green)"};border-radius:6px"></span></span>
       <strong style="text-align:right">${fmt.int(v || 0)} <small style="color:var(--uby-muted);font-weight:600">${p}</small></strong></div>`).join("")}</div>`;
   }
+  // Visão geral: soma de todas as campanhas e uma linha por campanha.
+  function geralTab() {
+    const cs = ui.estado.campanhas, cfg = ui.estado.config, tot = k => cs.reduce((a, c) => a + (Number(c.resumo?.[k]) || 0), 0);
+    const env = tot("enviados"), ordem = cs.slice().sort((a, b) => (b.resumo?.pendentes || 0) - (a.resumo?.pendentes || 0) || String(b.resumo?.ultimo_envio || "").localeCompare(String(a.resumo?.ultimo_envio || "")));
+    return `<section class="section"><div class="section-head"><div><p class="kicker">Todas as campanhas</p><h2>Visão geral dos envios</h2><p>Automáticas e manuais somadas. Clique numa campanha para abrir os detalhes.</p></div>
+        <a class="btn primary link-btn" href="#/envios/linha">Ver linha do tempo</a></div>
+      <div class="grid g4">
+        ${kfil(UBY.kpi("Na fila", fmt.int(tot("pendentes")), `${fmt.int(tot("pulados"))} pulada(s) · ${fmt.int(tot("erros"))} com erro`), "pendente")}
+        ${kfil(UBY.kpi("Enviadas", fmt.int(env), "em todas as campanhas"), "enviado")}
+        ${kfil(UBY.kpi("Lidas", fmt.int(tot("lidos")), `${pct(tot("lidos"), env)} das enviadas`), "lidos")}
+        ${kfil(UBY.kpi("Clicaram no link", fmt.int(tot("cliques")), `${pct(tot("cliques"), env)} das enviadas`), "cliques")}
+      </div>
+      <div class="table-wrap" style="margin-top:14px"><table><thead><tr><th>Campanha</th><th class="num">Na fila</th><th class="num">Enviadas</th><th class="num">Lidas</th><th class="num">Clicaram</th><th>Último envio</th></tr></thead><tbody>
+        ${ordem.map(c => { const r = c.resumo || {}; return `<tr data-wa-camp="${esc(c.campanha)}" tabindex="0" style="cursor:pointer"><td><strong>${esc(c.titulo || c.campanha)}</strong>${c.campanha === cfg.campanha ? ` <span class="badge ok">campanha manual atual</span>` : ""}</td>
+          <td class="num">${r.pendentes ? `<span class="badge warn">${fmt.int(r.pendentes)}</span>` : "0"}</td><td class="num">${fmt.int(r.enviados || 0)}</td><td class="num">${fmt.int(r.lidos || 0)}</td><td class="num">${fmt.int(r.cliques || 0)}</td><td>${dt(r.ultimo_envio) || "—"}</td></tr>`; }).join("")}
+      </tbody></table></div></section>`;
+  }
+
+  // ---------- Linha do tempo ----------
+  const hm = ms => new Date(ms).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
+  function diaLabel(d) {
+    const F = window.UBY_WA_FILA, now = Date.now(), rel = d === F.diaBR(now) ? "Hoje" : d === F.diaBR(now + 86400000) ? "Amanhã" : d === F.diaBR(now - 86400000) ? "Ontem" : "";
+    const txt = new Date(`${d}T12:00:00Z`).toLocaleDateString("pt-BR", { timeZone: "UTC", weekday: "long", day: "2-digit", month: "2-digit" });
+    return rel ? `${rel} · ${txt}` : txt;
+  }
+  function blocos(itens, quando, linha) {
+    const dias = new Map();
+    for (const i of itens) { const q = quando(i), d = q == null ? "" : window.UBY_WA_FILA.diaBR(q); if (!dias.has(d)) dias.set(d, []); dias.get(d).push(i); }
+    return [...dias].map(([d, ls]) => {
+      const por = new Map(); ls.forEach(l => { const t = tituloDe(l.campanha); por.set(t, (por.get(t) || 0) + 1); });
+      return `<div class="wa-dia"><h3>${d ? esc(diaLabel(d)) : "Sem previsão (envio desligado)"} <small>${fmt.int(ls.length)} mensagem(ns)</small></h3>
+        <p class="wa-dia-camp">${[...por].map(([t, n]) => `<span class="badge">${esc(t)}: ${fmt.int(n)}</span>`).join(" ")}</p>
+        <ol class="wa-linha">${ls.map(linha).join("")}</ol></div>`; }).join("");
+  }
+  function linhaTab() {
+    const d = ui.linha;
+    if (!d) return `<section class="section"><p class="source-line">${ui.msg && !ui.msg.ok ? "Não foi possível ler a linha do tempo. Clique em Atualizar para tentar de novo." : "Carregando a linha do tempo…"}</p></section>`;
+    const prox = window.UBY_WA_FILA.prever(d, Date.now());
+    const quem = l => nomeFicha({ tel: l.telefone }, l.nome || telFmt(l.telefone));
+    const vazio = t => `<div class="empty" style="padding:22px 10px;text-align:center">${t}</div>`;
+    return `<section class="section"><div class="section-head"><div><p class="kicker">Todas as campanhas em sequência</p><h2>Próximos envios</h2>
+        <p>Na ordem em que vão sair: primeiro as automáticas (até ${fmt.int(d.config.auto_limite_dia)} por dia), depois a campanha manual (até ${fmt.int(d.config.limite_dia)} por dia). O horário é uma previsão.</p></div></div>
+        ${prox.length ? blocos(prox, l => l.quando, l => `<li><time>${l.quando == null ? "—" : `~${hm(l.quando)}`}</time><span>${quem(l)}</span><span class="badge ${l.via === "auto" ? "warn" : ""}">${esc(tituloDe(l.campanha))}</span></li>`) : vazio("Ninguém na fila agora.")}
+      </section>
+      <section class="section"><div class="section-head"><div><p class="kicker">Do mais novo para o mais antigo</p><h2>Já enviados</h2><p>Últimos ${fmt.int(d.feitos.length)} envios.</p></div><a class="btn link-btn" href="#/envios/envios">Ver lista completa</a></div>
+        ${d.feitos.length ? blocos(d.feitos, l => Date.parse(l.enviado_em), l => `<li><time>${hm(Date.parse(l.enviado_em))}</time><span>${quem(l)}</span><span class="badge">${esc(tituloDe(l.campanha))}</span>${l.clicou_em ? `<span class="badge ok">clicou</span>` : l.lido_em ? `<span class="badge ok">lida</span>` : l.entregue_em ? `<span class="badge">entregue</span>` : ""}</li>`) : vazio("Nenhum envio ainda.")}
+      </section>`;
+  }
+
   function painelTab() {
+    if (ui.camp === "*" && ui.estado.campanhas.length) return geralTab();
     const c = camp(), cfg = ui.estado.config;
     if (!c) return `<section class="section"><div class="empty" style="padding:26px 10px;text-align:center"><p style="margin:0 0 10px">Nenhuma campanha ainda.</p><a class="btn primary link-btn" href="#/envios/nova">Criar a primeira campanha</a></div></section>`;
     const r = c.resumo || {}, ativa = c.campanha === cfg.campanha;
@@ -137,13 +191,13 @@
     return `<section class="section">
         <div class="section-head"><div><p class="kicker">${ativa ? "Campanha ativa" : "Campanha"} · criada em ${dt(c.criada_em)}</p><h2>${esc(c.titulo || c.campanha)}</h2>
           <p>${r.primeiro_envio ? `Envios de ${dt(r.primeiro_envio)} a ${dt(r.ultimo_envio)}.` : "Nenhuma mensagem enviada ainda."} ${fmt.int(r.total || 0)} contato(s) na campanha.</p></div>
-          ${ativa ? `<span class="pill"><span class="dot"></span>É a campanha que o envio usa</span>` : `<button class="btn primary" id="waAtivar" type="button" ${ui.busy ? "disabled" : ""}>Usar esta campanha no envio</button>`}</div>
-        <div class="kpis">
+          ${ativa ? `<span class="pill"><span class="dot"></span>É a campanha que o envio usa</span>` : isAuto(c.campanha) ? `<a class="btn link-btn" href="#/relacionamento">Automática: ligar ou aprovar em Relacionamento</a>` : `<button class="btn primary" id="waAtivar" type="button" ${ui.busy ? "disabled" : ""}>Usar esta campanha no envio</button>`}</div>
+        <div class="grid g5">
           ${kfil(UBY.kpi("Na fila", fmt.int(r.pendentes || 0), `${fmt.int(r.pulados || 0)} pulada(s) · ${fmt.int(r.erros || 0)} com erro`), "pendente")}
           ${kfil(UBY.kpi("Enviadas", fmt.int(r.enviados || 0), r.total ? `${pct(r.enviados, r.total)} da campanha` : ""), "enviado")}
           ${kfil(UBY.kpi("Lidas", semLeitura && !r.lidos ? "—" : fmt.int(r.lidos || 0), semLeitura && !r.lidos ? "aviso de lido desligado" : `${pct(r.lidos, r.enviados)} das enviadas`), "lidos")}
           ${kfil(UBY.kpi("Clicaram no link", fmt.int(r.cliques || 0), `${pct(r.cliques, r.enviados)} das enviadas`), "cliques")}
-          ${UBY.kpi("Usaram benefício", fmt.int(r.usaram || 0), "uso confirmado no QR depois de receber").replace('<article class="kpi', `<article${UBY.goAttr("#/clube/relatorio", "Abrir o relatório de usos do Clube")} class="kpi`)}
+          ${isAuto(c.campanha) ? "" : UBY.kpi("Usaram benefício", fmt.int(r.usaram || 0), "uso confirmado no QR depois de receber").replace('<article class="kpi', `<article${UBY.goAttr("#/clube/relatorio", "Abrir o relatório de usos do Clube")} class="kpi`)}
         </div>
         <div style="margin-top:14px">${funil(r)}</div>
         <p class="source-line" style="margin-top:8px">Respostas não contam o "SAIR". "Usaram benefício" = uso confirmado no QR de um parceiro depois de receber a mensagem (pelo celular ou e-mail do cliente). Cliques só existem nas mensagens com {link}.</p>
@@ -218,17 +272,17 @@
   // ---------- Envios ----------
   function enviosTab() {
     const camps = ui.estado.campanhas;
-    const e = ui.envios;
+    const e = ui.envios, todas = ui.camp === "*";
     return `<section class="section"><div class="section-head"><div><p class="kicker">Mensagem por mensagem</p><h2>Envios</h2><p>Quem está na fila, quem recebeu, leu e clicou. Dá para tirar alguém da fila (pular) ou devolver.</p></div></div>
       <div class="toolbar" style="flex-wrap:wrap;gap:8px">
-        <select class="select" id="waEnvCamp">${camps.map(c => `<option value="${esc(c.campanha)}" ${c.campanha === ui.camp ? "selected" : ""}>${esc(c.titulo || c.campanha)}</option>`).join("")}</select>
+        <select class="select" id="waEnvCamp"><option value="*" ${ui.camp === "*" ? "selected" : ""}>Todas as campanhas</option>${camps.map(c => `<option value="${esc(c.campanha)}" ${c.campanha === ui.camp ? "selected" : ""}>${esc(c.titulo || c.campanha)}</option>`).join("")}</select>
         <select class="select" id="waEnvFiltro">${FILTROS.map(([v, l]) => `<option value="${v}" ${v === ui.envFiltro ? "selected" : ""}>${l}</option>`).join("")}</select>
         <input class="select" id="waEnvBusca" placeholder="Buscar nome ou celular" value="${esc(ui.envBusca)}" style="cursor:text;max-width:220px">
         <button class="btn" id="waEnvIr" type="button">Buscar</button>
         <span class="spacer"></span>${e ? `<small>${fmt.int(e.total || 0)} contato(s)${e.linhas.length < (e.total || 0) ? `, mostrando ${fmt.int(e.linhas.length)}` : ""}</small>` : ""}
       </div>
-      ${!e ? `<p class="source-line">${ui.msg && !ui.msg.ok ? "Não foi possível ler a lista. Clique em Buscar para tentar de novo." : "Carregando…"}</p>` : !e.linhas.length ? `<div class="empty" style="padding:22px 10px;text-align:center">Ninguém com esse filtro.</div>` : `<div class="table-wrap" style="max-height:560px"><table><thead><tr><th class="num">#</th><th>Cliente</th><th>Celular</th><th>Situação</th><th>Enviada</th><th>Entregue</th><th>Lida</th><th>Clicou</th><th></th></tr></thead><tbody>
-        ${e.linhas.map(l => { const [lab, cls] = STATUS[l.status] || [l.status, ""]; return `<tr><td class="num">${l.ordem}</td><td>${nomeFicha({ tel: l.telefone, email: l.email }, l.nome || "")}</td><td>${priv(telFmt(l.telefone))}</td>
+      ${!e ? `<p class="source-line">${ui.msg && !ui.msg.ok ? "Não foi possível ler a lista. Clique em Buscar para tentar de novo." : "Carregando…"}</p>` : !e.linhas.length ? `<div class="empty" style="padding:22px 10px;text-align:center">Ninguém com esse filtro.</div>` : `<div class="table-wrap" style="max-height:560px"><table><thead><tr>${todas ? "<th>Campanha</th>" : `<th class="num">#</th>`}<th>Cliente</th><th>Celular</th><th>Situação</th><th>Enviada</th><th>Entregue</th><th>Lida</th><th>Clicou</th><th></th></tr></thead><tbody>
+        ${e.linhas.map(l => { const [lab, cls] = STATUS[l.status] || [l.status, ""]; return `<tr>${todas ? `<td>${esc(tituloDe(l.campanha))}</td>` : `<td class="num">${l.ordem ?? ""}</td>`}<td>${nomeFicha({ tel: l.telefone, email: l.email }, l.nome || "")}</td><td>${priv(telFmt(l.telefone))}</td>
           <td><span class="badge ${cls}" title="${esc(l.erro || "")}">${lab}</span>${l.erro && l.status !== "enviado" ? `<br><small style="color:var(--uby-muted)">${esc(String(l.erro).slice(0, 60))}</small>` : ""}</td>
           <td>${dt(l.enviado_em)}</td><td>${dt(l.entregue_em)}</td><td>${dt(l.lido_em)}</td><td>${dt(l.clicou_em)}</td>
           <td>${l.status === "pendente" ? `<button class="btn" data-pular="${l.id}" type="button">Pular</button>` : l.status === "pulado" && l.erro !== "pediu para sair" ? `<button class="btn" data-voltar="${l.id}" type="button">Voltar à fila</button>` : ""}</td></tr>`; }).join("")}
@@ -292,18 +346,19 @@
     if (!target || !naTela()) return;
     if (!ui.estado) return;
     const sel = ui.estado.campanhas.length > 1 && ui.tab === "painel"
-      ? `<label class="imp-field">Campanha <select class="select" id="waCamp">${ui.estado.campanhas.map(c => `<option value="${esc(c.campanha)}" ${c.campanha === ui.camp ? "selected" : ""}>${esc(c.titulo || c.campanha)}${c.campanha === ui.estado.config.campanha ? " (ativa)" : ""}</option>`).join("")}</select></label>` : "";
+      ? `<label class="imp-field">Campanha <select class="select" id="waCamp"><option value="*" ${ui.camp === "*" ? "selected" : ""}>Todas as campanhas (geral)</option>${ui.estado.campanhas.map(c => `<option value="${esc(c.campanha)}" ${c.campanha === ui.camp ? "selected" : ""}>${esc(c.titulo || c.campanha)}${c.campanha === ui.estado.config.campanha ? " (ativa)" : ""}</option>`).join("")}</select></label>` : "";
     target.innerHTML = `${header()}${note(ui.msg)}
       <div class="toolbar"><div class="seg" id="waTabs">${TABS.map(([v, l]) => `<button type="button" data-v="${v}" class="${ui.tab === v ? "on" : ""}">${l}</button>`).join("")}</div><span class="spacer"></span>${sel}</div>
-      ${ui.tab === "nova" ? novaTab() : ui.tab === "envios" ? enviosTab() : ui.tab === "respostas" ? respostasTab() : ui.tab === "ajustes" ? ajustesTab() : painelTab()}`;
+      ${ui.tab === "linha" ? linhaTab() : ui.tab === "nova" ? novaTab() : ui.tab === "envios" ? enviosTab() : ui.tab === "respostas" ? respostasTab() : ui.tab === "ajustes" ? ajustesTab() : painelTab()}`;
     bind();
   }
 
   async function loadEnvios(mais) {
     const off = mais && ui.envios ? ui.envios.linhas.length : 0;
-    const r = await api("envios", { campanha: ui.camp, status: ui.envFiltro, busca: ui.envBusca, offset: off });
+    const r = await api("envios", { campanha: ui.camp === "*" ? "" : ui.camp, todas: ui.camp === "*", status: ui.envFiltro, busca: ui.envBusca, offset: off });
     ui.envios = mais && ui.envios ? { total: r.total, linhas: ui.envios.linhas.concat(r.linhas) } : { total: r.total, linhas: r.linhas };
   }
+  async function loadLinha() { ui.linha = await api("linha_tempo"); }
   async function loadRespostas() { ui.respostas = (await api("respostas")).linhas; }
   function lerArquivo(file) {
     return new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(",")[1] || ""); fr.onerror = () => rej(new Error("Não consegui ler a imagem.")); fr.readAsDataURL(file); });
@@ -316,7 +371,9 @@
     target.querySelectorAll("[data-wa-filtro]").forEach(el => { const ir = () => { ui.envFiltro = el.dataset.waFiltro; ui.envBusca = ""; UBY.go("#/envios/envios"); };
       el.onclick = ir; el.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); ir(); } }; });
     if ($("#waCamp")) $("#waCamp").onchange = e => { ui.camp = e.target.value; ui.draft = null; ui.publico = null; paint(); };
-    if ($("#waAtualizar")) $("#waAtualizar").onclick = () => act(async () => { await loadEstado(); if (ui.tab === "envios") await loadEnvios(); if (ui.tab === "respostas") await loadRespostas(); });
+    target.querySelectorAll("[data-wa-camp]").forEach(el => { const ir = () => { ui.camp = el.dataset.waCamp; ui.draft = null; ui.publico = null; paint(); };
+      el.onclick = ir; el.onkeydown = e => { if (e.key === "Enter") ir(); }; });
+    if ($("#waAtualizar")) $("#waAtualizar").onclick = () => act(async () => { await loadEstado(); if (ui.tab === "linha") await loadLinha(); if (ui.tab === "envios") await loadEnvios(); if (ui.tab === "respostas") await loadRespostas(); });
     if ($("#waLigar")) $("#waLigar").onclick = () => {
       const c = ui.estado.campanhas.find(x => x.campanha === ui.estado.config.campanha);
       if (!confirm(`Ligar o envio da campanha "${c?.titulo || ui.estado.config.campanha}"? ${fmt.int(c?.resumo?.pendentes || 0)} pessoa(s) na fila, até ${ui.estado.config.limite_dia} por dia.`)) return;
@@ -361,7 +418,7 @@
       if (!confirm(`Criar a campanha "${n.titulo}" e montar a fila com esse público? Nada será enviado ainda.`)) return;
       act(async () => { const r = await api("criar_campanha", { titulo: n.titulo, mensagem: n.mensagem, imagem_url: n.imagem_url, publico: p });
         ui.nova = null; ui.publico = null; await loadEstado(); ui.camp = r.campanha; ui.draft = null; ui.tab = "painel"; UBY.go("#/envios"); return r; },
-        r => `Campanha criada com ${fmt.int(r.naFila)} pessoa(s) na fila. Mande um teste para você e, se estiver bom, clique em "Usar esta campanha no envio" e depois em "Ligar envio".`); };
+        r => `Campanha criada com ${fmt.int(r.naFila)} pessoa(s) na fila. Mande um teste para você e, se estiver bom, clique em "Usar esta campanha no envio" e depois em "Ligar campanha manual".`); };
 
     // envios
     const buscar = () => { ui.envFiltro = $("#waEnvFiltro").value; ui.envBusca = $("#waEnvBusca").value; ui.camp = $("#waEnvCamp").value; act(() => loadEnvios()); };
@@ -389,6 +446,7 @@
   // Dados da aba aberta (lista de envios ou respostas); o erro aparece na própria tela.
   async function abrirAba() {
     try {
+      if (ui.tab === "linha") { await loadLinha(); paint(); }
       if (ui.tab === "envios") { ui.envios = null; paint(); await loadEnvios(); paint(); }
       if (ui.tab === "respostas") { await loadRespostas(); paint(); }
     } catch (err) { ui.msg = { ok: false, text: err.message || String(err) }; paint(); }
@@ -416,7 +474,7 @@
       if (!naTela() || minha !== vez) return;
       paint();
     }
-    if (ui.tab === "envios" || ui.tab === "respostas") abrirAba();
+    if (ui.tab === "linha" || ui.tab === "envios" || ui.tab === "respostas") abrirAba();
     // Atualiza os números sozinho a cada 2 min no Painel (sem mexer no que está sendo digitado).
     timer = setInterval(async () => {
       if (!document.body.contains(el) || !naTela()) { clearInterval(timer); return; }
