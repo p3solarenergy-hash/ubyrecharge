@@ -757,7 +757,7 @@
     // Link de outra tela: abre a visão pedida ou a visão em que a conta aparece (sem filtros que a escondam).
     if (ui.cfWant) {
       const want = ui.cfWant; ui.cfWant = null;
-      if (want.view && ["vencidas", "hoje", "7dias", "abertas", "mes", "pagas"].includes(want.view)) { f.view = want.view; f.day = ""; }
+      if (want.view && ["vencidas", "hoje", "7dias", "abertas", "mes", "pagas"].includes(want.view)) { f.view = want.view; f.day = ""; if (want.month) f.month = want.month; }
       const wb = want.bill ? bs.bills.find(b => b.key === want.bill) : null;
       if (wb) { Object.assign(f, { view: wb.paid ? "pagas" : "abertas", month: (wb.paid ? paidOf(wb) : dueOf(wb)).slice(0, 7) || f.month, cat: "", cc: "", sup: "", q: "", day: "" }); }
     }
@@ -1139,7 +1139,7 @@
     return `
       <div class="toolbar"><label>Vencimentos de <input class="select" id="pmCentralMonth" type="month" value="${esc(mk)}"></label>
         <span class="spacer"></span><small>Energia, repasses às áreas, custos da matriz e pagamentos programados · para cotistas, veja Cotas e fechamentos</small></div>
-      <div class="grid g5" style="margin-bottom:14px">${kpi("A pagar no mês", fmt.brl(tot.total), `${rows.length} conta(s)`, "", "lead")}${kGo("Em aberto", fmt.brl(tot.open), `${fmt.int(rows.filter(r => !r.paid).length)} conta(s)`, "", "#/parametros/contas/-/view:abertas", "Ver todas as contas em aberto")}${kGo("Vencido", fmt.brl(tot.late), tot.late ? "dar baixa ou agendar" : "nada vencido", tot.late ? "bad" : "", "#/parametros/contas/-/view:vencidas", "Ver as contas vencidas")}${kGo("Pago", fmt.brl(tot.paid), `${fmt.int(rows.filter(r => r.paid).length)} conta(s)`, "", "#/parametros/contas/-/view:pagas", "Ver as contas pagas no mês")}${kpi("Conferido no extrato", bs.tx.length ? `${conf} de ${nRec.length}` : "—", bs.tx.length ? `extratos de ${fmtDay(bs.from)} a ${fmtDay(bs.to)}` : "anexe o extrato abaixo")}</div>
+      <div class="grid g5" style="margin-bottom:14px">${kpi("A pagar no mês", fmt.brl(tot.total), `${rows.length} conta(s)`, "", "lead")}${kGo("Em aberto", fmt.brl(tot.open), `${fmt.int(rows.filter(r => !r.paid).length)} conta(s)`, "", "#/parametros/contas/-/view:abertas", "Ver todas as contas em aberto")}${kGo("Vencido", fmt.brl(tot.late), tot.late ? "dar baixa ou agendar" : "nada vencido", tot.late ? "bad" : "", "#/parametros/contas/-/view:vencidas", "Ver as contas vencidas")}${kGo("Pago", fmt.brl(tot.paid), `${fmt.int(rows.filter(r => r.paid).length)} conta(s)`, "", `#/parametros/contas/-/view:pagas:${mk}`, "Ver as contas pagas no mês")}${kpi("Conferido no extrato", bs.tx.length ? `${conf} de ${nRec.length}` : "—", bs.tx.length ? `extratos de ${fmtDay(bs.from)} a ${fmtDay(bs.to)}` : "anexe o extrato abaixo")}</div>
       <nav class="cc-jump" aria-label="Ir para">${[["pgContas", `Contas do mês (${fmt.int(rows.length)})`], ["pmPayAddBox", "＋ Lançar conta"], ["pgExtrato", "Extratos anexados"], bs.tx.length ? ["pgConc", `Conciliar saídas${pendOut ? ` (${fmt.int(pendOut)} pendente${pendOut > 1 ? "s" : ""})` : ""}`] : null, bs.tx.length ? ["pgEntradas", "Entradas por origem"] : null].filter(Boolean).map(([id, l]) => `<button type="button" data-jump="${id}">${esc(l)}</button>`).join("")}</nav>
       <section class="section" id="pgContas"><div class="section-head"><div><p class="kicker">Contas do mês</p><h2>Pagamentos</h2><p>Marque como pago aqui mesmo. Quando houver extrato, a coluna Extrato mostra se o pagamento apareceu no banco, com a data e o valor.</p></div></div>
         <div class="table-wrap"><table><thead><tr><th>Vencimento</th><th>Conta</th><th>De onde</th><th class="num">Valor</th><th>Situação</th><th>Extrato</th><th></th></tr></thead>
@@ -2328,7 +2328,7 @@
       // Conta mensal: o carregador sai do próprio pagamento (achado quando o motor abrir).
       if (ui.tab === "carregador" && ui.focus.startsWith("pay:")) { ui.payEditing = ui.focus.slice(4); ui.payForm = null; ui.payLookup = ref ? "" : ui.payEditing; }
       // Contas a pagar: #/parametros/contas/-/view:<visão> abre a lista já filtrada; bill:<chave> acha a conta.
-      if (ui.tab === "contas" && ui.focus.startsWith("view:")) { ui.cfWant = { view: ui.focus.slice(5) }; ui.focus = "sec:lista"; }
+      if (ui.tab === "contas" && ui.focus.startsWith("view:")) { const [wv, wm] = ui.focus.slice(5).split(":"); ui.cfWant = { view: wv, month: /^\d{4}-\d{2}$/.test(wm || "") ? wm : "" }; ui.focus = "sec:lista"; }
       if (ui.tab === "contas" && ui.focus.startsWith("bill:")) ui.cfWant = { bill: ui.focus.slice(5) };
       if (ui.tab === "pagamentos" && ui.focus === "sec:nova") ui.payAddOpen = true;
       if (month && (ui.tab === "pagamentos" || ui.tab === "fechamento")) { if (ui.tab === "pagamentos") ui.payMonth = month; else ui.ckMonth = month; }
