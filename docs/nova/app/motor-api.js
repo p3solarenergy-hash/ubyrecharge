@@ -3114,7 +3114,7 @@
   }
   // Custo condicionado à ocupação (usuário, 23/12/2026, Aurora DC): "se passarmos de 10% de ocupação temos que
   // pagar 2.500 reais no mês seguinte (entra na competência do mês que passou dos 10%)"; abaixo disso não paga.
-  // Configuração em financialSettings.chargers[estação].occupancyFee = { enabled, label, payee, amount, threshold, from, dueDay, paid }.
+  // Configuração em financialSettings.chargers[estação].occupancyFee = { enabled, label, payee, amount, threshold, from, dueDay, paid, paidAmounts }.
   // Ocupação = a da plataforma: kWh vendidos ÷ (potência × horas abertas). No mês em andamento vale a de até agora.
   function occupancyFeeConfig(row) {
     const rec = S.allRechargeRecords[row.workId] || {};
@@ -3126,14 +3126,16 @@
   function occupancyFeeMonth(row, mk) {
     const cfg = occupancyFeeConfig(row);
     if (!cfg) return null;
-    const pct = n0(stationOccupancyForMonths({ ...row, stationName: row.stationName || row.station }, [mk], "mtd").pct);
-    return { key: mk, label: monthLabel(mk), pct, due: CORE().occupancyFeeDue(cfg, mk, pct), started: !!cfg.from && mk >= cfg.from, provisional: mk >= monthKey(new Date()), paidAt: cfg.paid?.[mk] || "" };
+    // Mês encerrado conta o mês inteiro, mesmo que a última recarga lida seja antes do dia 30/31.
+    const provisional = mk >= monthKey(new Date());
+    const pct = n0(stationOccupancyForMonths({ ...row, stationName: row.stationName || row.station }, [mk], provisional ? "mtd" : "closed").pct);
+    return { key: mk, label: monthLabel(mk), pct, amount: n0((cfg.paid?.[mk] && cfg.paidAmounts?.[mk]) || cfg.amount), due: CORE().occupancyFeeDue(cfg, mk, pct), started: !!cfg.from && mk >= cfg.from, provisional, paidAt: cfg.paid?.[mk] || "" };
   }
   function occupancyFeeRule(row, mk) {
     const m = occupancyFeeMonth(row, mk);
     if (!m?.due) return null;
     const cfg = occupancyFeeConfig(row), pct = String(Math.round(m.pct * 10) / 10).replace(".", ",");
-    return { id: "occupancyFee", label: cfg.label || "Adicional por ocupação", enabled: true, basis: "fixed", value: n0(cfg.amount), scope: "operational", custom: true,
+    return { id: "occupancyFee", label: cfg.label || "Adicional por ocupação", enabled: true, basis: "fixed", value: m.amount, scope: "operational", custom: true,
       displayRule: `ocupação ${pct}% (acima de ${fmtPctPlain(cfg.threshold)})${m.provisional ? " · provisório até fechar o mês" : ""}` };
   }
   function occupancyFeePaymentsByMonth() {
@@ -3151,7 +3153,7 @@
         if (!byMonth.has(payMonth)) byMonth.set(payMonth, []);
         byMonth.get(payMonth).push({ id: `ocupacao-${row.workId}-${mk}`, kind: "ocupacao", workId: row.workId, competence: mk,
           name: `${cfg.label || "Adicional por ocupação"} · ${m.label}`, category: "Adicional por ocupação", supplier: cfg.payee || "",
-          station: row.stationName || row.station, workName: row.workName, due, dueDay, amount: n0(cfg.amount),
+          station: row.stationName || row.station, workName: row.workName, due, dueDay, amount: m.amount,
           status: m.paidAt ? "paid" : overdue ? "overdue" : "pending", statusLabel: m.paidAt ? "Pago" : overdue ? "Vencido" : m.provisional ? "Previsto (mês em andamento)" : "A pagar",
           paidAt: m.paidAt, source: `Ocupação acima de ${fmtPctPlain(cfg.threshold)}` });
       });

@@ -121,10 +121,11 @@
   }
 
   // Custo condicionado à ocupação do mês: passou do limite (maior, não igual), o valor fixo entra na competência.
-  // Mês já pago continua no resultado, mesmo que a ocupação seja recalculada depois.
+  // Mês já pago continua no resultado, mesmo que a ocupação seja recalculada ou a regra desligada depois.
   function occupancyFeeDue(fee, mk, pct) {
+    if (fee?.paid?.[mk]) return true;
     if (!fee || fee.enabled === false || !(num(fee.amount) > 0) || !/^\d{4}-\d{2}$/.test(fee.from || "") || mk < fee.from) return false;
-    return !!fee.paid?.[mk] || num(pct) > num(fee.threshold);
+    return num(pct) > num(fee.threshold);
   }
 
   function energyComposition(cfg) {

@@ -452,10 +452,10 @@
     try { r = c.included ? UBY.state.api.occupancyFee(c.workId, c.station) : null; } catch (_) {}
     const f = r?.config || { enabled: true, label: "Adicional por ocupação", payee: "", amount: "", threshold: 10, from: ui.month || "", dueDay: 10 };
     const inp = (k, label, type, extra = "") => field(label, `<input class="select" data-of-fee="${k}" type="${type}" value="${esc(f[k] ?? "")}" ${extra} style="width:100%">`);
-    const status = m => !m.started ? `<span class="badge neutral">antes do início</span>` : m.paidAt ? `<span class="badge ok">pago</span>` : m.due ? `<span class="badge warn">${m.provisional ? "passou, provisório" : "paga no mês seguinte"}</span>` : `<span class="badge ok">${m.provisional ? "abaixo até agora" : "não paga"}</span>`;
+    const status = m => m.paidAt ? `<span class="badge ok">pago</span>` : !m.started ? `<span class="badge neutral">antes do início</span>` : m.due ? `<span class="badge warn">${m.provisional ? "passou, provisório" : "paga no mês seguinte"}</span>` : `<span class="badge ok">${m.provisional ? "abaixo até agora" : "não paga"}</span>`;
     return `<details class="section" id="cc-ocupacao" data-focus="sec:ocupacao" style="margin-top:12px" ${r ? "open" : ""}><summary style="cursor:pointer;font-weight:850;color:var(--uby-forest)">Custo por ocupação${r ? ` · acima de ${esc(String(f.threshold).replace(".", ","))}%: ${fmt.brl(f.amount)}${f.enabled === false ? " · desligado" : ""}` : ""}</summary>
       <p class="source-line" style="margin:8px 0">Se a ocupação do mês passar do limite, o valor entra no resultado daquele mês e vira conta a pagar no mês seguinte. No limite ou abaixo, não paga. Ocupação: energia vendida ÷ máximo possível no horário aberto.</p>
-      ${r ? `<div class="table-wrap"><table><thead><tr><th>Mês</th><th class="num">Ocupação</th><th>Situação</th><th class="num">Custo</th></tr></thead><tbody>${r.months.slice(-6).reverse().map(m => `<tr><td>${esc(m.label)}</td><td class="num">${fmt.pct1(m.pct)}</td><td>${status(m)}</td><td class="num">${fmt.brl(m.due ? f.amount : 0)}</td></tr>`).join("")}</tbody></table></div>` : ""}
+      ${r ? `<div class="table-wrap"><table><thead><tr><th>Mês</th><th class="num">Ocupação</th><th>Situação</th><th class="num">Custo</th></tr></thead><tbody>${r.months.slice(-6).reverse().map(m => `<tr><td>${esc(m.label)}</td><td class="num">${fmt.pct1(m.pct)}</td><td>${status(m)}</td><td class="num">${fmt.brl(m.due ? m.amount : 0)}</td></tr>`).join("")}</tbody></table></div>` : ""}
       <div class="grid g4" style="gap:8px;margin-top:8px">${inp("label", "Nome do custo", "text")}${inp("payee", "Quem recebe (opcional)", "text")}${inp("threshold", "Paga acima de (%)", "number", 'min="0" max="100" step="0.1"')}${inp("amount", "Valor (R$)", "number", 'min="0" step="0.01"')}${inp("from", "Vale a partir de", "month")}${inp("dueDay", "Dia do vencimento (mês seguinte)", "number", 'min="1" max="31"')}</div>
       <label style="display:block;margin-top:8px"><input type="checkbox" data-of-fee="enabled" ${f.enabled !== false ? "checked" : ""}> Regra ligada</label>
       <button class="btn primary" id="ofFeeSave" type="button" style="margin-top:10px" ${c.included ? can : "disabled"}>Salvar regra</button></details>`;
@@ -1313,9 +1313,9 @@
     if (b.kind === "ocupacao") {
       await saveChargerField(w, b.workId, b.station, b.workName, "occupancyFee", cur => {
         if (!cur) throw new Error("Regra de ocupação não encontrada na nuvem. Nada foi gravado.");
-        const paid = { ...(cur.paid || {}) };
-        if (date) paid[b.competence] = date; else delete paid[b.competence];
-        return { ...cur, paid };
+        const paid = { ...(cur.paid || {}) }, paidAmounts = { ...(cur.paidAmounts || {}) };
+        if (date) { paid[b.competence] = date; paidAmounts[b.competence] = Number(b.amount); } else { delete paid[b.competence]; delete paidAmounts[b.competence]; }
+        return { ...cur, paid, paidAmounts };
       });
       return "salvo";
     }

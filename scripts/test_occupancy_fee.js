@@ -20,6 +20,9 @@ assert.equal(core.occupancyFeeDue({ ...cfg, from: '' }, '2026-12', 30), false, '
 assert.equal(core.occupancyFeeDue(null, '2026-12', 30), false);
 assert.equal(core.occupancyFeeDue({ ...cfg, paid: { '2026-12': '2027-01-10' } }, '2026-12', 9), true, 'mês já pago continua no resultado');
 
+assert.equal(core.occupancyFeeDue({ ...cfg, enabled: false, paid: { '2026-12': '2027-01-10' } }, '2026-12', 9), true, 'desligar a regra não apaga mês pago');
+assert.equal(core.occupancyFeeDue({ ...cfg, from: '2027-02', paid: { '2026-12': '2027-01-10' } }, '2026-12', 9), true, 'mudar o início não apaga mês pago');
+
 // Motor: custo na competência e conta a pagar no mês seguinte
 const a = source.indexOf('  // Custo condicionado à ocupação'), b = source.indexOf('  // Fim do custo condicionado à ocupação');
 assert.ok(a > 0 && b > a, 'bloco no motor');
@@ -27,7 +30,7 @@ const pct = { '2026-11': 8.7, '2026-12': 10.84, '2027-01': 9.5, '2027-02': 12 };
 const row = { workId: 'aurora-dc', station: 'AURORA DC', workName: 'Aurora DC', included: true, charges: [] };
 const ctx = vm.createContext({ CORE: () => core, S: { allRechargeRecords: { 'aurora-dc': { financialSettings: { chargers: { aurora: { occupancyFee: cfg } } } } } },
   normalizeStationForCompare: () => 'aurora', canonicalStationNameForWork: () => 'aurora', n0: v => Number(v) || 0, fmtPctPlain: v => `${v}%`,
-  stationOccupancyForMonths: (_r, [mk], mode) => { assert.equal(mode, 'mtd'); return { pct: pct[mk] }; },
+  stationOccupancyForMonths: (_r, [mk], mode) => { assert.equal(mode, mk < '2027-02' ? 'closed' : 'mtd', 'mês encerrado usa o mês inteiro'); return { pct: pct[mk] }; },
   nextMonth: mk => { const [y, m] = mk.split('-').map(Number); return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`; },
   monthKey: () => '2027-02', monthLabel: v => v, fv2Ensure: () => {}, FV2: { rows: [row] }, fv2RowMonths: () => Object.keys(pct), ON: () => ({}) });
 vm.runInContext(source.slice(a, b) + '\nrule = occupancyFeeRule; pay = occupancyFeePaymentsByMonth; month = occupancyFeeMonth;', ctx);
@@ -47,7 +50,11 @@ assert.equal(bill.kind, 'ocupacao');
 assert.match(bills.get('2027-03')[0].statusLabel, /Previsto/);
 cfg.paid = { '2026-12': '2027-01-09' };
 assert.equal(ctx.pay().get('2027-01')[0].status, 'paid');
-delete cfg.paid;
+cfg.paidAmounts = { '2026-12': 2500 }; cfg.amount = 3000;
+assert.equal(ctx.pay().get('2027-01')[0].amount, 2500, 'mudar o valor não altera mês pago');
+assert.equal(ctx.rule(row, '2026-12').value, 2500);
+assert.equal(ctx.pay().get('2027-03')[0].amount, 3000);
+delete cfg.paid; delete cfg.paidAmounts; cfg.amount = 2500;
 
 // Resultado: só o resultado muda, exatamente R$ 2.500; repasse, gestão e plataforma não.
 const base = { monthKey: '2026-12', model: 'uby', revenue: 10000, energy: 5000, acRevenue: 0, dcRevenue: 10000, planning: { energy: 5000, revenue: 10000, count: 100 },
