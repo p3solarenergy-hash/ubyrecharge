@@ -236,7 +236,7 @@
         <tbody>${s.byPartner.map(g => `<tr><td>${esc(g.key)}</td><td class="n">${g.n}</td><td class="n">${g.clients.size}</td><td>${dt(g.first)}</td><td>${dt(g.last)}</td></tr>`).join("") || `<tr><td colspan="5">Nenhum uso confirmado.</td></tr>`}</tbody></table>
       <h2>Usos</h2><table><thead><tr><th>Data</th><th>Parceiro</th><th>Cliente</th><th>Benefício</th><th>Código</th><th>Situação</th></tr></thead>
         <tbody>${list.map(u => `<tr><td>${dt(u.created_at)}</td><td>${esc(u.partner)}</td><td>${esc(u.client_name || "—")}</td><td>${esc(u.description)}</td><td>${esc(u.code)}</td><td>${u.status === "CONFIRMADO" ? "confirmado" : "cancelado"}</td></tr>`).join("") || `<tr><td colspan="6">Nenhum uso no filtro.</td></tr>`}</tbody></table>
-      <div class="foot">Gerado em ${new Date().toLocaleString("pt-BR")} pela Nova Plataforma UBY · usos registrados quando o cliente toca USAR AGORA no balcão do parceiro.</div>`;
+      <div class="foot">Gerado em ${new Date().toLocaleString("pt-BR")} pela plataforma UBY Recharge · usos registrados quando o cliente toca USAR AGORA no balcão do parceiro.</div>`;
     UBY.reports.page(`UBY Recharge — ${repTitle(c)}`, html);
   }
 

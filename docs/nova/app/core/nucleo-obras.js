@@ -182,7 +182,7 @@ async function refreshCloudData({manual=false}={}){try{if(!window.UBY_SUPABASE?.
     try {
       messages = (window.UBY_ACTIVITY?.messages({ limit: 30 }) || []).map(m => ({ at: m.createdAt, user: m.user?.label || "Usuário", work: m.workName || "Geral", text: m.text }));
       activity = (window.UBY_ACTIVITY?.list({ limit: 35 }) || []).map(a => ({ at: a.createdAt, user: a.user?.label || "Usuário", work: a.workName || "Geral",
-        title: a.title || window.UBY_ACTIVITY.summarize(a), detail: a.detail || "", after: a.after || "" }));
+        title: String(a.title || "").replace("na Nova Plataforma", "na plataforma") || window.UBY_ACTIVITY.summarize(a), detail: a.detail || "", after: a.after || "" }));
     } catch (_) {}
 
     return JSON.parse(JSON.stringify({
@@ -235,7 +235,7 @@ async function refreshCloudData({manual=false}={}){try{if(!window.UBY_SUPABASE?.
     const pr = detail.prospecting || {};
     let activity = [], messages = [];
     try {
-      activity = (window.UBY_ACTIVITY?.list({ workId: obra.id, limit: 40 }) || []).map(a => ({ at: a.createdAt, user: a.user?.label || "Usuário", title: a.title || window.UBY_ACTIVITY.summarize(a), detail: a.detail || "", after: a.after || "" }));
+      activity = (window.UBY_ACTIVITY?.list({ workId: obra.id, limit: 40 }) || []).map(a => ({ at: a.createdAt, user: a.user?.label || "Usuário", title: String(a.title || "").replace("na Nova Plataforma", "na plataforma") || window.UBY_ACTIVITY.summarize(a), detail: a.detail || "", after: a.after || "" }));
       messages = (window.UBY_ACTIVITY?.messages({ workId: obra.id, limit: 40 }) || []).map(m => ({ at: m.createdAt, user: m.user?.label || "Usuário", text: m.text }));
     } catch (_) {}
     const qtd = parseInt(p.qtdCarregadores, 10) || 0, kw = parseInt(p.potenciaCarregador, 10) || 0;
@@ -389,7 +389,7 @@ async function refreshCloudData({manual=false}={}){try{if(!window.UBY_SUPABASE?.
     if (!saved?.cloud) throw new Error("Não consegui gravar na nuvem (sessão expirada?). Entre de novo e tente outra vez.");
     const check = await readRow(id);
     if (!(check?.raw_data?.phases || []).length) throw new Error("A gravação não confirmou na nuvem. Tente de novo.");
-    try { window.UBY_ACTIVITY?.record({ workId: card.id, workName: card.nome, type: "update", title: "Estrutura padrão completada na Nova Plataforma", after: `+${added.phases} fase(s), +${added.tasks} tarefa(s), +${added.docs} documento(s)` }); } catch (_) {}
+    try { window.UBY_ACTIVITY?.record({ workId: card.id, workName: card.nome, type: "update", title: "Estrutura padrão completada na plataforma", after: `+${added.phases} fase(s), +${added.tasks} tarefa(s), +${added.docs} documento(s)` }); } catch (_) {}
     return { id, added, changed: true };
   }
   async function completeAll(ids) {
@@ -406,7 +406,7 @@ async function refreshCloudData({manual=false}={}){try{if(!window.UBY_SUPABASE?.
     if (!detail.project || !Array.isArray(detail.phases)) throw new Error("Detalhe da obra incompleto. Nada foi gravado.");
     const card = cardOf(id, detail, row);
     await window.UBY_STORE.saveWork(card, detail);
-    try { window.UBY_ACTIVITY?.record({ workId: card.id, workName: card.nome, type: note.type || "project", title: note.title || "Obra atualizada na Nova Plataforma", detail: note.detail || "", field: note.field || "", before: note.before || "", after: note.after || "" }); } catch (_) {}
+    try { window.UBY_ACTIVITY?.record({ workId: card.id, workName: card.nome, type: note.type || "project", title: note.title || "Obra atualizada na plataforma", detail: note.detail || "", field: note.field || "", before: note.before || "", after: note.after || "" }); } catch (_) {}
     return clone({ card, detail });
   }
   function slug(text) {
@@ -423,7 +423,7 @@ async function refreshCloudData({manual=false}={}){try{if(!window.UBY_SUPABASE?.
     if (f.entrega) detail.project.entrega = f.entrega;
     const card = cardOf(id, detail, {});
     await window.UBY_STORE.saveWork(card, detail);
-    try { window.UBY_ACTIVITY?.record({ workId: id, workName: card.nome, type: "project", title: "Obra criada na Nova Plataforma", after: `${card.status} · ${card.carregadores}` }); } catch (_) {}
+    try { window.UBY_ACTIVITY?.record({ workId: id, workName: card.nome, type: "project", title: "Obra criada na plataforma", after: `${card.status} · ${card.carregadores}` }); } catch (_) {}
     return clone({ id, card });
   }
 

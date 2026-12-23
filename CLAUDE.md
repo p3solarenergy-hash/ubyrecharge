@@ -1,5 +1,9 @@
 # Uby Recharge — regras de economia de tokens
 
+## Nome e repositorio (decisao do usuario, 22/12/2026)
+- O nome e um so: **UBY Recharge**. Nao usar "Nova Plataforma", "Nova" ou "plataforma nova" em tela, relatorio, PR ou conversa. `docs/nova`, `/nova` e o prefixo `nova:` sao so nomes tecnicos: nao renomear sem aprovacao.
+- Este repositorio (`ubyrecharge`) e o que publica o ubyrecharge.net.br. `uby-nova-plataforma` e copia de trabalho desatualizada: nao comecar trabalho nela.
+
 ## Comportamento
 - Ler o arquivo antes de editar; nao reler se nao mudou.
 - Raciocinio completo, resposta curta. Sem abertura/fecho de cortesia, sem repetir o pedido.
