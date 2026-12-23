@@ -446,6 +446,20 @@
         ${zeroBtn(zeroRev)}
       </section>`;
   }
+  // Custo que só existe no mês em que a ocupação passa do limite (ex.: Aurora DC, acima de 10% paga R$ 2.500 no mês seguinte).
+  function occupancyFeeBox(c, can) {
+    let r = null;
+    try { r = c.included ? UBY.state.api.occupancyFee(c.workId, c.station) : null; } catch (_) {}
+    const f = r?.config || { enabled: true, label: "Adicional por ocupação", payee: "", amount: "", threshold: 10, from: ui.month || "", dueDay: 10 };
+    const inp = (k, label, type, extra = "") => field(label, `<input class="select" data-of-fee="${k}" type="${type}" value="${esc(f[k] ?? "")}" ${extra} style="width:100%">`);
+    const status = m => !m.started ? `<span class="badge neutral">antes do início</span>` : m.paidAt ? `<span class="badge ok">pago</span>` : m.due ? `<span class="badge warn">${m.provisional ? "passou, provisório" : "paga no mês seguinte"}</span>` : `<span class="badge ok">${m.provisional ? "abaixo até agora" : "não paga"}</span>`;
+    return `<details class="section" id="cc-ocupacao" data-focus="sec:ocupacao" style="margin-top:12px" ${r ? "open" : ""}><summary style="cursor:pointer;font-weight:850;color:var(--uby-forest)">Custo por ocupação${r ? ` · acima de ${esc(String(f.threshold).replace(".", ","))}%: ${fmt.brl(f.amount)}${f.enabled === false ? " · desligado" : ""}` : ""}</summary>
+      <p class="source-line" style="margin:8px 0">Se a ocupação do mês passar do limite, o valor entra no resultado daquele mês e vira conta a pagar no mês seguinte. No limite ou abaixo, não paga. Ocupação: energia vendida ÷ máximo possível no horário aberto.</p>
+      ${r ? `<div class="table-wrap"><table><thead><tr><th>Mês</th><th class="num">Ocupação</th><th>Situação</th><th class="num">Custo</th></tr></thead><tbody>${r.months.slice(-6).reverse().map(m => `<tr><td>${esc(m.label)}</td><td class="num">${fmt.pct1(m.pct)}</td><td>${status(m)}</td><td class="num">${fmt.brl(m.due ? f.amount : 0)}</td></tr>`).join("")}</tbody></table></div>` : ""}
+      <div class="grid g4" style="gap:8px;margin-top:8px">${inp("label", "Nome do custo", "text")}${inp("payee", "Quem recebe (opcional)", "text")}${inp("threshold", "Paga acima de (%)", "number", 'min="0" max="100" step="0.1"')}${inp("amount", "Valor (R$)", "number", 'min="0" step="0.01"')}${inp("from", "Vale a partir de", "month")}${inp("dueDay", "Dia do vencimento (mês seguinte)", "number", 'min="1" max="31"')}</div>
+      <label style="display:block;margin-top:8px"><input type="checkbox" data-of-fee="enabled" ${f.enabled !== false ? "checked" : ""}> Regra ligada</label>
+      <button class="btn primary" id="ofFeeSave" type="button" style="margin-top:10px" ${c.included ? can : "disabled"}>Salvar regra</button></details>`;
+  }
   function chargerPage(w, data) {
     const c = data.chargers.find(x => x.key === ui.charger);
     if (!c || !data.form) return `<div class="note">Nenhum carregador encontrado.</div>`;
@@ -477,6 +491,7 @@
       ${c.included ? areaTab(w, data, true) : `<div class="note">Carregador fora da operação UBY: sem repasse à área por aqui.</div>`}
       ${head("custos", "Custos e contas", "Tudo que pesa neste carregador", "Uma linha por custo: se entra no resultado e se gera conta a pagar.", `<button class="btn primary" id="ccNewOpen" type="button">＋ Novo custo</button>`)}
       ${costsSection(w, data, c, p)}
+      ${occupancyFeeBox(c, can)}
       ${head("operacao", "Operação", "Horários, potência e cortesias", "Base da ocupação e do rateio por potência.")}
       ${operationTab(w, true)}
       ${head("docs", "Documentos", "NF, boletos, faturas e contratos", "Arquivos privados, só para quem está logado.")}
@@ -738,6 +753,7 @@
     const key = encodeURIComponent(`${b.workId || ""}|${b.station || ""}`);
     if (b.kind === "energia") return `#/parametros/energia/${key}/${encodeURIComponent(`inv:${b.invoiceId}`)}`;
     if (b.kind === "area") return `#/parametros/area/${key}`;
+    if (b.kind === "ocupacao") return `#/parametros/carregador/${key}/${encodeURIComponent("sec:ocupacao")}`;
     if (billSched(b)) return `#/parametros/programados/-/${encodeURIComponent(`pay:${b.billId}`)}/${b.monthKey}`;
     return `#/parametros/matriz/-/${encodeURIComponent(`cost:${b.billId}`)}/${b.monthKey}`;
   };
@@ -1291,6 +1307,15 @@
           if (opts.amount !== undefined) { const due = Number(opts.due); const diff = Math.round((due - opts.amount) * 100) / 100; paidInfo[mk] = { amount: opts.amount, due, diff, diffMode: opts.diffMode === "drop" ? "drop" : "next" }; }
         } else { delete paid[mk]; delete paidInfo[mk]; }
         return { ...c, paid, paidInfo };
+      });
+      return "salvo";
+    }
+    if (b.kind === "ocupacao") {
+      await saveChargerField(w, b.workId, b.station, b.workName, "occupancyFee", cur => {
+        if (!cur) throw new Error("Regra de ocupação não encontrada na nuvem. Nada foi gravado.");
+        const paid = { ...(cur.paid || {}) };
+        if (date) paid[b.competence] = date; else delete paid[b.competence];
+        return { ...cur, paid };
       });
       return "salvo";
     }
@@ -2977,6 +3002,12 @@
       if (!await UBY.confirm({ title: `Usar ${fmt.brl(Number(amount))} no resultado?`, text: `"${r.label}" de ${c.station}, a partir de ${UBY.state.api?.monthName?.(ui.month) || ui.month}.`, ok: "Usar" })) return;
       run(target, w, `${r.label} · ${c.station}`, async () => { await saveChargerRules(w, c, ui.month, x => { x.cost[Number(idx)].value = Number(amount); }); return `${fmt.brl(Number(amount))}/mês a partir de ${ui.month}`; });
     });
+    if ($("#ofFeeSave")) $("#ofFeeSave").onclick = () => {
+      const c = ccCharger(), v = k => target.querySelector(`[data-of-fee="${k}"]`);
+      const fee = { enabled: v("enabled").checked, label: v("label").value.trim() || "Adicional por ocupação", payee: v("payee").value.trim(), amount: Number(v("amount").value), threshold: Number(v("threshold").value), from: v("from").value, dueDay: Number(v("dueDay").value) || 10 };
+      if (!c || !(fee.amount > 0) || v("threshold").value === "" || !(fee.threshold >= 0) || !/^\d{4}-\d{2}$/.test(fee.from)) { UBY.toast("Informe o limite, o valor e o mês de início.", "err"); return; }
+      run(target, w, `Custo por ocupação · ${c.station}`, async () => { await saveChargerField(w, c.workId, c.station, c.workName, "occupancyFee", cur => ({ ...(cur || {}), ...fee })); return `acima de ${fee.threshold}%: ${fmt.brl(fee.amount)}`; });
+    };
     target.querySelectorAll("[data-cc-zero]").forEach(b => b.onclick = () => { ui.ccShowZero = !ui.ccShowZero; draw(target, w); });
     if ($("#ccNewReset")) $("#ccNewReset").onclick = () => { ui.nc = null; ui.ncOpen = false; draw(target, w); };
     target.querySelectorAll("[data-cc-mkpay]").forEach(b => b.onclick = () => {

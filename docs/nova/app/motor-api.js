@@ -1234,7 +1234,7 @@
           station: target.targetCount === 1 ? target.station || "Carregador não identificado" : "Rede UBY · central", workName: target.targetCount > 1 ? `rateado para ${target.targetCount} carregadores` : target.workName || "",
           due: iso(scheduledPaymentDueDate(item, mk)), dueDay: item.dueDay, amount, status: status.key, statusLabel: status.label,
           paidAt: item.paymentLedger?.[mk]?.paidAt || "", paidAmount, dueAmount: planned };
-      }).concat(energyPayments(mk, pre?.energy), areaPayments(mk, pre?.area)).sort((a, b) => String(a.due).localeCompare(String(b.due)));
+      }).concat(energyPayments(mk, pre?.energy), areaPayments(mk, pre?.area), occupancyFeePayments(mk, pre?.occupancy)).sort((a, b) => String(a.due).localeCompare(String(b.due)));
     const totals = list.reduce((acc, p) => { acc.total += p.amount; if (p.status === "paid") acc.paid += p.amount; else acc.pending += p.amount; if (p.status === "overdue") acc.overdue += p.amount; return acc; }, { total: 0, paid: 0, pending: 0, overdue: 0 });
     return { monthKey: mk, label: monthLabel(mk), list, totals };
   }
@@ -2459,6 +2459,7 @@
     }
     const cfg = fv2Cfg(settings);
     if (fixes.matrixPaid) cfg.costRules = billRuleValues(row, mk, cfg.costRules);
+    if (fixes.monthScope) { const feeRule = occupancyFeeRule(row, mk); if (feeRule) cfg.costRules = [...cfg.costRules, feeRule]; }
     // Imposto da UBY é centralizado (decisão de 08/10/2026): a guia é emitida pela matriz sobre tudo o
     // que a UBY faturou, não por carregador. O resultado de cada carregador próprio fica antes do imposto;
     // a rede cobra o imposto inteiro (taxBase × alíquota ou valor da guia) numa linha própria.
@@ -3111,6 +3112,61 @@
     });
     return byMonth;
   }
+  // Custo condicionado à ocupação (usuário, 23/12/2026, Aurora DC): "se passarmos de 10% de ocupação temos que
+  // pagar 2.500 reais no mês seguinte (entra na competência do mês que passou dos 10%)"; abaixo disso não paga.
+  // Configuração em financialSettings.chargers[estação].occupancyFee = { enabled, label, payee, amount, threshold, from, dueDay, paid }.
+  // Ocupação = a da plataforma: kWh vendidos ÷ (potência × horas abertas). No mês em andamento vale a de até agora.
+  function occupancyFeeConfig(row) {
+    const rec = S.allRechargeRecords[row.workId] || {};
+    const root = rec.financialSettings || rec.summary?.financialSettings || {};
+    const key = normalizeStationForCompare(canonicalStationNameForWork(row.workId, row.stationName || row.station || row.workName || "", row.workName));
+    const c = root?.chargers?.[key]?.occupancyFee;
+    return c && typeof c === "object" ? c : null;
+  }
+  function occupancyFeeMonth(row, mk) {
+    const cfg = occupancyFeeConfig(row);
+    if (!cfg) return null;
+    const pct = n0(stationOccupancyForMonths({ ...row, stationName: row.stationName || row.station }, [mk], "mtd").pct);
+    return { key: mk, label: monthLabel(mk), pct, due: CORE().occupancyFeeDue(cfg, mk, pct), started: !!cfg.from && mk >= cfg.from, provisional: mk >= monthKey(new Date()), paidAt: cfg.paid?.[mk] || "" };
+  }
+  function occupancyFeeRule(row, mk) {
+    const m = occupancyFeeMonth(row, mk);
+    if (!m?.due) return null;
+    const cfg = occupancyFeeConfig(row), pct = String(Math.round(m.pct * 10) / 10).replace(".", ",");
+    return { id: "occupancyFee", label: cfg.label || "Adicional por ocupação", enabled: true, basis: "fixed", value: n0(cfg.amount), scope: "operational", custom: true,
+      displayRule: `ocupação ${pct}% (acima de ${fmtPctPlain(cfg.threshold)})${m.provisional ? " · provisório até fechar o mês" : ""}` };
+  }
+  function occupancyFeePaymentsByMonth() {
+    fv2Ensure();
+    const byMonth = new Map();
+    FV2.rows.filter(r => r.included && occupancyFeeConfig(r)).forEach(row => {
+      const cfg = occupancyFeeConfig(row);
+      fv2RowMonths(row, ON()).forEach(mk => {
+        const m = occupancyFeeMonth(row, mk);
+        if (!m.due) return;
+        const payMonth = nextMonth(mk), [y, mo] = payMonth.split("-").map(Number);
+        const dueDay = Math.min(Math.max(Math.round(n0(cfg.dueDay)) || 10, 1), new Date(y, mo, 0).getDate());
+        const due = `${payMonth}-${String(dueDay).padStart(2, "0")}`;
+        const overdue = !m.paidAt && new Date(`${due}T23:59:59`) < new Date();
+        if (!byMonth.has(payMonth)) byMonth.set(payMonth, []);
+        byMonth.get(payMonth).push({ id: `ocupacao-${row.workId}-${mk}`, kind: "ocupacao", workId: row.workId, competence: mk,
+          name: `${cfg.label || "Adicional por ocupação"} · ${m.label}`, category: "Adicional por ocupação", supplier: cfg.payee || "",
+          station: row.stationName || row.station, workName: row.workName, due, dueDay, amount: n0(cfg.amount),
+          status: m.paidAt ? "paid" : overdue ? "overdue" : "pending", statusLabel: m.paidAt ? "Pago" : overdue ? "Vencido" : m.provisional ? "Previsto (mês em andamento)" : "A pagar",
+          paidAt: m.paidAt, source: `Ocupação acima de ${fmtPctPlain(cfg.threshold)}` });
+      });
+    });
+    return byMonth;
+  }
+  const occupancyFeePayments = (mk, pre) => ((pre || occupancyFeePaymentsByMonth()).get(mk) || []).slice();
+  // Para Parâmetros: configuração e ocupação mês a mês.
+  function occupancyFee(workId, station) {
+    fv2Ensure();
+    const row = FV2.rows.find(r => String(r.workId) === String(workId) && (r.stationName || r.station) === station) || FV2.rows.find(r => String(r.workId) === String(workId));
+    const cfg = row && occupancyFeeConfig(row);
+    return cfg ? { config: JSON.parse(JSON.stringify(cfg)), months: fv2RowMonths(row, ON()).map(mk => occupancyFeeMonth(row, mk)) } : null;
+  }
+  // Fim do custo condicionado à ocupação
   const areaPayments = (mk, pre) => ((pre || areaPaymentsByMonth()).get(mk) || []).slice();
 
   // Vencimentos das faturas de energia (Copel e arrendamento) no mês de pagamento.
@@ -3538,7 +3594,7 @@
     const out = [];
     const seen = new Set();
     let pre = null;
-    try { pre = { area: areaPaymentsByMonth(), energy: energyPaymentsByMonth() }; } catch (_) {}
+    try { pre = { area: areaPaymentsByMonth(), energy: energyPaymentsByMonth(), occupancy: occupancyFeePaymentsByMonth() }; } catch (_) {}
     months.forEach(mk => {
       let list = [];
       try { list = payments(mk, pre).list; } catch (_) { return; }
@@ -3564,7 +3620,7 @@
     return { list: out, total: out.reduce((s, p) => s + p.amount, 0) };
   }
 
-  window.UBY_MOTOR_API = { energyReimbursement, energyReceivables, recarregar, onHistoryUpdated, withUntil, alerts, paidBills, allBills, places, placeView, revenuePerKw, stationRevenuePerKw, waitForReady, energyInvoices, areaAccount, clubData, clubParseSheet, clubSyncForm, loadFull, status, months, monthName, command, companyResults, dayTracking, stations, stationDetail, works, usage, networkConfig,
+  window.UBY_MOTOR_API = { occupancyFee, energyReimbursement, energyReceivables, recarregar, onHistoryUpdated, withUntil, alerts, paidBills, allBills, places, placeView, revenuePerKw, stationRevenuePerKw, waitForReady, energyInvoices, areaAccount, clubData, clubParseSheet, clubSyncForm, loadFull, status, months, monthName, command, companyResults, dayTracking, stations, stationDetail, works, usage, networkConfig,
     financeStations, stationFinance, destinations, financeReports,
     finance, financeMonths, investorDistribution, matrix, payments, financeDocuments, openFinanceDocument,
     customerRegistry, clientIntelligence, clientRanking, customerWatch, clientTrends, newClients, customerDirectory, customerProfile, compare, compareOptions, pricingBase, club, financeV2, financeV2Parity, financeV2Impact,
