@@ -73,7 +73,7 @@
   }
   const header = (title, sub, status) => `<div class="top"><div><div class="brand">UBY <b>Recharge</b> · Relatório</div><h1>${esc(title)}</h1><div class="sub">${sub}</div></div>
     ${status === "pago" || status === "aprovado" ? `<span class="badge">${status === "pago" ? "Pago" : "Aprovado"}</span>` : ""}</div>`;
-  const foot = () => `<div class="foot">Gerado em ${now()} pela Nova Plataforma UBY · motor financeiro v2 (regras auditadas em 26/09/2026). Valores em reais.</div>`;
+  const foot = () => `<div class="foot">Gerado em ${now()} pela plataforma UBY Recharge · motor financeiro v2 (regras auditadas em 26/09/2026). Valores em reais.</div>`;
   const kpi = (label, value, small = "", hl = false) => `<div class="kpi ${hl ? "hl" : ""}"><b>${value}</b><span>${esc(label)}</span>${small ? `<small>${small}</small>` : ""}</div>`;
   const row = (label, value, cls = "", note = "") => `<tr class="${cls}"><td>${label}${note ? `<div class="sub">${esc(note)}</div>` : ""}</td><td class="n">${signed(value)}</td></tr>`;
 

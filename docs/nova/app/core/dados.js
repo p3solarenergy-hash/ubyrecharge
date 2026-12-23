@@ -149,7 +149,7 @@
   // NOVA PLATAFORMA: enquanto a validacao local nao terminar, nenhuma escrita
   // chega ao Supabase de producao. Leituras e login continuam normais.
   function readOnlyError(action) {
-    const error = new Error(`Modo somente leitura: "${action}" bloqueado na Nova Plataforma local. Gravação liberada só na tela própria (importar, parâmetros, obras, clube ou backups).`);
+    const error = new Error(`Modo somente leitura: "${action}" bloqueado nesta cópia local. Gravação liberada só na tela própria (importar, parâmetros, obras, clube ou backups).`);
     error.code = "UBY_READ_ONLY";
     console.warn("[UBY somente leitura]", action);
     return error;
