@@ -120,6 +120,14 @@
     return { details, actual: details.reduce((s, d) => s + num(d.actual), 0), planned: details.reduce((s, d) => s + num(d.planned), 0) };
   }
 
+  // Custo condicionado à ocupação do mês: passou do limite (maior, não igual), o valor fixo entra na competência.
+  // Mês já pago continua no resultado, mesmo que a ocupação seja recalculada ou a regra desligada depois.
+  function occupancyFeeDue(fee, mk, pct) {
+    if (fee?.paid?.[mk]) return true;
+    if (!fee || fee.enabled === false || !(num(fee.amount) > 0) || !/^\d{4}-\d{2}$/.test(fee.from || "") || mk < fee.from) return false;
+    return num(pct) > num(fee.threshold);
+  }
+
   function energyComposition(cfg) {
     const mode = cfg.energyBillingMode === "copel_lease" ? "copel_lease" : "copel";
     const copelCost = pos(cfg.energyCopelAmount);
@@ -586,5 +594,5 @@
       totals: { preTax: sum("preTax"), taxes: sum("taxes"), taxesTotal: sum("taxesTotal"), taxesApplied: sum("taxesApplied"), taxBase: sum("taxBase"), result: sum("result"), distributable: sum("distributable"), investorPool: sum("investorPool"), founderPool: sum("founderPool"), developerFee: sum("developerFee"), legalReserve: sum("legalReserve"), expansionReserve: sum("expansionReserve"), carryOut: carry } };
   }
 
-  global.UBY_FINANCE_CORE = Object.freeze({ FIXES, FIXES_ON, FIXES_OFF, computeMonth, aggregate, network, allocate, evaluateRules, energyComposition, energyInvoiceMonths, ECR, ecrRate, raioChargeFees, raioPayDay, RAIO_RULES, ADDITIVE });
+  global.UBY_FINANCE_CORE = Object.freeze({ FIXES, FIXES_ON, FIXES_OFF, computeMonth, aggregate, network, allocate, evaluateRules, occupancyFeeDue, energyComposition, energyInvoiceMonths, ECR, ecrRate, raioChargeFees, raioPayDay, RAIO_RULES, ADDITIVE });
 })(typeof window !== "undefined" ? window : globalThis);

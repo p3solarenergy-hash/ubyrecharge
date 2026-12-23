@@ -464,6 +464,7 @@
     const key = encodeURIComponent(`${b.workId || ""}|${b.station || ""}`);
     if (b.kind === "energia") return `#/parametros/energia/${key}/${encodeURIComponent(`inv:${b.invoiceId}`)}`;
     if (b.kind === "area") return `#/parametros/area/${key}`;
+    if (b.kind === "ocupacao") return `#/parametros/carregador/${key}/${encodeURIComponent("sec:ocupacao")}`;
     const id = b.billId || b.id;
     if (b.source === "Pagamento programado") return `#/parametros/programados/-/${encodeURIComponent(`pay:${id}`)}/${mk}`;
     return `#/parametros/matriz/-/${encodeURIComponent(`cost:${id}`)}/${mk}`;
