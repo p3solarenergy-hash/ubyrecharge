@@ -1,5 +1,5 @@
 /* Gerador de relatórios — Gestão e governança.
-   Camada 1: unificado da operação (rede e cotistas). Camada 2: individual por carregador.
+   Camada 1: unificado da operação (só o resultado da rede). Camada 2: individual por carregador.
    Mais extratos dos cotistas. Prévia na própria tela; abrir em outra aba / imprimir / PDF. */
 (function () {
   "use strict";
@@ -7,7 +7,7 @@
   const ui = { kind: "unificado", month: "", station: "", investor: "", includeOutside: false, html: "" };
 
   const TYPES = [
-    ["unificado", "Unificado da operação", "Rede inteira: operação por carregador, DRE, impostos, reservas, compensação de prejuízo e repasse de cada cotista."],
+    ["unificado", "Unificado da operação", "Rede inteira: operação por carregador, DRE, impostos, fundo de reserva e compensação de prejuízo. Não mostra cotistas: o de cada um sai no extrato individual."],
     ["carregador", "Individual por carregador", "Um ponto: operação, resultado detalhado (energia, custos, matriz, gestão, área) e destinação conforme o modelo — UBY, parceiro, só gestão ou sociedade."],
     ["area", "Prestação de contas à área", "Para o dono do local: reembolso da energia (kWh vendidos × tarifa, quando o ponto usa a energia do local), participação sobre o faturamento, acumulado e linha do tempo."],
     ["reembolso", "Cobrança de reembolso de energia", "Para quem usa o medidor do carregador (ex.: lava car): kWh reembolsados × tarifa da Copel do mês, em uma página simples para enviar e cobrar."],
@@ -33,7 +33,7 @@
 
     target.innerHTML = `
       <div class="hero"><div><p class="eyebrow">Gestão e governança</p><h1>Gerador de relatórios</h1>
-        <p class="lead">Relatórios oficiais a partir do motor financeiro auditado: o unificado da operação para a rede e os cotistas, e o individual de cada carregador para acompanhar o ponto ou prestar contas ao parceiro e à área.</p></div>
+        <p class="lead">Relatórios oficiais a partir do motor financeiro auditado: o unificado com o resultado da operação, o extrato individual de cada cotista e o individual de cada carregador para acompanhar o ponto ou prestar contas ao parceiro e à área.</p></div>
         <div class="callout"><strong>Prévia para aprovação</strong><small>Os relatórios saem marcados como prévia até a competência ser aprovada/paga em <a href="#/parametros/fechamento">Fechamento do mês</a>. Lance os impostos em <a href="#/parametros/cotas">Cotas e impostos</a> antes dos repasses. As versões finais publicadas ficam em <a href="#/arquivo">Documentos publicados</a>.</small></div></div>
       <section class="section"><div class="section-head"><div><p class="kicker">1 · Tipo</p><h2>Qual relatório você precisa?</h2></div></div>
         <div class="rep-types" id="repKind">${TYPES.map(([v, l, d]) => `<button type="button" data-v="${v}" class="rep-type ${ui.kind === v ? "on" : ""}" aria-pressed="${ui.kind === v}"><strong>${esc(l)}</strong><small>${esc(d)}</small></button>`).join("")}</div>

@@ -1887,7 +1887,8 @@
       dados: { status: m.status, approvedAt: m.approvedAt, approvedBy: m.approvedBy, paidAt: m.paidAt, snapshot: snap } });
     published.push("fechamento");
     const policy = w.loadNetworkDistribution();
-    for (const i of (policy.investors || []).filter(x => x.email && x.eligibleFrom <= mk)) {
+    // Cota vinculada a carregador ainda sem operação não recebe, então também não tem extrato do mês.
+    for (const i of w.applyInvestorOperationStart(policy.investors || []).filter(x => x.email && x.eligibleFrom <= mk)) {
       await w.UBY_SUPABASE.publishDocument({ tipo: "cotista", competencia: mk, titulo: `Extrato ${i.name} · ${label}`, destinatarioEmail: i.email, destinatarioNome: i.name,
         html: UBY.reports.build("cotista", { name: i.name }), dados: { quotas: i.quotas, value: (snap?.investors || []).find(x => x.name === i.name)?.value ?? null } });
       published.push(i.name);

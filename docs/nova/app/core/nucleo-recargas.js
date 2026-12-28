@@ -3521,7 +3521,10 @@ function investorOperationMonth(station) {
   if (!station) return '';
   try {
     const key = normalizeStationForCompare(station);
-    const row = getUbyChargerRows(getGeneralUnitData()).find(r => normalizeStationForCompare(r.station || r.stationName || r.workName || '') === key);
+    const rows = getUbyChargerRows(getGeneralUnitData());
+    // Também aceita o nome da obra (ex.: POSTO ARAGUAIA): antes de operar, o nome da estação na operadora ainda não existe.
+    const row = rows.find(r => normalizeStationForCompare(r.station || r.stationName || r.workName || '') === key)
+      || rows.find(r => normalizeStationForCompare(r.workName || '') === key);
     if (!row) return '';
     const start = operationStartForCharges(row.charges || [], { ...row, stationName: row.station || row.stationName });
     if (!start || Number.isNaN(start.getTime())) return '';

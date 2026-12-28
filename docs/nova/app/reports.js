@@ -1,7 +1,8 @@
 /*
   Gerador de relatórios — números do motor financeiro v2 (oficiais da nova).
   Duas camadas:
-    • Unificado da operação: rede inteira, todos os carregadores e cotistas (mês ou acumulado).
+    • Unificado da operação: rede inteira, todos os carregadores, só o resultado da operação (mês ou acumulado).
+      Sem cotista nem valor por cota: isso vai no extrato individual de cada um (usuário, 28/12/2026).
     • Individual por carregador: operação, resultado e destinação conforme o modelo do ponto.
   Mais o extrato do cotista. Tudo só leitura; a página sai pronta para imprimir/PDF.
 
@@ -16,15 +17,6 @@
   const signed = v => `${v < 0 ? "−" : ""}${fmt.brl(Math.abs(v || 0))}`;
   const monthName = mk => (mk ? UBY.state.api.monthName(mk) : "Acumulado");
   const n = v => Number(v || 0);
-  // Modo apresentação: "Amanda Bufalo" → "A.B."; nome de uma palavra só (ex.: R.EBP) fica como está.
-  const initials = name => {
-    const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
-    if (parts.length < 2) return parts[0] || "";
-    // Já é sigla (com ponto ou toda maiúscula, ex.: "R.EBP 11ª Cota"): mostra a sigla, não "R.ª.C.".
-    if (/\./.test(parts[0]) || /^\p{Lu}{2,}$/u.test(parts[0])) return parts[0];
-    return parts.map(p => p.replace(/[^\p{L}]/gu, "").charAt(0).toUpperCase()).filter(Boolean).join(".") + ".";
-  };
-
   const CSS = `
     *{box-sizing:border-box} body{margin:0;background:#eef1ec;font-family:Inter,Arial,sans-serif;color:#1d2a22;font-size:12.5px}
     .page{max-width:900px;margin:24px auto;background:#fff;border-radius:14px;padding:34px 38px;box-shadow:0 10px 30px rgba(0,0,0,.08)}
@@ -77,19 +69,6 @@
   const kpi = (label, value, small = "", hl = false) => `<div class="kpi ${hl ? "hl" : ""}"><b>${value}</b><span>${esc(label)}</span>${small ? `<small>${small}</small>` : ""}</div>`;
   const row = (label, value, cls = "", note = "") => `<tr class="${cls}"><td>${label}${note ? `<div class="sub">${esc(note)}</div>` : ""}</td><td class="n">${signed(value)}</td></tr>`;
 
-  // Mesmos grupos do Financeiro: rodada 1 (investidores), rodada 1 (REBP), cotas 11+ e a taxa da desenvolvedora.
-  function repasseGroups(list, inv, fee) {
-    if (!list.some(i => i.founder || i.newQuota)) return [{ rows: list }];
-    const round1 = list.filter(i => !i.founder && !i.newQuota), founders = list.filter(i => i.founder);
-    const later = list.filter(i => i.newQuota && !i.founder);
-    return [
-      { head: true, title: "Rodada 1 · investidores", note: "valor cheio por cota" }, { rows: round1 },
-      ...(founders.length ? [{ head: true, sep: true, title: "Rodada 1 · REBP", note: "cotas da REBP na rodada 1, valor cheio por cota" }, { rows: founders }] : []),
-      ...(later.length ? [{ head: true, sep: true, title: "Cotas 11 em diante", note: `cada cota recebe ${fmt.pct1(100 - inv.founderPct)} do valor por cota; ${fmt.pct1(inv.founderPct)} vão para a taxa da desenvolvedora` }, { rows: later },
-        { head: true, sep: true, title: "Taxa da desenvolvedora", note: `${fmt.pct1(inv.founderPct)} do que recebem as cotas 11 em diante, pagos à REBP` }, { fee: { value: fee } }] : [])
-    ];
-  }
-
   // ---------------------------------------------------------------- unificado
   function pageUnificado(mk, until) {
     const acc = !mk;
@@ -101,18 +80,16 @@
     const m = idx >= 0 ? inv.months[idx] : null;
     const units = cmd.units || [];
     const sessions = units.reduce((s, u) => s + n(u.sessions), 0), energy = units.reduce((s, u) => s + n(u.energy), 0);
-    const cotistas = acc ? inv.investors.map(i => ({ ...i, value: i.due })) : inv.investors.map(i => ({ ...i, value: idx >= 0 ? i.allocations[idx] || 0 : 0 })).filter(i => i.eligibleFrom <= mk);
-    const devFee = acc ? n(inv.developerFee) : n(m?.developerFee);
     const monthsRows = inv.months.filter(x => acc || x.key === mk);
     const status = acc ? "pendente" : (m?.status || "pendente");
     const approval = !acc && m?.approvedAt ? ` · aprovado em ${fmt.dt(m.approvedAt)}${m.approvedBy ? ` por ${esc(m.approvedBy)}` : ""}${m.paidAt ? ` · pago em ${fmt.date(m.paidAt + "T12:00:00")}` : ""}` : "";
-    return `${header(`Relatório unificado da operação · ${capped ? `consolidado do início até o fechamento de ${monthName(until)}` : monthName(mk)}`,`${d.ownedCount} ativo(s) UBY e ${d.partnerCount} parceiro(s) com royalty · ${inv.investors.length} cotista(s) · ${esc(p.roundLabel || "")}${acc ? ` · ${inv.months.length} competência(s) de distribuição` : ""}${approval}`, status)}
+    return `${header(`Relatório unificado da operação · ${capped ? `consolidado do início até o fechamento de ${monthName(until)}` : monthName(mk)}`,`${d.ownedCount} ativo(s) UBY e ${d.partnerCount} parceiro(s) com royalty${acc ? ` · ${inv.months.length} competência(s) de distribuição` : ""}${approval}`, status)}
       <div class="kpis k5">
         <div class="kpi big"><b>${fmt.brl(d.networkRevenue)}</b><span>Faturamento bruto</span><small>${fmt.int(sessions)} recargas · ${fmt.kwh0(energy)}</small></div>
         ${kpi("Recebido pela UBY", fmt.brl(d.networkRevenue - d.platform - d.management - (d.areaAtSource || 0) + d.royalties), d.areaAtSource ? "após plataforma, P3 e área paga na origem, mais royalties" : "após plataforma e P3, mais royalties")}
         ${kpi("Resultado após impostos", signed(d.networkResult), d.taxesTotal ? `impostos do período ${fmt.brl(d.taxesTotal)}` : "sem imposto lançado")}
         ${kpi("Fundo de reserva", fmt.brl(d.reserve), `${fmt.pct1(p.expansionReservePct)} do lucro líquido`)}
-        ${kpi("Pool dos cotistas", fmt.brl(d.investorPool), acc ? "soma das competências" : `${fmt.brl(m?.perQuota || 0)} por cota`, true)}
+        ${kpi("Resultado a distribuir", fmt.brl(d.investorPool), acc ? "soma das competências" : "após o fundo de reserva", true)}
       </div>
       <h2>Operação por carregador</h2>
       <table><thead><tr><th>Carregador</th><th>Modelo</th><th class="n">Recargas</th><th class="n">Clientes</th><th class="n">Energia</th><th class="n">Faturamento</th><th class="n">Ocupação</th></tr></thead><tbody>
@@ -142,22 +119,17 @@
         ${!acc && m && m.carryIn < 0 ? row("Compensação de prejuízo de meses anteriores", m.carryIn, "s") : ""}
         ${row("Resultado distribuível", d.distributable || 0)}
         ${row(`Fundo de reserva (${fmt.pct1(p.expansionReservePct)} do lucro líquido)`, -d.expansionReserve)}
-        ${row(`Pool dos cotistas (${fmt.pct1(p.investorPct)} após o fundo de reserva)`, d.investorPool, "t")}
+        ${row(`Resultado a distribuir (${n(p.investorPct) === 100 ? "" : `${fmt.pct1(p.investorPct)} `}após o fundo de reserva)`, d.investorPool, "t")}
       </tbody></table>
       <h2>Resultado por carregador</h2>
       <table><thead><tr><th>Carregador</th><th>Modelo</th><th class="n">Faturamento</th><th class="n">Custos</th><th class="n">Resultado</th><th class="n">Margem</th></tr></thead><tbody>
         ${f.rows.map(s => `<tr><td>${esc(s.station)}</td><td>${esc(s.modelLabel)}</td><td class="n">${fmt.brl(s.revenue)}</td><td class="n">${s.partner ? "—" : fmt.brl(s.totalOperatingCost)}</td><td class="n">${s.partner ? `${fmt.brl(s.ubyRoyalty)}<div class="sub">royalty UBY</div>` : signed(s.operationNet)}</td><td class="n">${s.partner ? "—" : fmt.pct1(s.operationMargin)}</td></tr>`).join("") || `<tr><td colspan="6">Sem carregadores no período.</td></tr>`}
       </tbody></table>
       <h2>${acc ? "Evolução por competência" : "Competência"}</h2>
-      <table><thead><tr><th>Competência</th><th class="n">Antes dos impostos</th><th class="n">Impostos</th><th class="n">Resultado</th><th class="n">Prejuízo compensado</th><th class="n">Pool cotistas</th><th class="n">Cotas</th><th class="n">Por cota</th><th class="n">Taxa desenvolvedora</th><th>Situação</th></tr></thead><tbody>
-        ${monthsRows.map(x => `<tr><td>${esc(x.label)}</td><td class="n">${signed(x.preTax ?? x.result)}</td><td class="n">${x.taxes ? fmt.brl(x.taxes) : "—"}</td><td class="n">${signed(x.result)}</td><td class="n">${x.carryIn < 0 ? signed(x.carryIn) : "—"}</td><td class="n">${fmt.brl(x.investorPool)}</td><td class="n">${x.eligibleQuotas}</td><td class="n">${fmt.brl(x.perQuota)}</td><td class="n">${x.newQuotas ? `${fmt.brl(x.developerFee)} (${fmt.pct1(x.founderPct)} de ${x.newQuotas} cota(s) 11+)` : "—"}</td><td>${esc(x.status)}</td></tr>`).join("") || `<tr><td colspan="10">Competência fora do período de distribuição (a partir de ${esc(monthName(inv.distributionStartMonth))}).</td></tr>`}
+      <table><thead><tr><th>Competência</th><th class="n">Antes dos impostos</th><th class="n">Impostos</th><th class="n">Resultado</th><th class="n">Prejuízo compensado</th><th class="n">A distribuir</th><th>Situação</th></tr></thead><tbody>
+        ${monthsRows.map(x => `<tr><td>${esc(x.label)}</td><td class="n">${signed(x.preTax ?? x.result)}</td><td class="n">${x.taxes ? fmt.brl(x.taxes) : "—"}</td><td class="n">${signed(x.result)}</td><td class="n">${x.carryIn < 0 ? signed(x.carryIn) : "—"}</td><td class="n">${fmt.brl(x.investorPool)}</td><td>${esc(x.status)}</td></tr>`).join("") || `<tr><td colspan="7">Competência fora do período de distribuição (a partir de ${esc(monthName(inv.distributionStartMonth))}).</td></tr>`}
       </tbody></table>
-      <h2>Repasse por cotista</h2>
-      <table><thead><tr><th>Cotista</th><th class="n">Cotas</th><th class="n">Valor da cota</th><th class="n">Investido</th>${acc ? `<th class="n">Retorno acum.</th>` : `<th class="n">Por cota</th>`}<th class="n">${acc ? "Total a receber" : "Repasse do mês"}</th></tr></thead><tbody>
-        ${repasseGroups(cotistas, inv, devFee).map(g => g.head ? `<tr class="g"><td colspan="6" style="${g.sep ? "border-top:2px dashed #68746b;" : ""}">${esc(g.title)}<div class="sub">${esc(g.note)}</div></td></tr>` : g.fee ? `<tr><td>REBP<div class="sub">taxa da desenvolvedora</div></td><td class="n">—</td><td class="n">—</td><td class="n">—</td><td class="n">${fmt.pct1(inv.founderPct)} das cotas 11+</td><td class="n"><strong>${fmt.brl(g.fee.value)}</strong></td></tr>` : g.rows.map(i => `<tr><td>${esc(initials(i.name))}</td><td class="n">${i.quotas}</td><td class="n">${fmt.brl(i.quotaValue)}</td><td class="n">${fmt.brl(i.investment)}</td><td class="n">${acc ? fmt.pct(i.returnRate * 100) : fmt.brl(i.newQuota && !i.founder && m?.newQuotas ? m.perNewQuota : m?.perQuota || 0)}</td><td class="n"><strong>${fmt.brl(i.value)}</strong></td></tr>`).join("")).join("") || `<tr><td colspan="6">Nenhum cotista habilitado.</td></tr>`}
-        <tr class="t"><td>Total</td><td class="n">${cotistas.reduce((s, i) => s + n(i.quotas), 0)}</td><td></td><td class="n">${fmt.brl(cotistas.reduce((s, i) => s + n(i.investment), 0))}</td><td></td><td class="n">${fmt.brl(cotistas.reduce((s, i) => s + n(i.value), 0) + devFee)}</td></tr>
-      </tbody></table>
-      <div class="note">Cada competência é dividida somente entre as cotas habilitadas no primeiro dia do mês.${inv.investors.some(i => i.founder) ? ` Da cota 11 em diante, ${fmt.pct1(inv.founderPct)} do que cada cota recebe vão para a REBP como taxa da desenvolvedora (linha à parte); as 10 cotas da rodada 1 recebem o valor cheio.` : ""} O lucro só é distribuído depois de cobrir prejuízos de meses anteriores. Carregadores só de gestão P3 ficam fora do resultado da UBY; parceiros entram apenas pelo royalty. </div>
+      <div class="note">O lucro só é distribuído depois de cobrir prejuízos de meses anteriores. Carregadores só de gestão P3 ficam fora do resultado da UBY; parceiros entram apenas pelo royalty.</div>
       <div class="sign"><div>Responsável financeiro · UBY Recharge</div><div>Aprovação</div></div>${foot()}`;
   }
 
@@ -259,7 +231,7 @@
     if (!i) return `${header("Extrato do cotista", "Cotista não encontrado.", "pendente")}${foot()}`;
     const rows = inv.months.map((m, k) => ({ m, value: i.allocations[k] || 0 })).filter(r => r.m.key >= i.eligibleFrom);
     const kindNote = i.newQuota ? ` · cota 11+: ${fmt.pct1(100 - inv.founderPct)} do valor por cota` : "";
-    return `${header(`Extrato do cotista · ${i.name}`, `${i.quotas} cota(s) a ${fmt.brl(i.quotaValue)} · investido ${fmt.brl(i.investment)} · ${i.waitingOperation ? "aguardando início da operação de "+esc(i.linkedStation) : "habilitado desde "+esc(monthName(i.eligibleFrom))}${kindNote}`, i.status)}
+    return `${header(`Extrato do cotista · ${i.name}`, `${i.quotas} cota(s) a ${fmt.brl(i.quotaValue)} · investido ${fmt.brl(i.investment)} · ${i.waitingOperation ? "aguardando início da operação de "+esc(i.linkedStation) : "habilitado desde "+esc(monthName(i.eligibleFrom))}${kindNote}`, i.waitingOperation ? "pendente" : i.status)}
       <div class="kpis">
         ${kpi("Investido", fmt.brl(i.investment))}${kpi("Total a receber", fmt.brl(i.due), "", true)}
         ${kpi("Retorno acumulado", fmt.pct(i.returnRate * 100))}${kpi("Retorno anualizado", i.annualized ? fmt.pct(i.annualized * 100) : "—")}
