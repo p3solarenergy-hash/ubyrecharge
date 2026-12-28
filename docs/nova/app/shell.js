@@ -687,9 +687,8 @@
     const chip = document.querySelector(".brand .chip");
     if (chip) {
       const local = /^(127\.0\.0\.1|localhost|\[::1\])$/.test(location.hostname);
-      const prod = /(^|\.)ubyrecharge\.net\.br$/.test(location.hostname);
-      chip.textContent = local ? "LOCAL" : "NOVA";
-      chip.hidden = prod;
+      chip.textContent = "LOCAL";
+      chip.hidden = !local;
     }
     let savedTheme = "light";
     try { savedTheme = localStorage.getItem(THEME_KEY) || "light"; } catch (_) {}
