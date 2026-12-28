@@ -1381,6 +1381,21 @@
     return payload.length;
   }
 
+  // Completa só telefone e CPF de clientes que já existem: a linha leva apenas essas colunas, então
+  // nome, acumulados, origem e o resto ficam como estão no banco.
+  async function completeRechargeCustomers(patches = []) {
+    const sb = client();
+    if (!sb) throw new Error("Supabase ainda nao configurado.");
+    if (!(await currentUser())) throw new Error("Entre no Supabase antes de salvar clientes.");
+    const now = new Date().toISOString();
+    const payload = patches.map(p => ({ customer_key: p.customer_key, phone: p.phone, raw_data: p.raw_data, updated_at: now }));
+    for (let index = 0; index < payload.length; index += 200) {
+      const { error } = await sb.from("recharge_customers").upsert(payload.slice(index, index + 200), { onConflict: "customer_key" });
+      if (error) throw error;
+    }
+    return payload.length;
+  }
+
   function normalizeFinanceReportRow(row) {
     if (!row) return null;
     return {
@@ -1745,6 +1760,7 @@
     loadRechargeDailySummaries,
     loadRechargeCustomers,
     upsertRechargeCustomers,
+    completeRechargeCustomers,
     loadFinanceReports,
     saveFinanceReport,
     deleteFinanceReport

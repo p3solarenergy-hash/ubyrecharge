@@ -683,7 +683,7 @@
           </div>
         </section>
         <section class="section" style="margin:0">
-          <div class="section-head"><div><p class="kicker">Clientes</p><h2>Cadastro de clientes</h2><p>Automático: todo motorista que aparece nas recargas importadas (Spott, Move, Raio) já entra no cadastro, e no fim do dia a importação automática confere todas as obras. O botão abaixo é só para forçar agora. A planilha de clientes da Spott é opcional, só para completar CPF/telefone. Só clientes novos entram; os existentes ficam preservados.</p></div></div>
+          <div class="section-head"><div><p class="kicker">Clientes</p><h2>Cadastro de clientes</h2><p>Automático: todo motorista que aparece nas recargas importadas (Spott, Move, Raio) já entra no cadastro, e no fim do dia a importação automática confere todas as obras. O botão abaixo é só para forçar agora. A planilha de clientes da Spott (Motoristas › Baixar dados) traz telefone e CPF: completa o que falta em quem já está no cadastro, sem trocar o que já existe.</p></div></div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
             <button class="btn" id="cliFromCharges">Cadastrar clientes de todas as recargas já importadas</button>
             <small id="cliFromChargesState" style="color:var(--uby-muted)"></small>

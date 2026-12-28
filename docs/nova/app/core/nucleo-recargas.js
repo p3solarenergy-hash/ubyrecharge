@@ -5705,6 +5705,40 @@ function mergeCustomerRegistry(incoming = [], source = 'importacao manual') {
   return { payload, added, retained };
 }
 
+// Planilha de clientes da Spott: completa telefone e CPF VAZIOS de quem ja esta no cadastro (quem entra
+// pelas recargas vem sem telefone). Recebe as linhas do banco e as linhas cruas da planilha e devolve so
+// o que muda. Casa por e-mail ou CPF, nunca por telefone: familiares usam o mesmo numero em contas diferentes.
+function customerRegistryContactPatches(cloudRows = [], incoming = []) {
+  const byEmail = new Map(), byCpf = new Map();
+  const put = (map, key, contact) => {
+    if (!key) return;
+    const known = map.get(key) || { phone: '', phoneDisplay: '', cpf: '' };
+    if (!known.phone) { known.phone = contact.phone; known.phoneDisplay = contact.phoneDisplay; }
+    known.cpf = known.cpf || contact.cpf;
+    map.set(key, known);
+  };
+  (Array.isArray(incoming) ? incoming : []).forEach(row => {
+    const phone = normalizePhone(row.phone);
+    const cpf = safeText(row.cpf).replace(/\D/g, '');
+    const contact = { phone: phone.length >= 10 ? phone : '', phoneDisplay: safeText(row.phoneDisplay).trim() || phone, cpf: cpf.length >= 11 ? cpf : '' };
+    put(byEmail, safeText(row.email).trim().toLowerCase(), contact);
+    put(byCpf, contact.cpf, contact);
+  });
+  return (Array.isArray(cloudRows) ? cloudRows : []).map(row => {
+    const raw = row.raw_data || {};
+    const cpf = safeText(raw.cpf).replace(/\D/g, '');
+    const matches = [byEmail.get(safeText(row.email).trim().toLowerCase()), byCpf.get(cpf)].filter(Boolean);
+    const withPhone = normalizePhone(row.phone) ? null : matches.find(m => m.phone);
+    const newCpf = cpf ? '' : (matches.find(m => m.cpf)?.cpf || '');
+    if (!withPhone && !newCpf) return null;
+    return {
+      customer_key: row.customer_key,
+      phone: withPhone ? withPhone.phone : row.phone || '',
+      raw_data: { ...raw, ...(withPhone ? { phone: withPhone.phone, phoneDisplay: withPhone.phoneDisplay } : {}), ...(newCpf ? { cpf: newCpf } : {}) }
+    };
+  }).filter(Boolean);
+}
+
 async function saveCustomerRegistryCloud(payload) {
   if (!window.UBY_SUPABASE?.upsertRechargeCustomers) return false;
   await window.UBY_SUPABASE.upsertRechargeCustomers(payload?.rows || []);
@@ -7001,6 +7035,7 @@ window.UBY_NUCLEO = {
   customerRegistryNumber,
   customerRegistryRow,
   customerRegistryRowsFromCharges,
+  customerRegistryContactPatches,
   customerRegistryRowsFromCloud,
   customerRegistryRowsFromSheet,
   customerRegistryStore,

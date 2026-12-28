@@ -175,10 +175,12 @@
   async function clientes(files = []) {
     if (!files.length) return "";
     return gravar(async () => {
+      let noBanco = [];
       try {
         const official = await N.readCustomerRegistryCloud();
         if (!official) throw new Error("Base oficial indisponivel. Nenhum arquivo foi importado para evitar duplicidade.");
         N.writeJson(N.CUSTOMER_REGISTRY_LOCAL_KEY, { rows: N.customerRegistryRowsFromCloud(official.rows), total: official.total, updatedAt: new Date().toISOString(), source: "Supabase conferido antes da importacao" });
+        noBanco = official.rows;
       } catch (err) { return `Importação não executada: ${err.message}`; }
       const imported = [];
       for (const file of files) {
@@ -194,10 +196,13 @@
       }
       const consolidated = N.consolidateCustomerRegistryRows(imported);
       const merged = N.mergeCustomerRegistry(consolidated, files.map(f => f.name).join(", "));
+      // Quem já existe recebe só o telefone e o CPF que faltavam (28/12/2026).
+      const completar = N.customerRegistryContactPatches(noBanco, imported);
       try {
         if (merged.added.length) await N.saveCustomerRegistryCloud({ rows: merged.added });
+        if (completar.length) await window.UBY_SUPABASE.completeRechargeCustomers(completar);
         const confirmed = await N.confirmCustomerRegistryCloud(merged.added);
-        return `${imported.length} linha(s) lidas: ${merged.added.length} cliente(s) novo(s), ${merged.retained.length} já existente(s) preservado(s). Base oficial: ${confirmed.total} cliente(s).`;
+        return `${imported.length} linha(s) lidas: ${merged.added.length} cliente(s) novo(s), ${completar.length} completado(s) com telefone ou CPF, ${merged.retained.length} já existente(s) preservado(s). Base oficial: ${confirmed.total} cliente(s).`;
       } catch (err) {
         return `${imported.length} linha(s) lidas: ${merged.added.length} novo(s), ${merged.retained.length} já existente(s) preservado(s). Banco pendente: ${err.message}`;
       }
