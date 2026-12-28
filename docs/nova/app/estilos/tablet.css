@@ -1,0 +1,55 @@
+/* UBY RECHARGE — ajustes para tablet (carregado por último, complementa app/app.css).
+   Deitado: tela de toque de 861 a 1400px. O menu lateral vira gaveta (botão ☰) e devolve a largura ao conteúdo.
+   Em pé: de 600 a 860px. Mantém a barra de abas do celular, com mais cartões por linha.
+   Computador (mouse) e celular não entram nestas regras, fora a primeira, que só evita texto cortado. */
+
+/* Texto que não cabe quebra a linha em vez de ser cortado */
+@media(max-width:1400px){
+  .dt-name{align-items:flex-start}
+  .dt-name strong{white-space:normal;overflow:visible;line-height:1.25}
+  .dt-nums .delta,.dt-strip .delta{flex-wrap:wrap;white-space:normal;overflow:visible}
+  .dt-foot{white-space:normal;overflow:visible}
+  .unit-hub b,.unit-hub small{white-space:normal;overflow:visible}
+  .mini .k,.mini .s{overflow-wrap:break-word}
+}
+
+/* ---------- Tablet deitado ---------- */
+@media(min-width:861px) and (max-width:1400px) and (pointer:coarse){
+  .app-shell{grid-template-columns:minmax(0,1fr)}
+  .sidebar{position:fixed;left:0;top:0;width:300px;height:100dvh;z-index:60;padding-top:calc(20px + env(safe-area-inset-top));padding-bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-100%);visibility:hidden;transition:transform .2s,visibility .2s}
+  body.menu-open .sidebar{transform:none;visibility:visible;box-shadow:0 0 40px rgba(0,0,0,.15)}
+  .menu-backdrop{display:block;position:fixed;inset:0;z-index:55;background:rgba(10,22,40,.45);opacity:0;pointer-events:none;transition:opacity .2s}
+  body.menu-open .menu-backdrop{opacity:1;pointer-events:auto}
+  body.menu-open{overflow:hidden}
+  body.menu-open .app-shell{z-index:61}
+  .nav-item{min-height:44px;font-size:14px}
+  .menu-button{display:inline-grid;place-items:center;flex:none;width:42px;height:40px;padding:0}
+  .topbar{padding:0 20px}
+  #dataStatus{max-width:none}
+  .hub-tabs{padding:6px 20px 0}
+  .content{padding:18px 20px 40px}
+  h1{font-size:26px}
+  .hero{margin-bottom:16px}
+  .section{padding:15px}
+  .kpi{padding:11px 12px}
+  .kpi .v{font-size:clamp(15px,11cqi,19px)}
+  .kpi.big .v{font-size:clamp(16px,12cqi,22px)}
+  .grid.g4:has(> .kpi),.grid.g4:has(> .mini){grid-template-columns:repeat(4,minmax(0,1fr))}
+  /* Comando: DC e AC um embaixo do outro, cada um com a largura toda */
+  .cmd-split{grid-template-columns:minmax(0,1fr)}
+  /* Filtros em botões: rolam de lado em vez de quebrar a palavra dentro do botão */
+  .seg{max-width:100%;overflow-x:auto;scrollbar-width:none}
+  .seg::-webkit-scrollbar{display:none}
+  .seg button{flex:none;height:34px;white-space:nowrap}
+}
+
+/* ---------- Tablet em pé ---------- */
+@media(min-width:600px) and (max-width:860px){
+  h1{font-size:22px}
+  .kpi .v{font-size:clamp(15px,11cqi,18px)}
+  .kpi.big .v{font-size:clamp(15px,12cqi,20px)}
+  .daily-strip.dt-strip,.daily-strip.dt-strip.dt-has-origin{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .grid.g4:has(> .kpi),.grid.g4:has(> .mini){grid-template-columns:repeat(4,minmax(0,1fr))}
+  .unit-hub{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .period-bar .select{width:auto;min-width:260px}
+}
