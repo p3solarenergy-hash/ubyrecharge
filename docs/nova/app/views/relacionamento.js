@@ -96,9 +96,9 @@
     const dis = ui.busy ? "disabled" : "";
     target.innerHTML = `
       <section class="section"><div class="section-head"><div><p class="kicker">Clientes e Clube</p><h2>Relacionamento</h2>
-        <p>Boas-vindas e lembretes saem sozinhos; clientes em risco ou perdidos só saem depois da sua aprovação.</p></div>
+        <p>As boas-vindas ficam sempre ativas. O botão ao lado liga e desliga as outras mensagens automáticas; clientes em risco ou perdidos só saem depois da sua aprovação.</p></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-          <label style="display:flex;gap:6px;align-items:center;font-weight:700"><input type="checkbox" id="rlAuto" ${e.auto.ativo ? "checked" : ""} ${dis}> Mensagens automáticas: ${e.auto.ativo ? "ligado" : "desligado"}</label>
+          <label style="display:flex;gap:6px;align-items:center;font-weight:700"><input type="checkbox" id="rlAuto" ${e.auto.ativo ? "checked" : ""} ${dis}> Outras mensagens automáticas: ${e.auto.ativo ? "ligado" : "desligado"}</label>
           <button class="btn" id="rlAtualizar" type="button" ${dis}>Atualizar</button></div></div>
         ${ui.msg ? `<div class="note" style="margin-bottom:12px;border-color:${ui.msg.ok ? "var(--uby-green, #1f9d55)" : "var(--uby-red)"}">${esc(ui.msg.text)}</div>` : ""}
         ${res.dados_atrasados ? `<p><span class="badge warn">Recargas atrasadas: a rotina não enviou nada hoje</span></p>` : ""}
@@ -137,7 +137,7 @@
     $("#rlAuto").onchange = async ev => {
       const ativo = ev.target.checked;
       if (ativo && !await UBY.confirm({ title: "Ligar as mensagens automáticas?", text: "A partir de agora boas-vindas e lembretes saem sozinhos.", ok: "Ligar" })) { ev.target.checked = false; return; }
-      act(async () => { await api("relac_auto", { ativo }); ui.estado.auto.ativo = ativo; await load(); return ativo ? "Mensagens automáticas ligadas." : "Mensagens automáticas desligadas."; });
+      act(async () => { await api("relac_auto", { ativo }); ui.estado.auto.ativo = ativo; await load(); return ativo ? "Outras mensagens automáticas ligadas." : "Outras mensagens automáticas desligadas. As boas-vindas continuam."; });
     };
     $("#rlAprovar").onclick = () => act(async () => {
       const r = await api("relac_aprovar", { ids: selecionados() });

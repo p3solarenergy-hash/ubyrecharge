@@ -6,8 +6,9 @@
 // (conta o clique); com imagem, envia foto + legenda (send-image).
 // v7: via automática (wa_pegar_proximo_auto, campanhas 'auto-*@AAAA-MM-DD') com prioridade
 // sobre a campanha manual; as duas dividem o mesmo ritmo e têm limites diários próprios.
+// v9 (29/12/2026): boas-vindas têm interruptor próprio (boasvindas_ativo) e saem mesmo com as outras automáticas desligadas.
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
-import { campanhaBase, escolherVia, montarTexto, semTexto } from "./regras.ts";
+import { boasVindasPodem, campanhaBase, escolherVia, montarTexto, semTexto } from "./regras.ts";
 
 const db = createClient(
   Deno.env.get("SUPABASE_URL")!,
@@ -20,10 +21,10 @@ const json = (body: unknown, status = 200) =>
 function agoraBrasilia() {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "America/Sao_Paulo",
-    year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hour12: false,
+    year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false,
   }).formatToParts(new Date());
   const get = (t: string) => parts.find((p) => p.type === t)!.value;
-  return { dia: `${get("year")}-${get("month")}-${get("day")}`, hora: Number(get("hour")) % 24 };
+  return { dia: `${get("year")}-${get("month")}-${get("day")}`, hora: Number(get("hour")) % 24, minuto: Number(get("minute")) };
 }
 
 Deno.serve(async (req) => {
@@ -33,9 +34,9 @@ Deno.serve(async (req) => {
 
   const { data: cfg, error: cfgErr } = await db.from("wa_config").select("*").eq("id", 1).single();
   if (cfgErr || !cfg) return json({ ok: false, motivo: "sem configuração" }, 500);
-  if (!cfg.ativo && !cfg.auto_ativo) return json({ ok: true, motivo: "desligado" });
+  if (!cfg.ativo && !cfg.auto_ativo && !cfg.boasvindas_ativo) return json({ ok: true, motivo: "desligado" });
 
-  const { dia, hora } = agoraBrasilia();
+  const { dia, hora, minuto } = agoraBrasilia();
   if (hora < cfg.hora_inicio || hora >= cfg.hora_fim) return json({ ok: true, motivo: "fora do horário" });
 
   // Limite diário (dia de Brasília). O limite manual soma todas as campanhas manuais do dia:
@@ -48,10 +49,10 @@ Deno.serve(async (req) => {
     .select("id", { count: "exact", head: true })
     .like("campanha", "auto-%").eq("status", "enviado").gte("enviado_em", inicioDia);
   const vias = escolherVia({
-    autoAtivo: !!cfg.auto_ativo, autoHoje: autoHoje ?? 0, autoLimite: cfg.auto_limite_dia,
+    autoAtivo: !!cfg.auto_ativo || boasVindasPodem(!!cfg.boasvindas_ativo, cfg.erros_seguidos ?? 0, hora, minuto, cfg.hora_inicio), autoHoje: autoHoje ?? 0, autoLimite: cfg.auto_limite_dia,
     manualAtivo: !!cfg.ativo, manualHoje: manualHoje ?? 0, manualLimite: cfg.limite_dia,
   });
-  if (!vias.length) return json({ ok: true, motivo: "limite do dia atingido", manualHoje, autoHoje });
+  if (!vias.length) return json({ ok: true, motivo: "nada a enviar agora (limite do dia ou pausa por erros)", manualHoje, autoHoje });
 
   // Intervalo mínimo + um extra aleatório desde o último envio (de qualquer campanha)
   const { data: ultimo } = await db.from("wa_disparos")
@@ -118,7 +119,8 @@ Deno.serve(async (req) => {
     const nomeBase = campanhaBase(c.campanha ?? cfg.campanha);
     const { campo, motivo } = semTexto(via, nomeBase);
     await db.from("wa_disparos").update({ status: "pendente" }).eq("id", c.id);
-    await db.from("wa_config").update({ [campo]: false, updated_at: new Date().toISOString() }).eq("id", 1);
+    // Boas-vindas sem texto só esperam: não desligam as outras automáticas.
+    if (nomeBase !== "auto-boasvindas") await db.from("wa_config").update({ [campo]: false, updated_at: new Date().toISOString() }).eq("id", 1);
     return json({ ok: false, via, motivo }, 500);
   }
 
@@ -143,7 +145,7 @@ Deno.serve(async (req) => {
     enviado_em: status === "enviado" ? new Date().toISOString() : null,
   }).eq("id", c.id);
 
-  // 3 erros seguidos desligam o envio para ninguém insistir num número com problema.
+  // 3 erros seguidos desligam o envio (as boas-vindas passam a uma tentativa por dia) para ninguém insistir num número com problema.
   // Fora disso não regrava os interruptores: o admin pode ter mudado no meio do envio.
   const erros = status === "erro" ? cfg.erros_seguidos + 1 : 0;
   await db.from("wa_config").update({

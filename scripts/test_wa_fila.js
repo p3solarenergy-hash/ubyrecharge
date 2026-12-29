@@ -26,6 +26,9 @@ r = prever({ config: cfg, filaAuto: fila(1, 'auto-x@d'), feitos: [{ enviado_em: 
 assert.equal(r[0].quando, Date.parse('2026-12-22T13:45:30Z'));
 r = prever({ config: cfg, autoHoje: 20, filaAuto: fila(1, 'auto-x@d'), feitos: [] }, Date.parse('2026-12-23T00:30:00Z'));
 assert.equal(r[0].quando, Date.parse('2026-12-23T11:00:00Z'));
+// Outras automáticas desligadas: só as boas-vindas têm previsão.
+r = prever({ config: { ...cfg, auto_ativo: false }, filaAuto: [{ id: 1, campanha: 'auto-risco@d' }, { id: 2, campanha: 'auto-boasvindas@d' }], feitos: [] }, agora);
+assert.deepEqual(r.map(x => [x.id, x.quando === null]), [[2, false], [1, true]]);
 // Limite zero ou horário inválido não trava.
 assert.equal(prever({ config: { ...cfg, auto_limite_dia: 0 }, filaAuto: fila(3, 'a') }, agora).length, 3);
 assert.equal(prever({ config: { ...cfg, hora_fim: 8 }, filaAuto: fila(3, 'a') }, agora)[0].quando, null);
