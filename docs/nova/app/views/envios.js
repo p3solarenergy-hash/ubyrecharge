@@ -107,10 +107,10 @@
     const wpill = w.conectado === true ? `<span class="pill"><span class="dot"></span>WhatsApp conectado</span>`
       : w.conectado === false ? `<span class="pill err"><span class="dot"></span>WhatsApp desconectado</span>` : `<span class="pill warn"><span class="dot"></span>WhatsApp sem resposta</span>`;
     const epill = cfg.ativo ? `<span class="pill"><span class="dot"></span>Campanha manual ligada</span>` : `<span class="pill warn"><span class="dot"></span>Campanha manual pausada</span>`;
-    const au = e.auto, apill = !au ? "" : `<span class="pill ${au.ativo ? "" : "warn"}"><span class="dot"></span>Automáticas ${au.ativo ? "ligadas" : "pausadas"}</span>`;
+    const au = e.auto, apill = !au ? "" : `<span class="pill ${au.ativo ? "" : "warn"}"><span class="dot"></span>${au.ativo ? "Automáticas ligadas" : "Só boas-vindas automáticas"}</span>`;
     return `<section class="section"><div class="section-head"><div><p class="kicker">Clube UBY · WhatsApp</p><h2>Envios WhatsApp</h2>
         <p>Campanha manual: <strong>${esc(ativa?.titulo || cfg.campanha || "nenhuma")}</strong> · ${fmt.int(pendAtiva)} na fila · até ${fmt.int(cfg.limite_dia)} por dia, das ${cfg.hora_inicio}h às ${cfg.hora_fim}h, uma a cada ${Math.round(cfg.intervalo_min_seg / 60)}–${Math.round((cfg.intervalo_min_seg + cfg.intervalo_extra_seg) / 60)} min.</p>
-        ${au ? `<p>Automáticas (boas-vindas, esfriando, risco e perdido): <strong>${fmt.int(au.naFila)} na fila</strong> · ${fmt.int(au.hoje)} de ${fmt.int(au.limite)} enviadas hoje. Liga e desliga em <a href="#/relacionamento">Relacionamento</a>.</p>` : ""}</div>
+        ${au ? `<p>Automáticas (boas-vindas, esfriando, risco e perdido): <strong>${fmt.int(au.naFila)} na fila</strong> · ${fmt.int(au.hoje)} de ${fmt.int(au.limite)} enviadas hoje. As boas-vindas ficam sempre ativas; as outras ligam e desligam em <a href="#/relacionamento">Relacionamento</a>.</p>` : ""}</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${wpill}${apill}${epill}
           ${cfg.ativo ? `<button class="btn" id="waPausar" type="button" ${ui.busy ? "disabled" : ""}>Pausar campanha manual</button>`
             : `<button class="btn primary" id="waLigar" type="button" ${ui.busy || !pendAtiva ? "disabled" : ""} title="${pendAtiva ? "" : "A campanha ativa não tem ninguém na fila"}">Ligar campanha manual</button>`}

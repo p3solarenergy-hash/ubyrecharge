@@ -38,6 +38,12 @@ export function escolherVia(c: EstadoVias): ("auto" | "manual")[] {
   return vias;
 }
 
+// Boas-vindas nunca se desligam sozinhas. Com 3 erros seguidos, tentam só uma vez por dia
+// (minuto 5 da primeira hora); um envio certo zera os erros e o ritmo volta ao normal.
+export function boasVindasPodem(ativo: boolean, erros: number, hora: number, minuto: number, horaInicio: number): boolean {
+  return ativo && (erros < 3 || (hora === horaInicio && minuto === 5));
+}
+
 // Campanha sem texto cadastrado: qual interruptor desligar e o motivo a devolver.
 export function semTexto(via: "auto" | "manual", base: string): { campo: "auto_ativo" | "ativo"; motivo: string } {
   return { campo: via === "auto" ? "auto_ativo" : "ativo", motivo: `campanha ${base} sem texto cadastrado; via ${via} desligada` };

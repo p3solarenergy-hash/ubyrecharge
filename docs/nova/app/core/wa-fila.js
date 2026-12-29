@@ -19,6 +19,13 @@
       auto: { on: !!c.auto_ativo, fila: (d.filaAuto || []).slice(), hoje: d.autoHoje || 0, lim: Number(c.auto_limite_dia) || 0 },
       manual: { on: !!c.ativo, fila: (d.filaManual || []).slice(), hoje: d.manualHoje || 0, lim: Number(c.limite_dia) || 0 },
     };
+    // Outras automáticas desligadas: as boas-vindas saem mesmo assim (interruptor próprio).
+    let paradas = [];
+    if (!vias.auto.on && c.boasvindas_ativo !== false) {
+      paradas = vias.auto.fila.filter(l => base(l.campanha) !== "auto-boasvindas");
+      vias.auto.fila = vias.auto.fila.filter(l => base(l.campanha) === "auto-boasvindas");
+      vias.auto.on = true;
+    }
     const ult = Date.parse((d.feitos || [])[0]?.enviado_em || "");
     let t = Math.max(agora, Number.isFinite(ult) ? ult + passo : 0), dia = diaBR(agora);
     const out = [];
@@ -36,6 +43,7 @@
       t += passo;
     }
     for (const via of ["auto", "manual"]) for (const l of vias[via].fila) out.push({ ...l, via, quando: null });
+    for (const l of paradas) out.push({ ...l, via: "auto", quando: null });
     return out;
   }
 

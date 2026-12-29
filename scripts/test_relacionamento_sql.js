@@ -43,6 +43,9 @@ create function wa_pegar_proximo(p_campanha text) returns setof wa_disparos lang
     pg.sql(fs.readFileSync(path.join(__dirname, '..', 'supabase', 'relacionamento_ativo_20261215.sql'), 'utf8'));
     // O arquivo precisa poder rodar de novo sem erro (migracao idempotente).
     pg.sql(fs.readFileSync(path.join(__dirname, '..', 'supabase', 'relacionamento_ativo_20261215.sql'), 'utf8'));
+    // Boas-vindas com interruptor proprio (tambem idempotente).
+    pg.sql(fs.readFileSync(path.join(__dirname, '..', 'supabase', 'boasvindas_sempre_ativas_20261229.sql'), 'utf8'));
+    pg.sql(fs.readFileSync(path.join(__dirname, '..', 'supabase', 'boasvindas_sempre_ativas_20261229.sql'), 'utf8'));
 
     const P = '2026-12-15';
     const q = t => pg.sql(t);
@@ -128,7 +131,7 @@ create function wa_pegar_proximo(p_campanha text) returns setof wa_disparos lang
     r = run(P);
     assert.strictEqual(r.linha_base, false);
     assert.strictEqual(r.boas_vindas, 1);
-    assert.strictEqual(r.barrados, 3);
+    assert.strictEqual(r.barrados, 2);
     assert.strictEqual(r.expirados, 1);
     assert.strictEqual(q(`select status || '/' || erro from wa_disparos where campanha = 'auto-boasvindas@2026-12-07'`), 'pulado/boas-vindas expirada (7 dias)');
     assert.strictEqual(q(`select status from wa_disparos where campanha = 'auto-boasvindas@2026-12-09'`), 'pendente');
@@ -137,7 +140,7 @@ create function wa_pegar_proximo(p_campanha text) returns setof wa_disparos lang
     assert.strictEqual(q(`select estado from cliente_relacionamento where etapa = 'boas_vindas' and customer_key = 'email:maria@x.com'`), 'registrado');
     assert.strictEqual(q(`select disparo_id is not null from cliente_relacionamento where etapa = 'boas_vindas' and customer_key = 'email:maria@x.com'`), 't');
     assert.strictEqual(q(`select estado || '/' || motivo from cliente_relacionamento where etapa = 'boas_vindas' and customer_key = 'email:novoemail@x.com'`), 'barrado/cliente antigo');
-    assert.strictEqual(q(`select estado || '/' || motivo from cliente_relacionamento where etapa = 'boas_vindas' and customer_key = 'email:sem@x.com'`), 'barrado/sem celular');
+    assert.strictEqual(contagem(`cliente_relacionamento where customer_key = 'email:sem@x.com'`), 0, 'sem celular: espera o cadastro, sem gravar');
     assert.strictEqual(q(`select estado || '/' || motivo from cliente_relacionamento where etapa = 'boas_vindas' and customer_key = 'email:sair@x.com'`), 'barrado/pediu SAIR');
     assert.strictEqual(contagem(`wa_disparos where campanha like 'auto-boasvindas@2026-12-15' and telefone <> '5543988887777'`), 0, 'so a Maria entra na fila');
     // idempotente
@@ -145,6 +148,10 @@ create function wa_pegar_proximo(p_campanha text) returns setof wa_disparos lang
     run(P); run(P);
     assert.deepStrictEqual([contagem('wa_disparos'), contagem('cliente_relacionamento')], antes);
     assert.strictEqual(run(P).boas_vindas, 0);
+    // o celular entrou no cadastro: recebe na rodada seguinte.
+    q(`insert into recharge_customers values ('sem@x.com', 'Sem Celular', 'sem@x.com', '43988886666')`);
+    assert.strictEqual(run('2026-12-16').boas_vindas, 1);
+    assert.strictEqual(q(`select campanha from wa_disparos where telefone = '5543988886666'`), 'auto-boasvindas@2026-12-16');
 
     // 4) esfriando (envio e barrado por contato recente), risco/perdido (aguardando).
     reset();
@@ -265,7 +272,7 @@ create function wa_pegar_proximo(p_campanha text) returns setof wa_disparos lang
     assert.strictEqual(q(`select status from wa_disparos where telefone = '5543911110002'`), 'pendente');
     assert.strictEqual(q(`select telefone from wa_pegar_proximo('manual')`), '5543911110001');
 
-    // 10) interruptor desligado: nada entra na fila; esfriando fica barrado; boas-vindas espera o interruptor.
+    // 10) interruptor desligado: esfriando fica barrado e so as boas-vindas saem.
     reset(); auto(false);
     sess({ email: 'ancora@x.com', nome: 'Ancora' }, 30); sess({ email: 'ancora@x.com', nome: 'Ancora' }, 1);
     [21, 17, 13, 9].forEach(a => sess({ email: 'd1@x.com', phone: '43955560001', nome: 'Dani' }, a));
@@ -274,19 +281,22 @@ create function wa_pegar_proximo(p_campanha text) returns setof wa_disparos lang
     sess({ email: 'n9@x.com', phone: '43955560003', nome: 'Nove' }, 9);          // 1a recarga em 06/12
     r = run(P);
     assert.strictEqual(r.esfriando, 0);
-    assert.strictEqual(r.boas_vindas, 0);
-    assert.strictEqual(r.barrados, 1);
-    assert.strictEqual(contagem('wa_disparos'), 0, 'desligado: nada na fila');
-    assert.strictEqual(q(`select estado || '/' || motivo || '/' || (disparo_id is null) from cliente_relacionamento where etapa = 'esfriando' and customer_key = 'email:d1@x.com'`), 'barrado/automático desligado/true');
-    assert.strictEqual(contagem(`cliente_relacionamento where etapa = 'boas_vindas'`), 0, 'desligado: boas-vindas nao grava linha');
-    // ligado no dia seguinte: quem estreou ha ate 7 dias recebe; quem estreou antes disso, nao.
-    auto(true);
-    r = run('2026-12-16');
     assert.strictEqual(r.boas_vindas, 1);
-    assert.strictEqual(r.esfriando, 0, 'esfriando barrado nao e reenviado');
-    assert.strictEqual(q(`select campanha from wa_disparos where telefone = '5543955560002'`), 'auto-boasvindas@2026-12-16');
-    assert.strictEqual(contagem(`cliente_relacionamento where customer_key = 'email:n9@x.com'`), 0);
-    assert.strictEqual(contagem('wa_disparos'), 1);
+    assert.strictEqual(r.barrados, 1);
+    assert.strictEqual(q(`select campanha || '/' || telefone from wa_disparos`), `auto-boasvindas@${P}/5543955560002`, 'desligado: so boas-vindas na fila');
+    assert.strictEqual(q(`select estado || '/' || motivo || '/' || (disparo_id is null) from cliente_relacionamento where etapa = 'esfriando' and customer_key = 'email:d1@x.com'`), 'barrado/automático desligado/true');
+    assert.strictEqual(contagem(`cliente_relacionamento where customer_key = 'email:n9@x.com'`), 0, 'estreou ha mais de 7 dias');
+    dsp('auto-risco@2026-12-01', 1, '5543955569999', 99);                          // mais antiga, mas parada
+    assert.strictEqual(q(`select telefone from wa_pegar_proximo_auto()`), '5543955560002');
+    assert.strictEqual(q(`select count(*) from wa_pegar_proximo_auto()`), '0');
+    auto(true);
+    assert.strictEqual(q(`select telefone from wa_pegar_proximo_auto()`), '5543955569999');
+    // boas-vindas desligadas a pedido: nada grava, e o cliente segue elegivel.
+    q(`update wa_config set boasvindas_ativo = false where id = 1`);
+    sess({ email: 'nb@x.com', phone: '43955560004', nome: 'Bia' }, 1);
+    assert.strictEqual(run('2026-12-16').boas_vindas, 0);
+    q(`update wa_config set boasvindas_ativo = true where id = 1`);
+    assert.strictEqual(run('2026-12-16').boas_vindas, 1);
 
     // 11) lembrete de esfriando pendente ha mais de 3 dias expira.
     reset();
