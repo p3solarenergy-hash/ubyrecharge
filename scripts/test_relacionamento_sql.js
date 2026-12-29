@@ -46,6 +46,7 @@ create function wa_pegar_proximo(p_campanha text) returns setof wa_disparos lang
     // Boas-vindas com interruptor proprio (tambem idempotente).
     pg.sql(fs.readFileSync(path.join(__dirname, '..', 'supabase', 'boasvindas_sempre_ativas_20261229.sql'), 'utf8'));
     pg.sql(fs.readFileSync(path.join(__dirname, '..', 'supabase', 'boasvindas_sempre_ativas_20261229.sql'), 'utf8'));
+    pg.sql(fs.readFileSync(path.join(__dirname, '..', 'supabase', 'relacionamento_local_sem_raio_20261229.sql'), 'utf8'));
 
     const P = '2026-12-15';
     const q = t => pg.sql(t);
@@ -340,6 +341,14 @@ create function wa_pegar_proximo(p_campanha text) returns setof wa_disparos lang
     assert.strictEqual(contagem(`cliente_relacionamento where estado = 'aguardando'`), 1);
     // aprovar e a rotina diaria usam a mesma trava
     assert.strictEqual(contagem(`pg_proc where proname = 'relacionamento_aprovar' and prosrc like '%hashtext(''relacionamento_rodar_dia'')%'`), 1);
+
+    // local importado do Raio: o prefixo "RAIO | " nao pode chegar ao texto do cliente.
+    reset();
+    sess({ email: 'raio@x.com', nome: 'Rai' }, 1);
+    q(`update recharge_sessions set source_station = 'RAIO | UBY RECHARGE - CENTRAL JK'`);
+    assert.strictEqual(q(`select local from public.relacionamento_perfis('${P}')`), 'UBY RECHARGE - CENTRAL JK');
+    q(`update recharge_sessions set source_station = 'RAIO | (sem Local)'`);
+    assert.strictEqual(q(`select local is null from public.relacionamento_perfis('${P}')`), 't');
 
     // 9) acesso: funcoes e tabela fechadas para anon/authenticated.
     assert.strictEqual(q(`select has_function_privilege('anon', 'public.relacionamento_rodar_dia(date)', 'execute')`), 'f');
