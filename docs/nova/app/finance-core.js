@@ -167,10 +167,11 @@
   // GD I isento na Copel (mercado ≥ 700 GWh). Fator 52,9% aprovado pela ANEEL em 15/12/2026 (revisável em 2027).
   // Tarifas: Copel B3 convencional, REH 3.592/2026, dados abertos da ANEEL (vigência até 23/06/2027).
   // Entra SÓ na estimativa do mês sem fatura, com referência anterior ao início: a Copel aplica o encargo
-  // reduzindo o desconto (jan a jun/2027 sem linha própria), então a fatura lançada já o contém.
-  // Regra do usuário (17/12/2026): fica PRONTO e DESLIGADO; só liga quando ele determinar (trocar enabled).
+  // reduzindo o desconto (jan a jun/2027 sem linha própria), então a fatura lançada já o contém. Leitura que
+  // atravessa 01/01/2027 já traz o encargo proporcional aos dias de janeiro: só o restante é somado.
+  // Ligado pelo usuário em 31/12/2026 (antes ficava pronto e desligado). Fator homologado: REH ANEEL 3.624/2026.
   const ECR = Object.freeze({
-    enabled: false,
+    enabled: true,
     startRef: "2027-01",
     factor: 0.529,
     tusd: 0.45717,
@@ -276,7 +277,10 @@
         // ECR na estimativa: a fatura de referência anterior ao início não tem o encargo; soma por kWh entregue
         // na proporção de kWh GD II da referência (mesma base do custo por kWh dela). Referência de 2027 em
         // diante já traz o encargo no custo por kWh: não soma de novo.
-        const ecrR = ecr.enabled && ref.ref < ecr.startRef && !ref.ecrInFatura ? ecrRate(mk, ecr) : 0;
+        const ecrStart = `${ecr.startRef}-01`;
+        const daysOf = (a, b) => Math.max(0, Math.round((Date.parse(b) - Date.parse(a)) / 86400000));
+        const pending = ref.end > ecrStart ? daysOf(ref.start, ecrStart) / daysOf(ref.start, ref.end) : ref.ecrInFatura ? 0 : 1;
+        const ecrR = ecr.enabled && ref.ref < ecr.startRef ? ecrRate(mk, ecr) * pending : 0;
         m.estimatedEcr = ecrR > 0 && refBase > 0 ? Math.round(kwh * ecrR * ecrKWh(ref, ecr) / refBase * 100) / 100 : 0;
         m.estimatedCopel = Math.round((m.estimatedCopel + m.estimatedEcr) * 100) / 100;
         m.estimatedLease = Math.round(kwh * leaseRate * 100) / 100;
