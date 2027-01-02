@@ -784,8 +784,9 @@
       const all = (row.charges || []).map(hydrateCharge);
       const today = all.filter(c => inDay(c, dayStart, dayEnd));
       const before = all.filter(c => inDay(c, prevStart, prevEnd));
-      // Entra todo carregador que operou no mês (parado hoje também conta na capacidade da rede).
-      if (!today.length && !before.length && !all.some(c => valid(c.startDate) && c.startDate >= new Date(y, m - 1, 1) && c.startDate < dayEnd)) return null;
+      // Entra todo carregador que operou nos últimos 35 dias (parado hoje também conta na capacidade da rede).
+      // Antes era "no mês": na virada do mês os pontos sumiam até a 1ª recarga e a ocupação saía alta (Eduardo, 02/01/2027).
+      if (!today.length && !before.length && !all.some(c => valid(c.startDate) && c.startDate >= new Date(y, m - 1, dayStart.getDate() - 35) && c.startDate < dayEnd)) return null;
       const station = row.stationName || row.station;
       const cur = opMetrics(today), prev = opMetrics(before);
       const config = stationAvailabilityFor(row.workId, station, row.workName);
