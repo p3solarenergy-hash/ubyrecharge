@@ -60,26 +60,28 @@ bomba(f,on){const k=id(),c=C.dc;return svg(150,210,defs3(k,c)+sombra(k,78,188,70
 pedestal(f,on){const k=id(),c=C.dc;return svg(120,210,defs3(k,c)+sombra(k,56,189,50,on)+
  slab(k,24,178,46,7,26,on?c.a:null)+slab(k,39,134,20,48,13)+corpo(k,c,26,60,44,82,19,f,on,{r:12,by:30,bs:1})+
  cable('M80 82C108 80 106 122 101 148S86 172 85 148',c,on,5)+plug(85,134,c,on,.85))},
-/* AC: caixa pequena na parede, um plug com cabo enrolado */
-parede(f,on){const k=id(),c=C.ac;return svg(120,210,defs3(k,c)+
- `<path d="M8 44L96 62V186L8 168Z" fill="#14305a" opacity=".75"/><path d="M8 44L96 62L100 60L12 42Z" fill="#9dbfee" opacity=".7"/><path d="M96 62L100 60V184L96 186Z" fill="#0a1830"/>${[75,106,137].map(y=>`<path d="M8 ${y}L96 ${y+18}" stroke="#4d73aa" stroke-width=".8" opacity=".5"/>`).join('')}`+
- (on?`<ellipse cx="52" cy="104" rx="46" ry="42" fill="url(#${k}r)" opacity=".8"/>`:'')+corpo(k,c,26,74,42,46,10,f,on,{r:12,by:18,bs:.8})+
- cable('M52 130C52 156 30 158 30 144S52 132 62 146S76 176 82 152',c,on,4.200)+plug(82,136,c,on,.78))}
+/* AC: caixa pequena na parede, um plug com cabo enrolado. Duas unidades ficam lado a lado na mesma parede. */
+parede(fs,ons){const k=id(),c=C.ac,n=fs.length,w=88+(n-1)*74,x2=8+w,y2=44+w*.2045;
+ const wall=`<path d="M8 44L${x2} ${y2}V${y2+124}L8 168Z" fill="#14305a" opacity=".75"/><path d="M8 44L${x2} ${y2}L${x2+4} ${y2-2}L12 42Z" fill="#9dbfee" opacity=".7"/><path d="M${x2} ${y2}L${x2+4} ${y2-2}V${y2+122}L${x2} ${y2+124}Z" fill="#0a1830"/>${[31,62,93].map(y=>`<path d="M8 ${44+y}L${x2} ${y2+y}" stroke="#4d73aa" stroke-width=".8" opacity=".5"/>`).join('')}`;
+ return svg(120+(n-1)*74,210+(n-1)*15,defs3(k,c)+wall+fs.map((f,i)=>{const on=ons[i],u=i?id():k;
+  return `${i?defs3(u,c):''}<g transform="translate(${i*74} ${(i*74*.2045).toFixed(1)})">${on?`<ellipse cx="52" cy="104" rx="46" ry="42" fill="url(#${u}r)" opacity=".8"/>`:''}${corpo(u,c,26,74,42,46,10,f,on,{r:12,by:18,bs:.8})}${cable('M52 130C52 156 30 158 30 144S52 132 62 146S76 176 82 152',c,on,4.200)}${plug(82,136,c,on,.78)}</g>`}).join(''))}
 };
 
-// Pontos com mais de um equipamento DC de pedestal (informado pelo Eduardo): os demais DC são o modelo bomba.
-const PEDESTAIS = [{ nome: "AURORA DC", n: 5 }];
-const fila = (niveis, acesos, e) => {
+// Regra (Eduardo, 02/01/2027): o desenho segue o cadastro do ponto (Parâmetros → carregadores e conectores), que chega em
+// `equip` { ac, dc, dcPlugs }. AC = uma caixa por unidade, todas na mesma parede. DC com 2 plugs = bomba; com 1 plug = pedestal.
+const MAX = 6; // acima disso o desenho ficaria ilegível; a tela mostra 6
+const fila = (modelo, larg, niveis, acesos, e) => {
   const n = niveis.length; let s = "";
-  for (let i = n - 1; i >= 0; i--) s += MOD.pedestal(niveis[i], acesos[i]).replace('<svg viewBox="0 0 120 210"', `<svg x="${i * e}" y="${30 - i * 7.5}" width="104" height="182" viewBox="0 0 120 210" overflow="visible"`);
-  return svg(104 + (n - 1) * e, 212, s);
+  for (let i = n - 1; i >= 0; i--) s += MOD[modelo](niveis[i], acesos[i]).replace(`<svg viewBox="0 0 ${larg} 210"`, `<svg x="${i * e}" y="${(n - 1 - i) * 7.5}" width="${larg * 182 / 210}" height="182" viewBox="0 0 ${larg} 210" overflow="visible"`);
+  return svg(Math.round(larg * 182 / 210) + (n - 1) * e, 182 + (n - 1) * 7.5, s);
 };
-const pedestais = station => PEDESTAIS.find(p => String(station || "").toUpperCase().includes(p.nome))?.n || 0;
-window.UBY_ARTE = Object.assign(({ kind, station, occ, on, units, wide }) => {
-  const f = Math.max(0, Math.min(1, Number(occ) || 0)), n = pedestais(station);
-  if (kind === "ac") return MOD.parede(f, on);
-  if (!n) return MOD.bomba(f, on);
-  const niveis = units?.length === n ? units.map(x => Math.max(0, Math.min(1, x))) : Array(n).fill(f);
-  return fila(niveis, units?.length === n ? niveis.map(x => x > 0) : Array(n).fill(on), wide ? 66 : 33);
-}, { pedestais });
+const unidades = (kind, equip) => Math.max(1, Math.min(MAX, Math.round(Number(kind === "ac" ? equip?.ac : equip?.dc) || 1)));
+window.UBY_ARTE = Object.assign(({ kind, equip, occ, on, units, wide }) => {
+  const lim = x => Math.max(0, Math.min(1, Number(x) || 0)), f = lim(occ), n = unidades(kind, equip), own = units?.length === n;
+  const niveis = own ? units.map(lim) : Array(n).fill(f), acesos = own ? niveis.map(x => x > 0) : Array(n).fill(!!on);
+  if (kind === "ac") return MOD.parede(niveis, acesos);
+  const pedestal = Number(equip?.dc) > 0 && Number(equip?.dcPlugs) > 0 && equip.dcPlugs / equip.dc < 1.5;
+  if (n === 1) return MOD[pedestal ? "pedestal" : "bomba"](niveis[0], acesos[0]);
+  return pedestal ? fila("pedestal", 120, niveis, acesos, wide ? 66 : 33) : fila("bomba", 150, niveis, acesos, wide ? 112 : 62);
+}, { unidades });
 })();

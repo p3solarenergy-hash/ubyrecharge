@@ -224,6 +224,7 @@
     ];
     const jump = [["secResumo", "Resumo"], ["secRitmo", "Mês a mês"], ...(u ? [["secCal", "Calendário"], ["secSemana", "Dia da semana"], ["secHorarios", "Horários e pagamentos"], ["secOcio", u.idleCount ? "Ociosidade e avaliações" : "Avaliações"], ["secTecnico", "Diagnóstico"]] : []), ...(d.breakdown?.totals.lines ? [["secClientes", "Clientes e pagamentos"]] : []), ["secSessoes", "Sessões"]];
 
+    const conns = window.UBY_DETALHE.connectors(d.connectors, info?.kind, d.equip);
     // Cena do carregador: dias do período (ou meses, no acumulado) e o mês anterior ao fundo. Números prontos do motor.
     const k = hasUse ? u.kpis : null;
     const before = month && UBY.state.full ? UBY.state.months[UBY.state.months.indexOf(month) - 1] : "";
@@ -245,7 +246,7 @@
 
       ${window.UBY_DETALHE.numbers(k, m, kw)}
 
-      <div class="det-dois ${d.connectors.length && d.connectors.length <= 3 ? "" : "um"}" id="secRitmo">${window.UBY_DETALHE.months(d.monthly, kw, month)}${window.UBY_DETALHE.connectors(d.connectors)}</div>
+      <div class="det-dois ${conns && d.connectors.length <= 3 ? "" : "um"}" id="secRitmo">${window.UBY_DETALHE.months(d.monthly, kw, month)}${conns}</div>
 
       ${u ? parts.details(u, d.station, true) : ""}
 

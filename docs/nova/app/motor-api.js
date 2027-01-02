@@ -55,6 +55,7 @@
     daysInMonth,
     dcComparisonRowKey,
     dcConnectorGroups,
+    connectorIdentity,
     defaultFinanceSettings,
     durToHours,
     enrichClubClientRows,
@@ -797,7 +798,7 @@
       const capNow = capacityKWhFor(row.workId, config, dayStart, capEnd, power);
       const capPrev = capacityKWhFor(row.workId, config, prevStart, prevEnd, power);
       const model = row.included ? normalizeOperationModel(financeSettingsForUbyRow(row, monthKey).operationModel) : "";
-      const u = { workId: row.workId, workName: row.workName, station, kind: row.kind, included: row.included, model, power,
+      const u = { workId: row.workId, workName: row.workName, station, kind: row.kind, included: row.included, model, power, equip: equipmentOf(config, all),
         revenue: cur.revenue, energy: cur.energy, sessions: cur.sessions, valid: cur.valid, attempts: cur.attempts, failures: cur.failures,
         clients: cur.clients, hoursAvail, maxKWh: capNow,
         occupancy: capNow > 0 ? cur.energy / capNow * 100 : 0,
@@ -901,6 +902,15 @@
     });
   }
 
+  // Quantos equipamentos desenhar no ponto (só visual; a taxa de ocupação segue usando o cadastro direto).
+  // Vale o cadastro. Exceção: o provedor manda o Santarém Jardins como duas estações ("Jardins" e "Jardins 2"),
+  // que o painel une numa só; cada uma é um carregador (Eduardo, 02/01/2027).
+  const jardinsUnit = c => { const t = normalizeStationForCompare(c.rawStation || c._sourceStation || ""); return t.includes("jardins") ? (/jardins 2$/.test(t) ? "2" : "1") : ""; };
+  function equipmentOf(config, charges) {
+    const twin = new Set((charges || []).map(jardinsUnit).filter(Boolean)).size;
+    return { ac: Math.max(Number(config?.acChargers || 0), twin), dc: Number(config?.dcChargers || 0), dcPlugs: Number(config?.dcPlugs || 0) };
+  }
+
   function stationDetail(workId, stationName, monthKey) {
     const unitData = getGeneralUnitData();
     const scoped = monthKey ? filterGeneralUnitDataByMonth(unitData, monthKey, true) : unitData;
@@ -912,14 +922,20 @@
     const monthKeys = monthKey ? [monthKey] : [...new Set((history?.charges || []).map(chargeMonthKey).filter(k => k !== "unknown"))].sort();
     const occ = stationOccupancyForMonths(row, monthKeys, "mtd");
     const config = stationAvailabilityFor(row.workId, row.stationName, row.workName);
-    const connectors = dcConnectorGroups(charges).map(g => ({ label: g.label,
+    // Ponto só AC: agrupa por equipamento, com o mesmo leitor de nomes do DC (ex.: Aurora AC tem 2 unidades).
+    const dcGroups = dcConnectorGroups(charges), acGroups = new Map();
+    if (!dcGroups.length) charges.forEach(c => {
+      const j = jardinsUnit(c), { key, label, raw } = j ? { key: `c${j}`, label: `Carregador ${j}`, raw: "" } : connectorIdentity(c), g = acGroups.get(key) || { key, label, charges: [], names: new Set() };
+      g.charges.push(c); if (raw) g.names.add(raw); acGroups.set(key, g);
+    });
+    const connectors = (dcGroups.length ? dcGroups : [...acGroups.values()].sort((a, b) => a.key.localeCompare(b.key, "pt-BR", { numeric: true }))).map(g => ({ label: g.label,
       sessions: g.charges ? g.charges.filter(isExecutedCharge).length : g.count || 0, attempts: g.charges?.length || g.count || 0,
       energy: g.energy ?? sumBy(g.charges || [], c => c.energyKWh), revenue: g.revenue ?? sumBy(g.charges || [], c => c.revenue),
       failures: (g.charges || []).filter(isFailedCharge).length,
       names: [...(g.names || [])], platforms: [...(g.platforms?.values() || [])] }));
     const histMonths = [...new Set((history?.charges || []).map(chargeMonthKey).filter(k => k !== "unknown"))].sort();
     return {
-      workId: row.workId, workName: row.workName, station: row.stationName, power: occ.power, schedule: stationScheduleLabel(config),
+      workId: row.workId, workName: row.workName, station: row.stationName, equip: equipmentOf(config, history?.charges || charges), power: occ.power, schedule: stationScheduleLabel(config),
       occupancy: occ.pct, hours: occ.hours, band: occupationBand(occ.pct).label,
       metrics: { revenue: metrics.revenue, energy: metrics.energy, sessions: metrics.sessions, attempts: metrics.attempts, clients: metrics.clients, avgTicket: metrics.avgTicket,
         revenuePerKwh: metrics.revenuePerKwh, avgKwh: metrics.avgKwh, avgDuration: formatRechargeDuration(metrics.avgDuration),
