@@ -249,7 +249,7 @@ tfoot td{font-weight:800;color:var(--uby-forest);background:var(--uby-surface-so
 
 /* Carregamento */
 .loading{display:grid;place-items:center;gap:12px;min-height:50vh;text-align:center}
-.spinner{width:34px;height:34px;border:3px solid var(--uby-green-soft);border-top-color:var(--uby-green);border-radius:50%;animation:spin .8s linear infinite}
+.spinner{flex:none;box-sizing:border-box;width:34px;height:34px;border:3px solid var(--uby-green-soft);border-top-color:var(--uby-green);border-radius:50%;animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 .loading p{margin:0;max-width:420px}
 .steps{display:grid;gap:4px;font-size:12px;color:var(--uby-muted)}
