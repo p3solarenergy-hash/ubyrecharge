@@ -690,8 +690,8 @@
       chip.textContent = "LOCAL";
       chip.hidden = !local;
     }
-    let savedTheme = "light";
-    try { savedTheme = localStorage.getItem(THEME_KEY) || "light"; } catch (_) {}
+    let savedTheme = "night"; // padrão escuro; quem já escolheu o claro continua no claro
+    try { savedTheme = localStorage.getItem(THEME_KEY) || "night"; } catch (_) {}
     $("#refreshButton").insertAdjacentHTML("beforebegin", '<button class="btn theme-toggle" id="themeButton" type="button"></button>');
     placePeriod();
     applyTheme(savedTheme, false);

@@ -21,7 +21,7 @@
       return /basic render|swiftshader|llvmpipe|software/i.test(name);
     } catch (_) { return false; }
   })();
-  if (softwareRender) document.documentElement.classList.add("fx-lite");
+  if (softwareRender) document.documentElement.classList.add("fx-lite", "fx-soft"); // fx-soft: nem as animações curtas do visual de vidro
   const reduced = () => softwareRender || (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const PRESS = ".btn, .seg button, .hub-tabs a, .nav-item, .kpi, .cc-jump button, .mini, .link-btn";
 

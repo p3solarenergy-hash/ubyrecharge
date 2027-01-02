@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="app/app.css">
   <script>
     // Mesmo tema da plataforma (index.html): claro por padrão, night se a pessoa escolheu.
-    try { if (localStorage.getItem("uby-theme-v1") === "night") document.documentElement.dataset.theme = "night"; } catch (e) {}
+    try { if (localStorage.getItem("uby-theme-v1") !== "light") document.documentElement.dataset.theme = "night"; } catch (e) {}
   </script>
 </head>
 <body class="auth-page">

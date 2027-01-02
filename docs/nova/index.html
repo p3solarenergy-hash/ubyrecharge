@@ -24,6 +24,7 @@
   <link rel="stylesheet" href="app/estilos/obras.css?v=2">
   <link rel="stylesheet" href="app/estilos/dados.css?v=2">
   <link rel="stylesheet" href="app/estilos/tablet.css?v=1">
+  <link rel="stylesheet" href="app/estilos/vidro.css?v=1">
   <script>
     // Sem sessao, vai direto para o login novo.
     (function () {
@@ -35,7 +36,7 @@
       } catch (e) { location.replace("login.html"); }
     })();
     // Tema escolhido (claro ou night) antes de pintar a tela.
-    try { if (localStorage.getItem("uby-theme-v1") === "night") document.documentElement.dataset.theme = "night"; } catch (e) {}
+    try { if (localStorage.getItem("uby-theme-v1") !== "light") document.documentElement.dataset.theme = "night"; } catch (e) {}
     // Efeitos no modo leve (sem fundo animado, brilhos e pings) por padrão no celular/tablet (até 860px).
     // Escolha explícita, se houver, vale mais: "uby-fx-v1" = "full" liga tudo, "lite" deixa leve em qualquer tela.
     try {
@@ -103,14 +104,15 @@
   <script src="app/core/wa-fila.js?v=2"></script>
   <script src="app/motor-api.js?v=126"></script>
   <script src="app/bank.js?v=10"></script>
-  <script src="app/fx.js?v=8"></script>
+  <script src="app/fx.js?v=9"></script>
   <script src="app/scroll-keep.js?v=1"></script>
-  <script src="app/shell.js?v=52"></script>
+  <script src="app/shell.js?v=53"></script>
+  <script src="app/cena.js?v=1"></script>
   <script src="app/search.js?v=6"></script>
   <script src="app/seguros.js?v=1"></script>
   <script src="app/views/resumo.js?v=4"></script>
   <script src="app/views/modelo.js?v=2"></script>
-  <script src="app/views/comando.js?v=23"></script>
+  <script src="app/views/comando.js?v=24"></script>
   <script src="app/views/unidades.js?v=17"></script>
   <script src="app/views/locais.js?v=12"></script>
   <script src="app/views/financeiro.js?v=31"></script>
@@ -144,6 +146,7 @@
   <script src="app/views/backups.js?v=4"></script>
   <script src="app/views/ajustes.js?v=3"></script>
   <script src="app/mobile.js?v=4"></script>
+  <script src="app/vidro.js?v=1"></script>
   <script src="app/push.js?v=4"></script>
   <script>UBY.start();</script>
 </body>
