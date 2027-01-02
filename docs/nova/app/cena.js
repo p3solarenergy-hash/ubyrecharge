@@ -35,11 +35,12 @@
   // Luz do céu pela hora mostrada: madrugada, amanhecer, dia, entardecer, noite.
   const sky = h => h < 5 ? "noite" : h < 8 ? "amanhecer" : h < 17 ? "dia" : h < 20 ? "entardecer" : "noite";
 
+  const arte = u => ({ kind: u.kind, equip: u.equip, occ: Math.max(0, Math.min(100, Number(u.occupancy) || 0)) / 100, on: u.sessions > 0, units: u.n === 1 ? u.units : null });
   const totem = u => {
     const occ = Math.max(0, Math.min(100, Number(u.occupancy) || 0)), lit = u.sessions > 0;
-    return `<a class="ct ${lit ? "on" : "off"} ${u.kind === "ac" ? "ac" : "dc"}" href="${UBY.unitHref(u.workId, u.station)}" style="--occ:${(occ / 100).toFixed(3)}" aria-label="${esc(u.station)}: ${esc(fmt.brl(u.revenue))} no dia, ocupação ${esc(fmt.pct1(occ))}, ${esc(fmt.int(u.valid))} recargas. Abrir carregador.">
-      ${window.UBY_ARTE({ kind: u.kind, equip: u.equip, occ: occ / 100, on: lit, units: u.n === 1 ? u.units : null })}
-      <span class="ct-txt"><b>${esc(UBY.shortStation(u.station))}${u.n > 1 ? ` <i>${u.n} carregadores</i>` : ""}</b><strong>${fmt.brl0(u.revenue)}</strong><small>${fmt.pct1(occ)} ocupado${u.failures ? `, <em>${fmt.int(u.failures)} ${u.failures === 1 ? "falha" : "falhas"}</em>` : ""}</small></span></a>`;
+    return `<a data-av="arte" data-av-work="${esc(u.workId)}" data-av-station="${esc(u.station)}" class="ct ${lit ? "on" : "off"} ${u.kind === "ac" ? "ac" : "dc"}" href="${UBY.unitHref(u.workId, u.station)}" style="--occ:${(occ / 100).toFixed(3)}" aria-label="${esc(u.station)}: ${esc(fmt.brl(u.revenue))} no dia, ocupação ${esc(fmt.pct1(occ))}, ${esc(fmt.int(u.valid))} recargas. Abrir carregador.">
+      ${window.UBY_ARTE(arte(u))}
+      <span class="ct-txt">${window.UBY_AO_VIVO?.chip(u.workId, u.station) || ""}<b>${esc(UBY.shortStation(u.station))}${u.n > 1 ? ` <i>${u.n} carregadores</i>` : ""}</b><strong>${fmt.brl0(u.revenue)}</strong><small>${fmt.pct1(occ)} ocupado${u.failures ? `, <em>${fmt.int(u.failures)} ${u.failures === 1 ? "falha" : "falhas"}</em>` : ""}</small></span></a>`;
   };
 
   // Vários equipamentos com o mesmo nome no mesmo ponto viram um totem só (soma; ocupação = energia ÷ capacidade, como na rede).
@@ -73,7 +74,7 @@
         ${rev[peak] > 0 ? `<span class="cn-peak ${peak > 18 ? "esq" : ""}" style="left:${(peakX / 24 * 100).toFixed(2)}%;top:${((BASE - rev[peak] / max * (BASE - TOP)) / H * 100).toFixed(1)}%">pico às ${hh(peak)}</span>` : ""}
         <span class="cn-tip" hidden></span></div>
       <div class="cena-hours" aria-hidden="true">${[0, 6, 12, 18, 24].map(h => `<span style="left:${h / 24 * 100}%">${h}h</span>`).join("")}</div>
-      <div class="cena-road ${o.units.some(u => u.sessions) ? "flui" : ""}"><div class="cena-totens">${byPlace(o.units).map(totem).join("")}</div></div>
+      <div class="cena-road ${o.units.some(u => u.sessions) ? "flui" : ""}">${window.UBY_AO_VIVO?.faixa() || ""}<div class="cena-totens">${byPlace(o.units).map(totem).join("")}</div></div>
       <p class="cena-leg"><span><i class="l1"></i>Faturamento por hora</span>${p ? `<span><i class="l2"></i>Dia anterior</span>` : ""}<span><i class="l4"></i>Nível do carregador: ocupação do dia</span></p>
       <div class="cena-chips">${o.chips}</div></div>`;
   }
@@ -81,7 +82,7 @@
   // Passar o dedo, o mouse ou as setas do teclado lê cada hora.
   function wire(box, o) {
     const lugares = byPlace(o.units);
-    box.querySelectorAll(".cena-totens .ct").forEach((el, i) => { const u = lugares[i]; window.UBY_ARTE.vida(el, { title: UBY.shortStation(u.station), units: u.n === 1 ? u.units : null,
+    box.querySelectorAll(".cena-totens .ct").forEach((el, i) => { const u = lugares[i]; window.UBY_ARTE.vida(el, { arte: arte(u), title: UBY.shortStation(u.station), units: u.n === 1 ? u.units : null,
       total: { occupancy: u.occupancy, revenue: u.revenue, sessions: u.valid }, many: window.UBY_ARTE.unidades(u.equip) > 1 }); });
     const land = box.querySelector(".cena-land"), tip = box.querySelector(".cn-tip");
     if (!land || !tip) return;

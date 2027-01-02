@@ -51,7 +51,7 @@
         <span class="cn-tip" hidden></span></div>
       <div class="det-eixo" aria-hidden="true">${marks.map(([i, l]) => `<span style="left:${((i + .5) / n * 100).toFixed(2)}%">${esc(l)}</span>`).join("")}</div>
       </div>
-      <aside class="det-dir"><div class="det-ctl cena-ctl">${o.pick}</div><div class="det-arte" tabindex="0" role="img" aria-label="${esc(d.station)}: ${esc(fmt.pct1(occ))} ocupado, ${esc(fmt.brl(m.revenue))} no período.">${window.UBY_ARTE({ kind: o.kind, equip: d.equip, occ: occ / 100, on, units, wide: true })}</div>
+      <aside class="det-dir"><div class="det-ctl cena-ctl">${o.pick}</div>${window.UBY_AO_VIVO?.detalhe(d.workId, d.station) || ""}<div class="det-arte" data-av="arte" data-av-work="${esc(d.workId)}" data-av-station="${esc(d.station)}" tabindex="0" role="img" aria-label="${esc(d.station)}: ${esc(fmt.pct1(occ))} ocupado, ${esc(fmt.brl(m.revenue))} no período.">${window.UBY_ARTE(o.arte = { kind: o.kind, equip: d.equip, occ: occ / 100, on, units, wide: true })}</div>
         <div class="det-occ"><strong data-count>${fmt.pct1(occ)}</strong><span>ocupado, faixa ${o.band}</span>${k ? `<small>antes ${fmt.pct1(k.prevOccupancy)}</small>` : ""}</div></aside></div>
       <p class="cena-leg"><span><i class="l1"></i>Faturamento por ${col.unit}</span>${was ? `<span><i class="l2"></i>${esc(o.beforeLabel)}</span>` : ""}${col.unit === "dia" ? `<span><i class="det-l3"></i>Dia com falha</span>` : ""}<span><i class="l4"></i>Nível do carregador: ocupação</span></p>
       <div class="cena-chips">
@@ -107,7 +107,7 @@
   // Passar o dedo, o mouse ou as setas lê cada coluna.
   function wire(root, o) {
     const arte = root.querySelector(".det-arte"), { d, k, m } = o;
-    if (arte) window.UBY_ARTE.vida(arte, { title: UBY.shortStation(d.station), units: d.units, total: { occupancy: num(k ? k.occupancy : d.occupancy), revenue: m.revenue, sessions: m.valid }, many: window.UBY_ARTE.unidades(d.equip) > 1, touch: true });
+    if (arte) window.UBY_ARTE.vida(arte, { arte: o.arte, title: UBY.shortStation(d.station), units: d.units, total: { occupancy: num(k ? k.occupancy : d.occupancy), revenue: m.revenue, sessions: m.valid }, many: window.UBY_ARTE.unidades(d.equip) > 1, touch: true });
     const land = root.querySelector(".det .cena-land"), tip = land?.querySelector(".cn-tip"), col = o.col, n = col?.rows.length;
     if (!land || !n) return;
     let at = Math.min(n - 1, Math.max(0, Math.ceil(col.until) - 1));

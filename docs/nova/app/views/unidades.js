@@ -40,7 +40,7 @@
         <p class="lead">Todas as estações com base salva, inclusive as que ficam fora da operação UBY, com ocupação pela disponibilidade configurada de cada ponto.</p></div>
         <div class="callout"><strong>${esc(periodLabel)} · ${all.length} estação(ões)</strong><small>Ocupação = kWh ÷ (potência × horas disponíveis no período), a mesma regra do painel original.</small></div></div>
 
-      ${window.UBY_AO_VIVO?.slot() || ""}
+      ${window.UBY_AO_VIVO?.faixa() || ""}
 
       <div class="toolbar">
         <div class="seg" id="unitFilter">${[["uby", "Operação UBY"], ["all", "Todas"], ["dc", "DC próprio"], ["ac", "AC próprio"], ["partner", "Parceiros"], ["out", "Fora da operação"]].map(([v, l]) => `<button data-v="${v}" class="${ui.filter === v ? "on" : ""}">${l}</button>`).join("")}</div>
@@ -63,7 +63,7 @@
         <div class="table-wrap" style="border:0;border-radius:0"><table>
           <thead><tr><th>Estação</th><th class="num" title="Embaixo, o ticket médio por recarga">Faturamento</th><th class="num" title="Recargas válidas; embaixo, todas as linhas importadas, inclusive falhas e recargas curtas ou zeradas">Recargas</th><th class="num">Energia</th><th class="num">Clientes</th><th>Ocupação</th><th class="num" title="Faturamento ÷ kW instalados, por mês de operação (potência de cada mês; mês em andamento pelo ritmo)">R$/kW/mês</th><th class="num" title="Tentativas sem falha; embaixo, o número de falhas">Disponib.</th><th>Última recarga</th><th></th></tr></thead>
           <tbody>${rows.map(s => { const o = originOf(s); return `<tr class="clickable"${UBY.goAttr(UBY.unitHref(s.workId, s.station), "Abrir este carregador")}>
-            <td><strong>${UBY.unitLink(s.workId, s.station)}</strong><small><span class="badge ${o.cls}">${o.label}</span> ${esc(s.workName)}${s.power ? ` · ${fmt.int(s.power)} kW` : ""}</small></td>
+            <td><strong>${UBY.unitLink(s.workId, s.station)}</strong> ${window.UBY_AO_VIVO?.chip(s.workId, s.station) || ""}<small><span class="badge ${o.cls}">${o.label}</span> ${esc(s.workName)}${s.power ? ` · ${fmt.int(s.power)} kW` : ""}</small></td>
             <td class="num"><strong>${fmt.brl(s.revenue)}</strong>${s.sessions ? `<small>ticket ${fmt.brl(s.avgTicket)}</small>` : ""}</td><td class="num">${fmt.int(s.sessions)}${(s.attempts || 0) !== s.sessions ? `<small>${fmt.int(s.attempts || 0)} tentativas</small>` : ""}</td><td class="num">${fmt.kwh0(s.energy)}</td>
             <td class="num">${fmt.int(s.clients)}</td>
             <td><div style="display:flex;align-items:center;gap:8px;min-width:96px"><div class="bar ${s.bandClass}" style="flex:1"><span style="width:${Math.min(s.occupancy, 100)}%"></span></div><strong>${fmt.pct1(s.occupancy)}</strong></div></td>
@@ -241,8 +241,6 @@
     target.innerHTML = `
       <div class="unit-top"><a href="#/unidades" style="font-weight:800;font-size:13px">← Unidades e carregadores</a></div>
       <div id="secResumo">${window.UBY_DETALHE.scene(cena)}</div>
-
-      ${window.UBY_AO_VIVO?.slot(d.workId, d.station) || ""}
 
       ${window.UBY_SEGUROS ? UBY_SEGUROS.carimboHtml({ workId: d.workId, station: d.station, model: ((st, n) => (st.find(x => String(x.workId) === String(d.workId) && n && window.UBY_SEGUROS_REGRAS.normEstacao(x.station) === n) || st.find(x => String(x.workId) === String(d.workId)) || {}).model)(UBY.data("financeStations") || [], window.UBY_SEGUROS_REGRAS ? UBY_SEGUROS_REGRAS.normEstacao(d.station) : "") }) : ""}
 
