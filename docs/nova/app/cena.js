@@ -35,15 +35,10 @@
   // Luz do céu pela hora mostrada: madrugada, amanhecer, dia, entardecer, noite.
   const sky = h => h < 5 ? "noite" : h < 8 ? "amanhecer" : h < 17 ? "dia" : h < 20 ? "entardecer" : "noite";
 
-  // DC: totem de chão, alto. AC: wallbox pequeno de parede, com o cabo enrolado no gancho.
-  const ART = {
-    dc: `<svg viewBox="0 0 64 112" aria-hidden="true"><path class="ct-cord" d="M47 44c11 2 12 12 10 24s-3 26-11 26"/><rect class="ct-body" x="12" y="6" width="36" height="98" rx="10"/><rect class="ct-well" x="19" y="15" width="22" height="54" rx="6"/><rect class="ct-fill" x="19" y="15" width="22" height="54" rx="6"/><path class="ct-bolt" d="M32 26l-8 16h6l-2 13 9-17h-6l1-12z"/><path class="ct-foot" d="M8 106h44"/></svg>`,
-    ac: `<svg viewBox="0 0 64 112" aria-hidden="true"><path class="ct-post" d="M32 72v33"/><path class="ct-foot" d="M22 106h20"/><path class="ct-cord" d="M39 73c0 9 4 20 11 20s9-9 6-15-12-5-12 3 7 11 12 7"/><rect class="ct-body" x="14" y="36" width="36" height="38" rx="11"/><rect class="ct-well" x="21" y="43" width="22" height="24" rx="7"/><rect class="ct-fill" x="21" y="43" width="22" height="24" rx="7"/><path class="ct-bolt" d="M33 46l-6 10h4.500l-1.500 8 7-11h-4.500l.500-7z"/></svg>`
-  };
   const totem = u => {
     const occ = Math.max(0, Math.min(100, Number(u.occupancy) || 0)), lit = u.sessions > 0;
     return `<a class="ct ${lit ? "on" : "off"} ${u.kind === "ac" ? "ac" : "dc"}" href="${UBY.unitHref(u.workId, u.station)}" style="--occ:${(occ / 100).toFixed(3)}" aria-label="${esc(u.station)}: ${esc(fmt.brl(u.revenue))} no dia, ocupação ${esc(fmt.pct1(occ))}, ${esc(fmt.int(u.valid))} recargas. Abrir carregador.">
-      ${ART[u.kind === "ac" ? "ac" : "dc"]}
+      ${window.UBY_ARTE({ kind: u.kind, station: u.station, occ: occ / 100, on: lit })}
       <span class="ct-txt"><b>${esc(UBY.shortStation(u.station))}${u.n > 1 ? ` <i>${u.n} carregadores</i>` : ""}</b><strong>${fmt.brl0(u.revenue)}</strong><small>${fmt.pct1(occ)} ocupado${u.failures ? `, <em>${fmt.int(u.failures)} ${u.failures === 1 ? "falha" : "falhas"}</em>` : ""}</small></span></a>`;
   };
 
@@ -79,7 +74,7 @@
         <span class="cn-tip" hidden></span></div>
       <div class="cena-hours" aria-hidden="true"><span>0h</span><span>6h</span><span>12h</span><span>18h</span><span>24h</span></div>
       <div class="cena-road ${o.units.some(u => u.sessions) ? "flui" : ""}"><div class="cena-totens">${byPlace(o.units).map(totem).join("")}</div></div>
-      <p class="cena-leg"><span><i class="l1"></i>Faturamento por hora</span>${p ? `<span><i class="l2"></i>Dia anterior</span>` : ""}<span><i class="l4"></i>Carga do totem: ocupação do dia</span></p>
+      <p class="cena-leg"><span><i class="l1"></i>Faturamento por hora</span>${p ? `<span><i class="l2"></i>Dia anterior</span>` : ""}<span><i class="l4"></i>Nível do carregador: ocupação do dia</span></p>
       <div class="cena-chips">${o.chips}</div></div>`;
   }
 

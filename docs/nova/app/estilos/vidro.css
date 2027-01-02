@@ -118,19 +118,8 @@ html[data-theme="night"] .co-fill.en{background:linear-gradient(90deg,#0094B8,#0
 .ct:hover{transform:translateY(-4px)}
 .ct:active{transform:scale(.96)}
 .ct:focus-visible{outline:2px solid #00FF85;outline-offset:-2px}
-.ct svg{width:58px;height:102px;overflow:visible;flex:none}
-.ct-body{fill:#14294a;stroke:rgba(215,235,255,.5);stroke-width:1.2}
-.ct-well{fill:#050c18}
-.ct-fill{fill:#00FF85;transform-box:fill-box;transform-origin:50% 100%;transform:scaleY(max(var(--occ),.03));}
-.ct.on .ct-fill{filter:drop-shadow(0 0 9px rgba(0,255,133,.9))}
-.ct.ac .ct-fill{fill:#00E5FF}
-.ct-bolt{fill:#fff;opacity:.92}
-.ct-cord,.ct-foot{fill:none;stroke:#3d5f8d;stroke-width:3;stroke-linecap:round}
-.ct.on .ct-cord,.ct.on .ct-foot{stroke:#00C77B}
-.ct-post{fill:none;stroke:#2b4468;stroke-width:5;stroke-linecap:round}
-.ct.ac.on .ct-cord,.ct.ac.on .ct-foot{stroke:#00B4CC}
-.ct.ac.on .ct-fill{filter:drop-shadow(0 0 7px rgba(0,229,255,.8))}
-.ct.off{opacity:.62}.ct.off .ct-fill,.ct.off .ct-bolt{opacity:.25}
+.ct>svg{width:auto;height:118px;overflow:visible;flex:none}
+.ct.off .ct-txt{opacity:.7}
 .ct-txt{display:grid;gap:1px;padding-bottom:12px}
 .ct-txt b i{font-style:normal;font-weight:400;color:#B4C2D4}
 .ct-txt b{font-size:13px;font-weight:600;color:#DCE6F2;max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -180,7 +169,6 @@ html:not([data-theme="night"]) .trilha-dias .on i{background:linear-gradient(#00
 html:not(.fx-soft) .vd-nasce .cn-rise{animation:vd-abre 1.1s cubic-bezier(.3,.7,.2,1) both}
 html:not(.fx-soft) .vd-nasce .dt-wave{animation:vd-abre 1s .2s cubic-bezier(.3,.7,.2,1) both}
 @keyframes vd-abre{from{clip-path:inset(-20% 100% -20% 0)}to{clip-path:inset(-20% -2% -20% 0)}}
-html:not(.fx-soft) .vd-nasce .ct-fill{animation:vd-enche 1.1s .25s cubic-bezier(.2,.8,.2,1) backwards}
 @keyframes vd-enche{from{transform:scaleY(0)}}
 html:not(.fx-soft) .vd-nasce :is(.bar span,.co-fill,.trilha-pista span){transform-origin:0 50%;animation:vd-cresce .9s .15s cubic-bezier(.2,.8,.2,1) backwards}
 @keyframes vd-cresce{from{transform:scaleX(0)}}
@@ -262,7 +250,7 @@ html[data-theme="night"] .cal-d.best{outline-width:1.5px}
 html.fx-soft .topbar::before{backdrop-filter:none;-webkit-backdrop-filter:none;-webkit-mask-image:none;mask-image:none;inset:0;background:var(--uby-canvas);opacity:.96}
 html.fx-soft :is(.sidebar,.cena-ctl>*,.cn-tip){backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 html.fx-soft .sidebar{background:var(--uby-surface)!important}
-html.fx-soft .ct.on .ct-fill,html.fx-soft .cn-rev{filter:none}
+html.fx-soft .cn-rev{filter:none}
 .cena-chips .dt-orig-list{font-size:12.5px}
 .cena-chips .dt-orig-list>*{white-space:nowrap}
 .cal-rev i{font-style:normal}
@@ -288,7 +276,8 @@ html.fx-soft .ct.on .ct-fill,html.fx-soft .cn-rev{filter:none}
 .det-dir{position:relative;display:flex;flex-direction:column;align-items:center;min-width:0;padding:22px 22px 0 0}
 .det-ctl{width:100%}.det-ctl .select{width:100%;max-width:none}
 .det-arte{flex:1;display:flex;align-items:flex-end;margin-bottom:-14px}
-.det-arte svg{display:block;height:300px;overflow:visible}
+.det-arte>svg{display:block;height:300px;overflow:visible}
+.det-corpo.fila{grid-template-columns:minmax(0,1fr) 420px}.fila .det-arte>svg{width:396px;height:228px}.fila .det-ctl{width:248px;align-self:flex-end}
 .det-occ{height:calc(var(--chao) + 46px);padding-top:18px;text-align:center;color:#C3D0E0;font-size:12.5px;line-height:1.35}
 .det-occ strong{display:inline;margin-right:6px;color:#F5F7FA;font:700 24px/1 Poppins,Inter,sans-serif;letter-spacing:-.04em}
 .det-occ small{display:block;color:#B4C2D4;font-size:12px}
@@ -335,7 +324,7 @@ html:not(.fx-soft) .det-arte .w1{animation:det-onda 5s linear infinite}html:not(
   .det-eixo{height:30px}
   .det-dir{position:static;padding:0}
   .det-ctl{position:absolute;top:0;left:0;width:auto;right:0;margin:0;padding:18px 18px 0}
-  .det-arte{position:absolute;right:14px;top:78px;margin:0}.det-arte svg{height:150px}
+  .det-arte{position:absolute;right:14px;top:78px;margin:0}.det-arte>svg{height:150px}.fila .det-arte{right:10px;top:112px}.fila .det-arte>svg{width:128px;height:74px}.fila .det-ctl{width:auto}
   .det-occ{height:auto;padding:0;position:absolute;right:14px;top:232px;width:104px}
   .det-occ strong{display:block;margin:0;font-size:20px}
   .det-occ span{display:block;font-size:12px}.det-occ small{display:none}

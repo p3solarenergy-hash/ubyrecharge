@@ -23,6 +23,21 @@
       before: prev ? Array.from({ length: total }, (_, i) => prev(i)) : null };
   }
 
+  // Nível de cada unidade: parte dela na energia do ponto (mesma potência em todas). Só quando as planilhas
+  // dizem o equipamento de todas as recargas; senão devolve null e a fila mostra o nível do conjunto.
+  function perUnit(d, occ, n) {
+    const by = new Map();
+    for (const c of d.connectors) {
+      const who = /^Carregador \S+/.exec(c.label)?.[0];
+      if (!who) return null;
+      by.set(who, (by.get(who) || 0) + num(c.energy));
+    }
+    const total = [...by.values()].reduce((s, v) => s + v, 0);
+    if (!total || by.size > n) return null;
+    const list = [...by.values()].map(v => occ / 100 * v / total * n);
+    return list.concat(Array(n - list.length).fill(0));
+  }
+
   function scene(o) {
     const { d, k, m } = o, col = columns(o), n = col.rows.length;
     const rev = col.rows.map(x => num(x.data?.revenue)), old = (col.before || []).map(x => num(x?.revenue));
@@ -35,8 +50,9 @@
     const has = !!k?.comparison?.hasPrevious, dd = (a, b, inverse) => k ? delta(a, b, { hasBase: has, inverse, label: "" }) : "";
     const cmp = k?.comparison?.label || "", occ = num(k ? k.occupancy : d.occupancy), on = num(m.sessions) > 0;
     const last = o.info?.lastDate ? `última recarga em ${fmt.date(o.info.lastDate)}` : "";
-    o.col = col; o.px = px;
-    return `<section class="cena cena-noite det"><div class="det-corpo"><div class="det-esq">
+    const n5 = o.kind === "ac" ? 0 : window.UBY_ARTE.pedestais(d.station), units = n5 ? perUnit(d, occ, n5) : null;
+    o.col = col;
+    return `<section class="cena cena-noite det"><div class="det-corpo ${n5 ? "fila" : ""}"><div class="det-esq">
       <div class="cena-top"><div class="cena-lead"><h1>${esc(d.station)}</h1><p class="cena-when">${o.badge} ${d.power ? `${fmt.int(d.power)} kW, ` : ""}${esc(schedule(d.schedule))} <a href="${o.editHref}">editar</a></p>
         <strong class="cena-num v" data-count>${fmt.brl(m.revenue)}</strong>${k ? delta(k.revenue, k.prev.revenue, { hasBase: has, label: cmp }) : ""}
         <p class="det-per">${esc(o.periodLabel)}${last ? `, ${last}` : ""}</p></div></div>
@@ -50,7 +66,7 @@
         <span class="cn-tip" hidden></span></div>
       <div class="det-eixo" aria-hidden="true">${marks.map(([i, l]) => `<span style="left:${((i + .5) / n * 100).toFixed(2)}%">${esc(l)}</span>`).join("")}</div>
       </div>
-      <aside class="det-dir"><div class="det-ctl cena-ctl">${o.pick}</div><div class="det-arte ${o.kind === "ac" ? "ac" : "dc"}">${window.UBY_ARTE(o.kind, occ / 100, on)}</div>
+      <aside class="det-dir"><div class="det-ctl cena-ctl">${o.pick}</div><div class="det-arte">${window.UBY_ARTE({ kind: o.kind, station: d.station, occ: occ / 100, on, units, wide: true })}</div>
         <div class="det-occ"><strong data-count>${fmt.pct1(occ)}</strong><span>ocupado, faixa ${o.band}</span>${k ? `<small>antes ${fmt.pct1(k.prevOccupancy)}</small>` : ""}</div></aside></div>
       <p class="cena-leg"><span><i class="l1"></i>Faturamento por ${col.unit}</span>${was ? `<span><i class="l2"></i>${esc(o.beforeLabel)}</span>` : ""}${col.unit === "dia" ? `<span><i class="det-l3"></i>Dia com falha</span>` : ""}<span><i class="l4"></i>Nível do carregador: ocupação</span></p>
       <div class="cena-chips">

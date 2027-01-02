@@ -1,9 +1,11 @@
-/* UBY RECHARGE — desenho grande do carregador (tela do carregador).
-   UBY_ARTE(tipo, ocupação 0..1, teve recarga) devolve o SVG; o nível do líquido é a ocupação. */
+/* UBY RECHARGE — desenho dos carregadores (aprovado pelo Eduardo em 02/01/2027: "1A em 3D").
+   bomba = DC de rua, 2 plugs · pedestal = DC menor, 1 plug · parede = AC, 1 plug.
+   O nível do líquido é a ocupação que chega pronta do motor; sem recarga no período, apagado e vazio.
+   UBY_ARTE({ kind, station, occ: 0..1, on, units: [0..1]|null, wide }) devolve o SVG. */
 (function () {
 "use strict";
 const C={dc:{a:'#00FF85',b:'#00B863',d:'#04502f',g:'0,255,133'},ac:{a:'#3BEBFF',b:'#00A5C4',d:'#05445a',g:'0,229,255'}};
-let N=0;const id=()=>'k'+(++N);
+let N=0;const id=()=>'uba'+(++N);
 const BOLT='M6 -15L-9 3H-1L-5 16L10 -4H1L6 -15Z';
 const defs=(k,c)=>`<linearGradient id="${k}b" x1="0" x2="1"><stop offset="0" stop-color="#4d6f9f"/><stop offset=".16" stop-color="#26426b"/><stop offset=".62" stop-color="#142747"/><stop offset="1" stop-color="#0a1529"/></linearGradient>
 <linearGradient id="${k}f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c.a}"/><stop offset="1" stop-color="${c.b}"/></linearGradient>
@@ -14,21 +16,70 @@ const cable=(d,c,on,w=5)=>`<path d="${d}" fill="none" stroke="#050b16" stroke-wi
 const gun=(x,y,r,c,on)=>`<g transform="translate(${x} ${y}) rotate(${r})"><rect x="-5" y="-9" width="10" height="20" rx="4" fill="#1b3156" stroke="#6f93c4" stroke-width=".8"/><rect x="-7" y="-15" width="14" height="9" rx="3.5" fill="#0b1830" stroke="#8fb2e0" stroke-width=".8"/><circle cy="-10.5" r="1.8" fill="${on?c.a:'#44597a'}"/></g>`;
 const svg=(w,h,s)=>`<svg viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg">${s}</svg>`;
 
-const ART={
-cristal(kind,f,on){const k=id(),c=C[kind],ac=kind==='ac';
-  const X=ac?27:25,Y=ac?66:12,Wd=ac?60:58,Hh=ac?70:174,R=ac?20:18, ix=X+8,iy=Y+8,iw=Wd-16,ih=Hh-16,ly=iy+ih*(1-Math.max(f,.05));
-  const wave=(o,a)=>`M${ix-40} ${ly+o} q10 ${-a} 20 0 t20 0 t20 0 t20 0 t20 0 t20 0 V${iy+ih+4} H${ix-40}Z`;
-  return svg(124,200,`<defs>${defs(k,c)}<linearGradient id="${k}v" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#dff0ff" stop-opacity=".55"/><stop offset=".35" stop-color="#8fb7e6" stop-opacity=".16"/><stop offset="1" stop-color="#bfe0ff" stop-opacity=".3"/></linearGradient>
-   <clipPath id="${k}c"><rect x="${ix}" y="${iy}" width="${iw}" height="${ih}" rx="${R-7}"/></clipPath></defs>
-   ${ground(k,X+Wd/2,50,on)}
-   ${ac?`<rect x="52" y="134" width="10" height="54" fill="url(#${k}b)"/><rect x="40" y="185" width="34" height="5" rx="2.5" fill="#26426b"/>`:`<rect x="18" y="184" width="72" height="6" rx="3" fill="#26426b"/><rect x="18" y="184" width="72" height="1.5" rx=".7" fill="#8fb2e0" opacity=".6"/>`}
-   ${ac?cable('M84 112C108 116 104 150 92 152S74 138 88 132S110 150 100 168',c,on,4):cable('M83 62C116 66 112 120 108 146S92 172 88 150',c,on)}
-   ${ac?gun(100,172,8,c,on):gun(87,140,0,c,on)}
-   ${on?`<rect x="${X}" y="${Y}" width="${Wd}" height="${Hh}" rx="${R}" fill="rgb(${c.g})" opacity=".2" filter="url(#${k}g)"/>`:''}
-   <rect x="${X}" y="${Y}" width="${Wd}" height="${Hh}" rx="${R}" fill="#0c1c36"/><rect x="${X}" y="${Y}" width="${Wd}" height="${Hh}" rx="${R}" fill="url(#${k}v)" stroke="#d8ebff" stroke-opacity=".7" stroke-width="1.1"/>
-   <rect x="${ix}" y="${iy}" width="${iw}" height="${ih}" rx="${R-7}" fill="#040a15"/>
-   <g clip-path="url(#${k}c)">${on?`<ellipse cx="${ix+iw/2}" cy="${ly}" rx="36" ry="26" fill="url(#${k}r)"/><path class="w2" d="${wave(-2,7)}" fill="${c.b}" opacity=".55"/><path class="w1" d="${wave(1,-6)}" fill="url(#${k}f)"/><path class="w1" d="M${ix-40} ${ly+1} q10 6 20 0 t20 0 t20 0 t20 0 t20 0 t20 0" fill="none" stroke="#eafff5" stroke-width="1.3" opacity=".85"/>${[[.25,8,1.6],[.6,15,2.2],[.78,6,1.2]].map(b=>`<circle class="bub" cx="${ix+iw*b[0]}" cy="${Math.min(ly+b[1],iy+ih-4)}" r="${b[2]}" fill="#fff" opacity=".6"/>`).join('')}`:''}</g>
-   <path d="${BOLT}" transform="translate(${ix+iw/2} ${iy+(ac?ih*.4:50)}) scale(${ac?1:1.15})" fill="${on?'#fff':'#5b7193'}"/>
-   <path d="M${X+5} ${Y+R}V${Y+Hh-R}" stroke="#fff" stroke-width="2.2" stroke-linecap="round" opacity=".5"/><path d="M${ix+iw-7} ${iy+10}V${iy+ih*.45}" stroke="#fff" stroke-width="3.5" stroke-linecap="round" opacity=".12"/>`)}};
-window.UBY_ARTE = (kind, f, on) => ART.cristal(kind === "ac" ? "ac" : "dc", Math.max(0, Math.min(1, f || 0)), !!on);
+const clamp=f=>Math.max(f,.045);
+const bolt=(x,y,s,on,c)=>`${on?`<path d="${BOLT}" transform="translate(${x} ${y}) scale(${s})" fill="${c.a}" opacity=".55" style="filter:blur(3px)"/>`:''}<path d="${BOLT}" transform="translate(${x} ${y}) scale(${s})" fill="${on?'#fff':'#5b7193'}"/>`;
+const extra=(k,c)=>`<linearGradient id="${k}M" x1="0" x2="1"><stop offset="0" stop-color="#8fb0db"/><stop offset=".12" stop-color="#dcebff"/><stop offset=".3" stop-color="#5b7fb0"/><stop offset=".7" stop-color="#1e355a"/><stop offset=".93" stop-color="#3f6294"/><stop offset="1" stop-color="#1a2f52"/></linearGradient>
+<linearGradient id="${k}L" x1="0" x2="1"><stop offset="0" stop-color="${c.b}"/><stop offset=".25" stop-color="${c.a}"/><stop offset=".6" stop-color="${c.b}"/><stop offset="1" stop-color="${c.d}"/></linearGradient>
+<linearGradient id="${k}V" x1="0" x2="1"><stop offset="0" stop-color="#e6f3ff" stop-opacity=".5"/><stop offset=".1" stop-color="#bcd9ff" stop-opacity=".12"/><stop offset=".5" stop-color="#5f8cc4" stop-opacity=".04"/><stop offset=".88" stop-color="#bcd9ff" stop-opacity=".1"/><stop offset="1" stop-color="#e6f3ff" stop-opacity=".38"/></linearGradient>
+<linearGradient id="${k}D" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c.a}"/><stop offset=".5" stop-color="${c.b}"/><stop offset="1" stop-color="${c.d}"/></linearGradient>`;
+const halo=(k,c)=>`<linearGradient id="${k}H" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgb(${c.g})" stop-opacity="0"/><stop offset="1" stop-color="rgb(${c.g})" stop-opacity=".5"/></linearGradient>`;
+const SX=.93,SY=.2,VX=.9,VY=-.4;
+const P=(X,Y,x,y,z=0)=>[X+SX*x+VX*z,Y+SY*x+y+VY*z], pt=a=>a.map(n=>n.toFixed(1)).join(' ');
+const poly=(pts,fill,x='')=>`<path d="M${pts.map(pt).join('L')}Z" fill="${fill}" ${x}/>`;
+const defs3=(k,c)=>`<defs>${defs(k,c)}${extra(k,c)}${halo(k,c)}
+<linearGradient id="${k}S" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9dbfee"/><stop offset=".07" stop-color="#4a6fa5"/><stop offset=".3" stop-color="#1f3a66"/><stop offset="1" stop-color="#0b1932"/></linearGradient>
+<linearGradient id="${k}F" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#eaf3ff"/><stop offset=".22" stop-color="#9dbde8"/><stop offset=".6" stop-color="#4d73aa"/><stop offset="1" stop-color="#2b4a7b"/></linearGradient>
+<linearGradient id="${k}T" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="${c.a}"/><stop offset="1" stop-color="#eafff6"/></linearGradient></defs>`;
+/* bloco reto (bases, tampas) */
+const slab=(k,X,Y,w,h,d,glow)=>{const a=P(X,Y,0,0),b=P(X,Y,w,0),e=P(X,Y,w,0,d),g=P(X,Y,0,0,d),dn=p=>[p[0],p[1]+h];
+ return poly([a,b,dn(b),dn(a)],`url(#${k}F)`)+poly([b,e,dn(e),dn(b)],`url(#${k}S)`)+poly([a,b,e,g],'#b9d3f8')+`<path d="M${pt(a)}L${pt(b)}L${pt(e)}" fill="none" stroke="#fff" stroke-width="1" opacity=".7" stroke-linejoin="round"/>`+(glow?`<path d="M${pt(dn(a))}L${pt(dn(b))}L${pt(dn(e))}" fill="none" stroke="${glow}" stroke-width="2" stroke-linejoin="round"/>`:'')};
+/* corpo arredondado com profundidade e câmara de vidro */
+function corpo(k,c,X,Y,w,h,d,f,on,o={}){const r=o.r||w*.27,m=`matrix(${SX} ${SY} 0 1`,n=Math.ceil(d/1.1),b=w*.1,iw=w-2*b,ih=h-2*b,ir=r-b*.75,ly=b+ih*(1-clamp(f)),cd=Math.min(d*.8,iw*.34),ox=VX*cd/SX,oy=VY*cd-SY*ox,s=w/56;
+ const side=Array.from({length:n},(_,i)=>{const z=d*(1-i/n);return `<rect transform="${m} ${(X+VX*z).toFixed(2)} ${(Y+VY*z).toFixed(2)})" width="${w}" height="${h}" rx="${r}" fill="url(#${k}S)"/>`}).join('');
+ const wave=(y,a)=>`M${b-44} ${y} q10 ${-a} 20 0 t20 0 t20 0 t20 0 t20 0 t20 0 t20 0`;
+ return (on?`<rect transform="${m} ${X} ${Y})" y="${h*.45}" width="${w+8}" height="${h*.55}" rx="${r}" fill="rgb(${c.g})" opacity=".5" filter="url(#${k}g)"/>`:'')+side+
+ `<g transform="${m} ${X} ${Y})"><rect width="${w}" height="${h}" rx="${r}" fill="url(#${k}F)"/><rect x=".6" y=".6" width="${w-1.2}" height="${h-1.2}" rx="${r-.5}" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="1"/>
+ <clipPath id="${k}c"><rect x="${b}" y="${b}" width="${iw}" height="${ih}" rx="${ir}"/></clipPath><rect x="${b-1.3}" y="${b-1.3}" width="${iw+2.6}" height="${ih+2.6}" rx="${ir+1}" fill="#02060d"/>
+ <g clip-path="url(#${k}c)"><rect x="${b}" y="${b}" width="${iw}" height="${ih}" fill="#050d1b"/><rect x="${b+ox}" y="${b+oy}" width="${iw}" height="${ih}" rx="${ir}" fill="#0d1f3d"/><path d="M${b+ox} ${b}V${b+ih+oy}H${b+iw}" stroke="#7fa8de" stroke-opacity=".35" fill="none"/>
+ ${on?`<rect x="${b}" y="${ly+oy-ih*.28}" width="${iw}" height="${ih*.28}" fill="url(#${k}H)"/><path d="M${b} ${ly}L${b+ox} ${ly+oy}H${b+iw+ox}V${ly+2}H${b}Z" fill="url(#${k}T)"/><path d="M${b+ox} ${ly+oy}H${b+iw}" stroke="#fff" stroke-width="1" opacity=".7"/>
+ <path class="w1" d="${wave(ly,3.5*s)} V${h} H${b-44}Z" fill="url(#${k}D)"/><path class="w1" d="${wave(ly,3.5*s)}" fill="none" stroke="#f4fffa" stroke-width="${1.5*s}"/>${[[.22,.35,1.5],[.6,.55,2.3],[.8,.3,1.3],[.42,.78,1.7]].map(q=>`<circle cx="${b+iw*q[0]}" cy="${ly+(h-b-ly)*q[1]+1}" r="${q[2]*s}" fill="#fff" opacity=".5"/>`).join('')}`:''}
+ ${[.25,.5,.75].map(t=>`<path d="M${b+iw} ${b+ih*(1-t)}h${-iw*(t===.5?.26:.16)}" stroke="#dcebff" stroke-width="${1.1*s}" opacity=".55"/>`).join('')}
+ <path d="M${b-4} ${b+ih*.45}L${b+iw*.6} ${b-4}H${w}L${b-4} ${b+ih*.68}Z" fill="#fff" opacity=".08"/></g>
+ <rect x="${b}" y="${b}" width="${iw}" height="${ih}" rx="${ir}" fill="url(#${k}V)" stroke="#d8ebff" stroke-opacity=".4" stroke-width=".8"/>${o.led?`<rect x="${w*.34}" y="${b+h*.055}" width="${w*.32}" height="2.600" rx="1.300" fill="${on?c.a:'#33486a'}"/>`:''}${bolt(w/2,o.by||h*.33,o.bs||1,on,c)}</g>`}
+/* plugue guardado no suporte lateral */
+const plug=(x,y,c,on,s=1)=>`<g transform="translate(${x} ${y}) scale(${s})"><path d="M-7 -14L0 -11.500L8 -15L1 -17.500Z" fill="#c8deff"/><path d="M-7 -14V-3L0 -.500V-11.500Z" fill="#6c93cb"/><path d="M0 -11.500V-.500L8 -4V-15Z" fill="#1c345c"/><path d="M-4.500 -2V13Q-4.500 16 -.5 16.500Q4.500 16 4.500 12V-2.500L0 -.500Z" fill="#101f3b" stroke="#8fb2e0" stroke-width=".8"/><circle cx="-3.500" cy="-7" r="1.700" fill="${on?c.a:'#33486a'}"/></g>`;
+const sombra=(k,x,y,rx,on)=>on?`<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${rx*.27}" fill="url(#${k}r)"/>`:`<ellipse cx="${x}" cy="${y}" rx="${rx*.75}" ry="${rx*.16}" fill="#000" opacity=".35"/>`;
+
+const MOD={
+/* DC de rua: bomba larga, tampa, dois plugs */
+bomba(f,on){const k=id(),c=C.dc;return svg(150,210,defs3(k,c)+sombra(k,78,188,70,on)+
+ cable('M44 42C10 34 8 96 14 136S32 168 33 140',c,on,5.500)+
+ slab(k,34,172,72,9,34,on?c.a:null)+corpo(k,c,42,26,58,148,26,f,on,{r:13,led:1,by:52,bs:1.400})+
+ cable('M112 50C146 44 144 108 138 146S120 176 119 142',c,on,5.500)+plug(33,126,c,on,.95)+plug(119,128,c,on,.95))},
+/* DC do shopping: cabeça de vidro em pedestal, um plug, mais baixo */
+pedestal(f,on){const k=id(),c=C.dc;return svg(120,210,defs3(k,c)+sombra(k,56,189,50,on)+
+ slab(k,24,178,46,7,26,on?c.a:null)+slab(k,39,134,20,48,13)+corpo(k,c,26,60,44,82,19,f,on,{r:12,by:30,bs:1})+
+ cable('M80 82C108 80 106 122 101 148S86 172 85 148',c,on,5)+plug(85,134,c,on,.85))},
+/* AC: caixa pequena na parede, um plug com cabo enrolado */
+parede(f,on){const k=id(),c=C.ac;return svg(120,210,defs3(k,c)+
+ `<path d="M8 44L96 62V186L8 168Z" fill="#14305a" opacity=".75"/><path d="M8 44L96 62L100 60L12 42Z" fill="#9dbfee" opacity=".7"/><path d="M96 62L100 60V184L96 186Z" fill="#0a1830"/>${[75,106,137].map(y=>`<path d="M8 ${y}L96 ${y+18}" stroke="#4d73aa" stroke-width=".8" opacity=".5"/>`).join('')}`+
+ (on?`<ellipse cx="52" cy="104" rx="46" ry="42" fill="url(#${k}r)" opacity=".8"/>`:'')+corpo(k,c,26,74,42,46,10,f,on,{r:12,by:18,bs:.8})+
+ cable('M52 130C52 156 30 158 30 144S52 132 62 146S76 176 82 152',c,on,4.200)+plug(82,136,c,on,.78))}
+};
+
+// Pontos com mais de um equipamento DC de pedestal (informado pelo Eduardo): os demais DC são o modelo bomba.
+const PEDESTAIS = [{ nome: "AURORA DC", n: 5 }];
+const fila = (niveis, acesos, e) => {
+  const n = niveis.length; let s = "";
+  for (let i = n - 1; i >= 0; i--) s += MOD.pedestal(niveis[i], acesos[i]).replace('<svg viewBox="0 0 120 210"', `<svg x="${i * e}" y="${30 - i * 7.5}" width="104" height="182" viewBox="0 0 120 210" overflow="visible"`);
+  return svg(104 + (n - 1) * e, 212, s);
+};
+const pedestais = station => PEDESTAIS.find(p => String(station || "").toUpperCase().includes(p.nome))?.n || 0;
+window.UBY_ARTE = Object.assign(({ kind, station, occ, on, units, wide }) => {
+  const f = Math.max(0, Math.min(1, Number(occ) || 0)), n = pedestais(station);
+  if (kind === "ac") return MOD.parede(f, on);
+  if (!n) return MOD.bomba(f, on);
+  const niveis = units?.length === n ? units.map(x => Math.max(0, Math.min(1, x))) : Array(n).fill(f);
+  return fila(niveis, units?.length === n ? niveis.map(x => x > 0) : Array(n).fill(on), wide ? 66 : 33);
+}, { pedestais });
 })();

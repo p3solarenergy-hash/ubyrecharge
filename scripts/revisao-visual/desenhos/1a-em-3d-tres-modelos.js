@@ -31,7 +31,7 @@ const MOD={
 /* DC de rua: bomba larga, tampa, dois plugs */
 bomba(f,on){const k=id(),c=C.dc;return svg(150,210,defs3(k,c)+sombra(k,78,188,70,on)+
  cable('M44 42C10 34 8 96 14 136S32 168 33 140',c,on,5.500)+
- slab(k,34,172,72,9,34,on?c.a:null)+corpo(k,c,42,26,58,148,26,f,on,{r:13,led:1,by:52,bs:1.400})+slab(k,39,21.500,64,8,31)+
+ slab(k,34,172,72,9,34,on?c.a:null)+corpo(k,c,42,26,58,148,26,f,on,{r:13,led:1,by:52,bs:1.400})+
  cable('M112 50C146 44 144 108 138 146S120 176 119 142',c,on,5.500)+plug(33,126,c,on,.95)+plug(119,128,c,on,.95))},
 /* DC do shopping: cabeça de vidro em pedestal, um plug, mais baixo */
 pedestal(f,on){const k=id(),c=C.dc;return svg(120,210,defs3(k,c)+sombra(k,56,189,50,on)+
