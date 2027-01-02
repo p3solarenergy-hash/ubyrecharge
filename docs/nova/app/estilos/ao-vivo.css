@@ -1,0 +1,24 @@
+/* Quadro "Ao vivo" (app/ao-vivo.js) */
+.av-dot{display:inline-block;width:8px;height:8px;margin-right:7px;border-radius:50%;background:var(--uby-muted);vertical-align:1px}
+.av-dot.on{background:var(--uby-green);animation:av-pulse 2s ease-out infinite}
+@keyframes av-pulse{0%{box-shadow:0 0 0 0 rgba(var(--uby-heat),.5)}80%,100%{box-shadow:0 0 0 9px rgba(var(--uby-heat),0)}}
+.av-note{margin-bottom:12px}
+.av-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:12px;align-items:start}
+.av-grid.one{grid-template-columns:1fr}
+.av-grid.one .av-st{padding:0;border:0;background:none}
+.av-grid.one ul{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.av-st{min-width:0;padding:14px;border:1px solid var(--uby-line);border-radius:16px;background:var(--uby-surface-soft)}
+.av-st.on{border-color:var(--uby-green)}
+.av-st h3{margin:0 0 10px;font-size:15px}
+.av-st ul{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px;margin:0;padding:0;list-style:none}
+.av-plug{display:flex;flex-direction:column;gap:2px;min-width:0;padding:9px 11px;border-radius:11px;border-left:3px solid var(--uby-line-strong);background:var(--uby-surface)}
+.av-plug strong{font-size:13px;line-height:1.3}
+.av-plug small,.av-name,.av-bat{color:var(--uby-muted);font-size:12px}
+.av-plug.on{border-left-color:var(--uby-green);background:var(--uby-green-soft)}
+.av-plug.on strong{font-size:19px;color:var(--uby-green)}
+.av-plug.wait{border-left-color:var(--uby-amber)}
+.av-plug.bad{border-left-color:var(--uby-red)}
+.av-plug.bad strong{color:var(--uby-red)}
+.av-bat i{display:block;height:5px;margin:5px 0 3px;overflow:hidden;border-radius:3px;background:var(--uby-line)}
+.av-bat b{display:block;height:100%;border-radius:3px;background:var(--uby-green)}
+@media(prefers-reduced-motion:reduce){html:not(.fx-full) .av-dot.on{animation:none}}
