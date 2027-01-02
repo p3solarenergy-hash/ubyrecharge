@@ -296,7 +296,7 @@ function areaPeriods(row, monthKeys, chargesByMonth) {
     fv2Ensure: () => {},
     fmtPctPlain: v => `${v}%`,
     workPowerById: () => 0,
-    stationAvailabilityFor: () => null,
+    stationAvailabilityFor: () => null, movesOf: () => [],
     monthLabel: v => v,
     rowFirstMonth: () => Object.keys(chargesByMonth).sort()[0] || '',
     isExecutedCharge: () => false,

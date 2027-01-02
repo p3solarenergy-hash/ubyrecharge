@@ -798,7 +798,7 @@
       const capNow = capacityKWhFor(row.workId, config, dayStart, capEnd, power);
       const capPrev = capacityKWhFor(row.workId, config, prevStart, prevEnd, power);
       const model = row.included ? normalizeOperationModel(financeSettingsForUbyRow(row, monthKey).operationModel) : "";
-      const u = { workId: row.workId, workName: row.workName, station, kind: row.kind, included: row.included, model, power, equip: equipmentOf(config, all),
+      const u = { workId: row.workId, workName: row.workName, station, kind: row.kind, included: row.included, model, power, equip: equipmentAt(row.workId, station, config, dayEnd.getTime() - 1),
         revenue: cur.revenue, energy: cur.energy, sessions: cur.sessions, valid: cur.valid, attempts: cur.attempts, failures: cur.failures,
         clients: cur.clients, hoursAvail, maxKWh: capNow,
         occupancy: capNow > 0 ? cur.energy / capNow * 100 : 0,
@@ -808,7 +808,8 @@
         lastStart: iso(today.map(c => c.startDate).filter(valid).sort((a, b) => b - a)[0] || null),
         points: Math.max(1, Number(config.acChargers || 0) + Number(config.dcChargers || 0), Number(config.acPlugs || 0) + Number(config.dcPlugs || 0)),
         hourly: spread(today, power, Math.max(1, Number(config.acChargers || 0) + Number(config.dcChargers || 0), Number(config.acPlugs || 0) + Number(config.dcPlugs || 0))) };
-      u.units = perUnit(today, all, row.kind === "ac" ? u.equip.ac : u.equip.dc, capNow, dayEnd);
+      u.units = perUnit(today, all, u.equip, config, capNow, dayEnd);
+      if (movesOf(row.workId, station).length) u.points = Math.max(1, u.equip.ac + u.equip.dc);
       u.group = GROUP(u);
       return u;
     }).filter(Boolean).sort((a, b) => b.revenue - a.revenue);
@@ -903,43 +904,107 @@
     });
   }
 
-  // Quantos equipamentos desenhar no ponto (só visual; a taxa de ocupação segue usando o cadastro direto).
-  // Vale o cadastro. Exceção: o provedor manda o Santarém Jardins como duas estações ("Jardins" e "Jardins 2"),
-  // que o painel une numa só; cada uma é um carregador (Eduardo, 02/01/2027).
-  const jardinsUnit = c => { const t = normalizeStationForCompare(c.rawStation || c._sourceStation || ""); return t.includes("jardins") ? (/jardins 2$/.test(t) ? "2" : "1") : ""; };
-  function equipmentOf(config, charges) {
-    const twin = new Set((charges || []).map(jardinsUnit).filter(Boolean)).size;
-    return { ac: Math.max(Number(config?.acChargers || 0), twin), dc: Number(config?.dcChargers || 0), dcPlugs: Number(config?.dcPlugs || 0) };
+  // ---------- Quantos carregadores o ponto tinha em cada data ----------
+  // Regra (Eduardo, 02/01/2027: "tiramos 1 do Sabará e levamos pro Jardins, tem que ser automático a partir da troca"):
+  //  1. vale o cadastro do ponto (Parâmetros → carregadores e conectores);
+  //  2. se as planilhas mostram mais unidades trabalhando ao mesmo tempo do que o cadastro, valem as planilhas;
+  //  3. mudança de lugar: um ponto passa a ter uma unidade a mais e outro da mesma rede, que tinha mais de uma, fica com
+  //     uma a menos. A partir da 1ª recarga no lugar novo, os dois pontos mudam; antes dela continua como era.
+  // Unidade parada não some: sem um ponto que a tenha recebido, continua contando pelo cadastro.
+  const DAY_MS = 86_400_000;
+  const timeOf = c => c.startDate instanceof Date ? c.startDate.getTime() : NaN;
+  const providerName = c => normalizeStationForCompare(String(c.rawStation || c._sourceStation || "").replace(/^\s*raio\s*\|\s*/i, ""));
+  // DC e AC no mesmo ponto: o tipo vem da recarga; com um tipo só no cadastro, é ele.
+  const kindIn = (c, config) => { const ac = Number(config?.acChargers || 0), dc = Number(config?.dcChargers || 0); return ac && !dc ? "ac" : dc && !ac ? "dc" : chargerKind(c) === "ac" ? "ac" : "dc"; };
+  // O provedor numera as estações do mesmo ponto ("Sabará 1", "Sabará 2", "Jardins 2")?
+  const isNumbered = charges => { const names = new Set(charges.map(providerName).filter(Boolean)); return names.size > 1 && [...names].some(n => / \d$/.test(n)); };
+  // Identidade da unidade: { key, no } (no = número conhecido) ou null quando a planilha não diz qual foi.
+  function unitOfCharge(c, numbered) {
+    if (numbered) { const name = providerName(c); return name ? { key: name, no: Number(/ (\d)$/.exec(name)?.[1] || 0) } : null; }
+    const id = /^c([^|]+)\|/.exec(connectorIdentity(c).key)?.[1];
+    return !id ? null : id.startsWith("id") ? { key: id.slice(2), no: 0, tail: id.slice(-3) } : { key: id, no: Number(id) || 0 };
+  }
+  // Máximo de unidades em atividade ao mesmo tempo no intervalo (nome que substitui outro não conta a mais).
+  function atOnce(spans, from, to) {
+    const edges = spans.map(s => [Math.max(s.first, from), Math.min(s.last, to)]).filter(([a, b]) => a <= b).flatMap(([a, b]) => [[a, 1], [b, -1]]).sort((x, y) => x[0] - y[0] || y[1] - x[1]);
+    let open = 0, max = 0;
+    edges.forEach(([, d]) => { open += d; if (open > max) max = open; });
+    return max;
+  }
+  const currentMonthKey = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
+  let fleetCache = null;
+  function fleet() {
+    const unitData = getGeneralUnitData();
+    if (fleetCache?.unitData === unitData) return fleetCache;
+    const spots = [];
+    getGeneralStationRows(unitData).forEach(row => {
+      const config = stationAvailabilityFor(row.workId, row.stationName, row.workName), all = (row.charges || []).filter(c => Number.isFinite(timeOf(c)));
+      const numbered = isNumbered(all);
+      ["dc", "ac"].forEach(kind => {
+        const own = all.filter(c => kindIn(c, config) === kind), base = Number((kind === "ac" ? config?.acChargers : config?.dcChargers) || 0);
+        if (!own.length && !base) return;
+        const map = new Map();
+        own.forEach(c => { const u = unitOfCharge(c, numbered), t = timeOf(c); if (!u) return; const s = map.get(u.key); if (!s) map.set(u.key, { first: t, last: t }); else { s.first = Math.min(s.first, t); s.last = Math.max(s.last, t); } });
+        const times = own.map(timeOf);
+        spots.push({ workId: String(row.workId), station: row.stationName, name: normalizeStationForCompare(row.stationName), kind, base, spans: [...map.values()], start: times.length ? times.reduce((a, b) => Math.min(a, b)) : Infinity });
+      });
+    });
+    const moves = [], family = s => s.name.split(" ")[0];
+    spots.forEach(to => to.spans.slice().sort((a, b) => a.first - b.first).forEach(s => {
+      const F = s.first;
+      if (F - to.start < 20 * DAY_MS || atOnce(to.spans, F, Infinity) <= atOnce(to.spans, -Infinity, F - 1)) return;
+      const from = spots.find(a => a !== to && a.kind === to.kind && family(a) === family(to) && !moves.some(m => m.from === a) && a.start < F
+        && atOnce(a.spans, -Infinity, F - 1) > Math.max(1, atOnce(a.spans, F, Infinity)) && atOnce(a.spans, F - 90 * DAY_MS, F - 1) > 0);
+      if (from) { const d = new Date(F); moves.push({ at: new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(), from, to, kind: to.kind }); }
+    }));
+    return (fleetCache = { unitData, spots, moves });
+  }
+  const spotsOf = (workId, station) => { const name = normalizeStationForCompare(station); return fleet().spots.filter(s => s.workId === String(workId) && s.name === name); };
+  const movesOf = (workId, station) => { const own = spotsOf(workId, station); return fleet().moves.filter(m => own.includes(m.from) || own.includes(m.to)).sort((a, b) => a.at - b.at); };
+  function countAt(spot, when) {
+    const cuts = fleet().moves.filter(m => m.from === spot || m.to === spot).map(m => m.at).sort((a, b) => a - b);
+    if (!cuts.length) return Math.max(spot.base, atOnce(spot.spans, when - 45 * DAY_MS, when), 1);
+    const start = cuts.filter(c => c <= when).at(-1) ?? -Infinity, end = cuts.find(c => c > when) ?? Infinity;
+    return Math.max(1, atOnce(spot.spans, start, end - 1));
+  }
+  // { ac, dc, dcPlugs } do ponto na data (fim do período mostrado).
+  function equipmentAt(workId, station, config, when) {
+    const own = spotsOf(workId, station), n = kind => { const s = own.find(x => x.kind === kind); return s ? countAt(s, when) : 0; };
+    const dc = n("dc"), perDc = Number(config?.dcChargers) > 0 && Number(config?.dcPlugs) > 0 ? config.dcPlugs / config.dcChargers : 0;
+    return { ac: n("ac"), dc, dcPlugs: Math.round(dc * perDc) };
   }
 
-  // Identidade do equipamento de uma recarga: { key, label }, ou null quando a planilha não diz qual unidade foi.
-  function unitOfCharge(c) {
-    const j = jardinsUnit(c);
-    if (j) return { key: j, label: `Carregador ${j}` };
-    const id = /^c([^|]+)\|/.exec(connectorIdentity(c).key)?.[1];
-    if (!id) return null;
-    return id.startsWith("id") ? { key: id.slice(2), label: `Final ${id.slice(-3)}` } : { key: id, label: `Carregador ${id}` };
-  }
-  // Ocupação e faturamento de cada unidade do ponto no período (potência igual em todas: capacidade ÷ n).
-  // Devolve null se alguma recarga vier sem a unidade ou se aparecerem mais equipamentos do que o cadastro
-  // (troca de identificação no meio do período): melhor não separar do que atribuir errado.
-  function perUnit(charges, history, n, maxKWh, end) {
-    if (n < 2) return null;
-    const last = new Map(), from = end.getTime() - 35 * 86_400_000;
-    for (const c of charges) { const u = unitOfCharge(c); if (!u) return null; last.set(u.key, { ...u, t: Infinity }); }
-    if (last.size > n) return null;
-    const known = new Map();
-    (history || []).forEach(c => {
-      const t = c.startDate instanceof Date ? c.startDate.getTime() : NaN;
-      if (!(t >= from && t < end.getTime())) return;
-      const u = unitOfCharge(c); if (u && !last.has(u.key) && !(known.get(u.key)?.t > t)) known.set(u.key, { ...u, t });
-    });
-    [...known.values()].sort((a, b) => b.t - a.t).slice(0, n - last.size).forEach(u => last.set(u.key, u));
-    const cap = maxKWh / n;
-    return [...last.values()].sort((a, b) => a.key.localeCompare(b.key, "pt-BR", { numeric: true })).map(u => {
-      const own = charges.filter(c => unitOfCharge(c).key === u.key), m = opMetrics(own);
-      return { label: u.label, revenue: m.revenue, energy: m.energy, sessions: m.valid, failures: m.failures, occupancy: cap > 0 ? m.energy / cap * 100 : 0 };
-    });
+  // Ocupação e faturamento de cada unidade do ponto no período, na ordem do desenho (DC, depois AC).
+  // Devolve null se alguma recarga vier sem a unidade ou se aparecerem mais unidades do que o ponto tinha:
+  // melhor não separar do que atribuir errado. Com DC e AC juntos a ocupação por unidade fica em branco,
+  // porque o cadastro tem a potência do ponto inteiro, não a de cada tipo.
+  function perUnit(charges, history, equip, config, maxKWh, end) {
+    const total = equip.dc + equip.ac, mixed = equip.dc > 0 && equip.ac > 0, past = history || [];
+    if (total < 2) return null;
+    const numbered = isNumbered(past), out = [], from = end.getTime() - 45 * DAY_MS;
+    for (const kind of ["dc", "ac"]) {
+      const n = equip[kind];
+      if (!n) continue;
+      const own = charges.filter(c => kindIn(c, config) === kind), tag = mixed ? kind.toUpperCase() : "Carregador";
+      const push = (label, list) => { const m = opMetrics(list); out.push({ label, kind, revenue: m.revenue, energy: m.energy, sessions: m.valid, failures: m.failures, occupancy: mixed || maxKWh === null ? null : maxKWh > 0 ? m.energy / (maxKWh / total) * 100 : 0 }); };
+      if (n === 1) { push(mixed ? tag : `${tag} 1`, own); continue; }
+      const found = new Map();
+      for (const c of own) { const u = unitOfCharge(c, numbered); if (!u) return null; found.set(u.key, { ...u, t: Infinity }); }
+      if (found.size > n) return null;
+      const known = new Map();
+      past.forEach(c => {
+        const t = timeOf(c);
+        if (!(t >= from && t < end.getTime()) || kindIn(c, config) !== kind) return;
+        const u = unitOfCharge(c, numbered); if (u && !found.has(u.key) && !(known.get(u.key)?.t > t)) known.set(u.key, { ...u, t });
+      });
+      [...known.values()].sort((a, b) => b.t - a.t).slice(0, n - found.size).forEach(u => found.set(u.key, u));
+      const list = [...found.values()], used = new Set(list.map(u => u.no).filter(Boolean));
+      while (list.length < n) list.push({ key: "", no: 0 }); // unidade do cadastro sem recarga recente
+      const free = () => { let k = 1; while (used.has(k)) k++; used.add(k); return k; };
+      list.sort((a, b) => a.key.localeCompare(b.key, "pt-BR", { numeric: true })).map(u => ({ ...u, n: u.no || (u.tail ? 0 : free()) }))
+        .sort((a, b) => (a.n || 99) - (b.n || 99)).forEach(u => push(u.n ? `${tag} ${u.n}` : `Final ${u.tail}`, u.key ? own.filter(c => unitOfCharge(c, numbered).key === u.key) : []));
+    }
+    return out;
   }
 
   function stationDetail(workId, stationName, monthKey) {
@@ -953,21 +1018,26 @@
     const monthKeys = monthKey ? [monthKey] : [...new Set((history?.charges || []).map(chargeMonthKey).filter(k => k !== "unknown"))].sort();
     const occ = stationOccupancyForMonths(row, monthKeys, "mtd");
     const config = stationAvailabilityFor(row.workId, row.stationName, row.workName);
-    // Ponto só AC: agrupa por equipamento, com o mesmo leitor de nomes do DC (ex.: Aurora AC tem 2 unidades).
-    const dcGroups = dcConnectorGroups(charges), acGroups = new Map();
-    if (!dcGroups.length) charges.forEach(c => {
-      const j = jardinsUnit(c), { key, label, raw } = j ? { key: `c${j}`, label: `Carregador ${j}`, raw: "" } : connectorIdentity(c), g = acGroups.get(key) || { key, label, charges: [], names: new Set() };
-      g.charges.push(c); if (raw) g.names.add(raw); acGroups.set(key, g);
-    });
-    const connectors = (dcGroups.length ? dcGroups : [...acGroups.values()].sort((a, b) => a.key.localeCompare(b.key, "pt-BR", { numeric: true }))).map(g => ({ label: g.label,
+    // Número de unidades no fim do período (hoje, no mês atual e no acumulado) e as unidades com os números do período.
+    const past = history?.charges || charges, lastMonth = monthKeys.at(-1) || "";
+    const until = monthKey && lastMonth < currentMonthKey() ? new Date(Number(lastMonth.slice(0, 4)), Number(lastMonth.slice(5, 7)), 1) : new Date();
+    const equip = equipmentAt(row.workId, row.stationName, config, until.getTime() - 1);
+    // Carregador que chegou ou saiu no meio do período: as unidades não tiveram o mesmo tempo, então a ocupação de cada uma fica em branco.
+    const since = charges.map(timeOf).filter(Number.isFinite).reduce((a, b) => Math.min(a, b), Infinity);
+    const midway = movesOf(row.workId, row.stationName).some(m => m.at > since + 3 * DAY_MS && m.at < until.getTime());
+    const units = perUnit(charges, past, equip, config, midway ? null : occ.maxKWh, until);
+    const dcGroups = dcConnectorGroups(charges), same = equip.ac > 0 && equip.dc > 0;
+    // Só DC: por conector, como sempre. Com AC (sozinho ou junto do DC): por unidade.
+    const groups = dcGroups.length && !same ? dcGroups : (units || []).map(u => ({ label: u.label, count: u.sessions, energy: u.energy, revenue: u.revenue, failed: u.failures }));
+    const connectors = groups.map(g => ({ label: g.label,
       sessions: g.charges ? g.charges.filter(isExecutedCharge).length : g.count || 0, attempts: g.charges?.length || g.count || 0,
       energy: g.energy ?? sumBy(g.charges || [], c => c.energyKWh), revenue: g.revenue ?? sumBy(g.charges || [], c => c.revenue),
-      failures: (g.charges || []).filter(isFailedCharge).length,
+      failures: g.failed ?? (g.charges || []).filter(isFailedCharge).length,
       names: [...(g.names || [])], platforms: [...(g.platforms?.values() || [])] }));
     const histMonths = [...new Set((history?.charges || []).map(chargeMonthKey).filter(k => k !== "unknown"))].sort();
-    const equip = equipmentOf(config, history?.charges || charges), lastCharge = Math.max(...charges.map(c => c.startDate instanceof Date ? c.startDate.getTime() : 0), 0);
+    const moves = movesOf(row.workId, row.stationName).filter(m => m.at < until.getTime()).map(m => { const came = spotsOf(row.workId, row.stationName).includes(m.to); return { at: iso(new Date(m.at)), came, kind: m.kind, other: (came ? m.from : m.to).station }; });
     return {
-      units: perUnit(charges, history?.charges || charges, dcGroups.length ? equip.dc : equip.ac, occ.maxKWh, new Date(lastCharge + 1)),
+      units, moves,
       workId: row.workId, workName: row.workName, station: row.stationName, equip, power: occ.power, schedule: stationScheduleLabel(config),
       occupancy: occ.pct, hours: occ.hours, band: occupationBand(occ.pct).label,
       metrics: { revenue: metrics.revenue, energy: metrics.energy, sessions: metrics.sessions, attempts: metrics.attempts, clients: metrics.clients, avgTicket: metrics.avgTicket,
@@ -3080,7 +3150,10 @@
           hourly[d.getHours()].busyMin += ov / 60000; hourly[d.getHours()].kWh += kwh * ov / tot; t = he; }
       });
       const periodDays = Math.max(1, (Math.min(new Date(y, m, 1).getTime(), Date.now()) - first.getTime()) / 86400000);
-      const timeOccupancy = occHours > 0 ? Math.min(100, busyHours / (occPoints * occHours) * 100) : null;
+      // Ponto que ganhou ou perdeu carregador: conta os que ele tinha no fim daquele mês.
+      const moved = movesOf(row.workId, row.stationName || row.station).length ? equipmentAt(row.workId, row.stationName || row.station, occAvail, new Date(y, m, 1).getTime() - 1) : null;
+      const monthPoints = moved ? Math.max(1, moved.ac + moved.dc) : occPoints;
+      const timeOccupancy = occHours > 0 ? Math.min(100, busyHours / (monthPoints * occHours) * 100) : null;
       const status = atSource ? "na origem (Spott)" : paidAt ? "pago" : total < 0 ? "saldo negativo" : !(total > 0) ? "sem repasse" : (new Date(`${due}T23:59:59`) < new Date() ? "vencido" : "a pagar");
       return { key: mk, label: monthLabel(mk), periodStart: iso(first), periodEnd: iso(monthEnd), revenue: n0(r.totalRevenue), energy, rate: energy > 0 ? n0(r.energyCost) / energy : 0,
         reimbursement, reimbursementExact: reimburse ? n0(r.energyCost) : 0, areaExact: areaCalc, areaPct: n0(r.areaSharePct), areaMode: "gross", area, total, due, paidAt,
@@ -3089,7 +3162,7 @@
         paidAmount: aa.paidAmount, paidGap: aa.paidAmount !== null ? Math.round((dueAmount - aa.paidAmount - aa.diff) * 100) / 100 : 0, paidDiff: aa.paidAmount !== null ? aa.diff : 0, paidDiffMode: aa.diffMode, status, atSource,
         // Recebido inteiro pela UBY: imposto retido = parte do local − valor a repassar.
         receivedByUby, withheldTax: receivedByUby ? Math.round((computedTotal - own) * 100) / 100 : 0, withheldTaxPct: receivedByUby ? n0(cfg.adjust[mk].taxPct) || taxRateFor(mk) : 0, occupancy, occHours, occPower: n0(workPowerById(row.workId, mk)) || occPower, occCapKWh: occCap,
-        sessions, busyHours, avgMinutes, occPoints, timeOccupancy, clients: monthClients.size, clientsToDate: seenClients.size,
+        sessions, busyHours, avgMinutes, occPoints: monthPoints, timeOccupancy, clients: monthClients.size, clientsToDate: seenClients.size,
         newClients, returningClients: monthClients.size - newClients, hourly, weekday, daily, periodDays };
     }).filter(m => m.total !== 0 || m.revenue > 0);
     const sum = k => months.reduce((s, m) => s + n0(m[k]), 0);

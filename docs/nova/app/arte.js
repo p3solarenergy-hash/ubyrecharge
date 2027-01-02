@@ -62,7 +62,7 @@ pedestal(f,on){const k=id(),c=C.dc;return svg(120,210,defs3(k,c)+sombra(k,56,189
  cable('M80 82C108 80 106 122 101 148S86 172 85 148',c,on,5)+plug(85,134,c,on,.85))},
 /* AC: caixa pequena na parede, um plug com cabo enrolado. Duas unidades ficam lado a lado na mesma parede. */
 parede(fs,ons){const k=id(),c=C.ac,n=fs.length,w=88+(n-1)*74,x2=8+w,y2=44+w*.2045;
- const wall=`<path d="M8 44L${x2} ${y2}V${y2+124}L8 168Z" fill="#14305a" opacity=".75"/><path d="M8 44L${x2} ${y2}L${x2+4} ${y2-2}L12 42Z" fill="#9dbfee" opacity=".7"/><path d="M${x2} ${y2}L${x2+4} ${y2-2}V${y2+122}L${x2} ${y2+124}Z" fill="#0a1830"/>${[31,62,93].map(y=>`<path d="M8 ${44+y}L${x2} ${y2+y}" stroke="#4d73aa" stroke-width=".8" opacity=".5"/>`).join('')}`;
+ const wall=`<path d="M8 44L${x2} ${y2}V${y2+124}L8 168Z" class="pa" fill="#14305a" opacity=".75"/><path d="M8 44L${x2} ${y2}L${x2+4} ${y2-2}L12 42Z" class="pt" fill="#9dbfee" opacity=".7"/><path d="M${x2} ${y2}L${x2+4} ${y2-2}V${y2+122}L${x2} ${y2+124}Z" class="pe" fill="#0a1830"/>${[31,62,93].map(y=>`<path d="M8 ${44+y}L${x2} ${y2+y}" class="pl" stroke="#4d73aa" stroke-width=".8" opacity=".5"/>`).join('')}`;
  return svg(120+(n-1)*74,210+(n-1)*15,defs3(k,c)+wall+fs.map((f,i)=>{const on=ons[i],u=i?id():k;
   return `${i?defs3(u,c):''}<g transform="translate(${i*74} ${(i*74*.2045).toFixed(1)})"><g class="un" data-u="${i}"><rect x="18" y="66" width="78" height="100" fill="transparent"/>${on?`<ellipse cx="52" cy="104" rx="46" ry="42" fill="url(#${u}r)" opacity=".8"/>`:''}${corpo(u,c,26,74,42,46,10,f,on,{r:12,by:18,bs:.8})}${cable('M52 130C52 156 30 158 30 144S52 132 62 146S76 176 82 152',c,on,4.200)}${plug(82,136,c,on,.78)}</g></g>`}).join(''))}
 };
@@ -75,14 +75,26 @@ const fila = (modelo, larg, niveis, acesos, e) => {
   for (let i = n - 1; i >= 0; i--) s += `<g class="un" data-u="${i}">${MOD[modelo](niveis[i], acesos[i]).replace(`<svg viewBox="0 0 ${larg} 210"`, `<svg x="${i * e}" y="${(n - 1 - i) * 7.5}" width="${larg * 182 / 210}" height="182" viewBox="0 0 ${larg} 210" overflow="visible"`)}</g>`;
   return svg(Math.round(larg * 182 / 210) + (n - 1) * e, 182 + (n - 1) * 7.5, s);
 };
-const unidades = (kind, equip) => Math.max(1, Math.min(MAX, Math.round(Number(kind === "ac" ? equip?.ac : equip?.dc) || 1)));
+const conta = v => Math.max(0, Math.min(MAX, Math.round(Number(v) || 0)));
+const unidades = equip => Math.max(1, conta(equip?.ac) + conta(equip?.dc));
+// DC e AC no mesmo ponto: os DC no chão e, ao lado, a parede com os AC.
+const medidas = s => /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(s).slice(1).map(Number);
+const junta = (a, b, n) => {
+  const [aw, ah] = medidas(a), [bw, bh] = medidas(b), h = Math.max(ah, bh), por = (s, x, y, w, hh) => s.replace("<svg ", `<svg x="${x}" y="${y}" width="${w}" height="${hh}" overflow="visible" `);
+  return svg(aw + bw + 4, h, por(a, 0, h - ah, aw, ah) + por(b.replace(/data-u="(\d+)"/g, (_, i) => `data-u="${Number(i) + n}"`), aw + 4, h - bh, bw, bh));
+};
 window.UBY_ARTE = Object.assign(({ kind, equip, occ, on, units, wide }) => {
-  const lim = x => Math.max(0, Math.min(1, Number(x) || 0)), f = lim(occ), n = unidades(kind, equip), own = units?.length === n;
-  const niveis = own ? units.map(lim) : Array(n).fill(f), acesos = own ? niveis.map(x => x > 0) : Array(n).fill(!!on);
-  if (kind === "ac") return MOD.parede(niveis, acesos);
-  const pedestal = Number(equip?.dc) > 0 && Number(equip?.dcPlugs) > 0 && equip.dcPlugs / equip.dc < 1.5;
-  if (n === 1) return MOD[pedestal ? "pedestal" : "bomba"](niveis[0], acesos[0]).replace(/^(<svg[^>]*>)([\s\S]*)<\/svg>$/, '$1<g class="un" data-u="0">$2</g></svg>');
-  return pedestal ? fila("pedestal", 120, niveis, acesos, wide ? 66 : 33) : fila("bomba", 150, niveis, acesos, wide ? 112 : 62);
+  const lim = x => Math.max(0, Math.min(1, Number(x) || 0)), f = lim(occ), ac = conta(equip?.ac), dc = ac ? conta(equip?.dc) : Math.max(1, conta(equip?.dc));
+  const so = kind === "ac" && !conta(equip?.dc), nDc = so ? 0 : dc, nAc = so ? Math.max(1, ac) : ac, own = units?.length === nDc + nAc;
+  // Sem ocupação própria (DC e AC juntos), a unidade com recarga mostra o nível do ponto.
+  const niveis = own ? units.map(u => u.occupancy == null ? (u.sessions > 0 ? f : 0) : lim(u.occupancy / 100)) : Array(nDc + nAc).fill(f);
+  const acesos = own ? units.map(u => u.sessions > 0 || u.energy > 0) : Array(nDc + nAc).fill(!!on);
+  const parede = () => MOD.parede(niveis.slice(nDc), acesos.slice(nDc));
+  if (!nDc) return parede();
+  const pedestal = Number(equip?.dcPlugs) > 0 && equip.dcPlugs / nDc < 1.5, a = niveis.slice(0, nDc), b = acesos.slice(0, nDc);
+  const chao = nDc === 1 ? MOD[pedestal ? "pedestal" : "bomba"](a[0], b[0]).replace(/^(<svg[^>]*>)([\s\S]*)<\/svg>$/, '$1<g class="un" data-u="0">$2</g></svg>')
+    : pedestal ? fila("pedestal", 120, a, b, wide ? 66 : 33) : fila("bomba", 150, a, b, wide ? 112 : 62);
+  return nAc ? junta(chao, parede(), nDc) : chao;
 }, { unidades, vida });
 
 // ---------- ao passar o mouse (ou tocar, na tela do carregador): a unidade se mexe e abre o quadro dela ----------
@@ -95,7 +107,7 @@ function vida(el, o) {
   const rec = n => `${fmt.int(n)} ${Number(n) === 1 ? "recarga" : "recargas"}`;
   // Barra e "do total" = parte da unidade no faturamento do ponto (igual ao quadro Carregadores); ocupação é a da própria unidade.
   const soma = (o.units || []).reduce((s, u) => s + u.revenue, 0), parte = u => soma > 0 ? u.revenue / soma * 100 : 0;
-  const linha = (u, i, on) => `<li class="${i === on ? "on" : ""}"><span>${esc(u.label)}</span><i><b style="width:${parte(u).toFixed(1)}%"></b></i><em>${fmt.pct1(parte(u))}</em><em>${fmt.pct1(u.occupancy)}</em><strong>${fmt.brl(u.revenue)}</strong></li>`;
+  const linha = (u, i, on) => `<li class="${i === on ? "on" : ""}"><span>${esc(u.label)}</span><i><b style="width:${parte(u).toFixed(1)}%"></b></i><em>${fmt.pct1(parte(u))}</em><em>${u.occupancy == null ? "—" : fmt.pct1(u.occupancy)}</em><strong>${fmt.brl(u.revenue)}</strong></li>`;
   const show = on => {
     if (!tip) { tip = document.createElement("div"); tip.className = "un-tip"; tip.setAttribute("role", "status"); document.body.append(tip); addEventListener("scroll", sai, { passive: true, capture: true }); addEventListener("hashchange", sai); }
     const key = `${o.title}|${on}`;

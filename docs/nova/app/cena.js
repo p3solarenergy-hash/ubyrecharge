@@ -38,7 +38,7 @@
   const totem = u => {
     const occ = Math.max(0, Math.min(100, Number(u.occupancy) || 0)), lit = u.sessions > 0;
     return `<a class="ct ${lit ? "on" : "off"} ${u.kind === "ac" ? "ac" : "dc"}" href="${UBY.unitHref(u.workId, u.station)}" style="--occ:${(occ / 100).toFixed(3)}" aria-label="${esc(u.station)}: ${esc(fmt.brl(u.revenue))} no dia, ocupação ${esc(fmt.pct1(occ))}, ${esc(fmt.int(u.valid))} recargas. Abrir carregador.">
-      ${window.UBY_ARTE({ kind: u.kind, equip: u.equip, occ: occ / 100, on: lit, units: u.n === 1 ? u.units?.map(x => x.occupancy / 100) : null })}
+      ${window.UBY_ARTE({ kind: u.kind, equip: u.equip, occ: occ / 100, on: lit, units: u.n === 1 ? u.units : null })}
       <span class="ct-txt"><b>${esc(UBY.shortStation(u.station))}${u.n > 1 ? ` <i>${u.n} carregadores</i>` : ""}</b><strong>${fmt.brl0(u.revenue)}</strong><small>${fmt.pct1(occ)} ocupado${u.failures ? `, <em>${fmt.int(u.failures)} ${u.failures === 1 ? "falha" : "falhas"}</em>` : ""}</small></span></a>`;
   };
 
@@ -82,7 +82,7 @@
   function wire(box, o) {
     const lugares = byPlace(o.units);
     box.querySelectorAll(".cena-totens .ct").forEach((el, i) => { const u = lugares[i]; window.UBY_ARTE.vida(el, { title: UBY.shortStation(u.station), units: u.n === 1 ? u.units : null,
-      total: { occupancy: u.occupancy, revenue: u.revenue, sessions: u.valid }, many: window.UBY_ARTE.unidades(u.kind, u.equip) > 1 }); });
+      total: { occupancy: u.occupancy, revenue: u.revenue, sessions: u.valid }, many: window.UBY_ARTE.unidades(u.equip) > 1 }); });
     const land = box.querySelector(".cena-land"), tip = box.querySelector(".cn-tip");
     if (!land || !tip) return;
     let at = Math.min(23, Math.floor(o.nowHour));

@@ -35,12 +35,12 @@
     const has = !!k?.comparison?.hasPrevious, dd = (a, b, inverse) => k ? delta(a, b, { hasBase: has, inverse, label: "" }) : "";
     const cmp = k?.comparison?.label || "", occ = num(k ? k.occupancy : d.occupancy), on = num(m.sessions) > 0;
     const last = o.info?.lastDate ? `última recarga em ${fmt.date(o.info.lastDate)}` : "";
-    const many = window.UBY_ARTE.unidades(o.kind, d.equip), units = many > 1 ? d.units?.map(x => x.occupancy / 100) : null;
+    const many = window.UBY_ARTE.unidades(d.equip), units = d.units;
     o.col = col;
-    return `<section class="cena cena-noite det"><div class="det-corpo ${many > 1 ? (o.kind === "ac" && many < 3 ? "par" : "fila") : ""}"><div class="det-esq">
+    return `<section class="cena cena-noite det"><div class="det-corpo ${many > 1 ? (!d.equip.dc && many < 3 ? "par" : "fila") : ""}"><div class="det-esq">
       <div class="cena-top"><div class="cena-lead"><h1>${esc(d.station)}</h1><p class="cena-when">${o.badge} ${d.power ? `${fmt.int(d.power)} kW, ` : ""}${esc(schedule(d.schedule))} <a href="${o.editHref}">editar</a></p>
         <strong class="cena-num v" data-count>${fmt.brl(m.revenue)}</strong>${k ? delta(k.revenue, k.prev.revenue, { hasBase: has, label: cmp }) : ""}
-        <p class="det-per">${esc(o.periodLabel)}${last ? `, ${last}` : ""}</p></div></div>
+        <p class="det-per">${esc(o.periodLabel)}${last ? `, ${last}` : ""}</p>${(d.moves || []).map(v => `<p class="det-per det-troca">Em ${fmt.date(v.at)}, 1 carregador ${v.came ? "veio de" : "foi para"} ${esc(v.other)}.</p>`).join("")}</div></div>
       <div class="cena-land" tabindex="0" role="img" aria-label="Faturamento por ${col.unit}. ${rev[best] > 0 ? `Melhor: ${esc(col.rows[best].name)}, com ${esc(fmt.brl(rev[best]))}.` : "Sem faturamento no período."}">
         <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="detR" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#00FF85" stop-opacity=".6"/><stop offset=".55" stop-color="#00C49A" stop-opacity=".25"/><stop offset="1" stop-color="#0A1628" stop-opacity=".1"/></linearGradient></defs>
           ${was ? `<path class="cn-prev" style="stroke:none" d="${was.d} L${W},${BASE} L0,${BASE}Z"/><path class="cn-prev" style="fill:none" d="${was.d}"/>` : ""}
@@ -93,10 +93,10 @@
   }
 
   function connectors(list, kind, equip) {
-    if (!list.length || (kind === "ac" && window.UBY_ARTE.unidades(kind, equip) < 2)) return "";
+    if (!list.length || (kind === "ac" && window.UBY_ARTE.unidades(equip) < 2)) return "";
     const total = list.reduce((s, c) => s + num(c.revenue), 0);
     // Um plug por carregador: o nome é só o carregador. Os nomes usados nas planilhas ficam na dica do mouse.
-    const single = list.every(c => /^Carregador \S+( · conector 1)?$/.test(c.label)), name = c => single ? c.label.replace(" · conector 1", "") : c.label;
+    const single = list.every(c => /^(Carregador \S+( · conector 1)?|Final \d+|[AD]C( \d+)?)$/.test(c.label)), name = c => single ? c.label.replace(" · conector 1", "") : c.label;
     return `<section class="section"><div class="section-head"><div><h2>${single ? "Carregadores" : "Conectores"}</h2><p>Quanto ${single ? "cada carregador" : "cada pistola"} rendeu.</p></div></div><div class="det-cons">${list.map(c => {
       const share = total > 0 ? c.revenue / total * 100 : 0;
       return `<article${(c.names || []).length > 1 ? ` title="Nas planilhas: ${esc(c.names.join(", "))}"` : ""}><header><b>${esc(name(c))}</b><strong>${fmt.brl(c.revenue)}</strong></header><div class="det-pista"><span style="width:${share.toFixed(1)}%"></span></div>
@@ -107,7 +107,7 @@
   // Passar o dedo, o mouse ou as setas lê cada coluna.
   function wire(root, o) {
     const arte = root.querySelector(".det-arte"), { d, k, m } = o;
-    if (arte) window.UBY_ARTE.vida(arte, { title: UBY.shortStation(d.station), units: d.units, total: { occupancy: num(k ? k.occupancy : d.occupancy), revenue: m.revenue, sessions: m.valid }, many: window.UBY_ARTE.unidades(o.kind, d.equip) > 1, touch: true });
+    if (arte) window.UBY_ARTE.vida(arte, { title: UBY.shortStation(d.station), units: d.units, total: { occupancy: num(k ? k.occupancy : d.occupancy), revenue: m.revenue, sessions: m.valid }, many: window.UBY_ARTE.unidades(d.equip) > 1, touch: true });
     const land = root.querySelector(".det .cena-land"), tip = land?.querySelector(".cn-tip"), col = o.col, n = col?.rows.length;
     if (!land || !n) return;
     let at = Math.min(n - 1, Math.max(0, Math.ceil(col.until) - 1));

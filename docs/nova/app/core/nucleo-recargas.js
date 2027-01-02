@@ -6662,8 +6662,8 @@ const CONNECTOR_ID_ALIASES = {
   '76762': 1, '32782': 2, '42274': 3, '16496': 4, '70066': 5, // Aurora DC 1–5 (CP code no CMS da Spott)
   // Mesmos equipamentos pelo nº de série, que a planilha passou a trazer em dez/2026 (tela da Spott enviada pelo Eduardo, 02/01/2027).
   '325120000954': 1, '325120000957': 2, '32512000956': 3, '325120000955': 4, '325120000953': 5,
-  // Aurora AC 1 e 2 (mesma tela). Faltam os códigos de novembro, 42703 e 26505: não há como saber pelos dados qual é qual.
-  '125110000821': 1, '125110000817': 2
+  // Aurora AC 1 e 2 (mesma tela); os códigos de novembro foram informados pelo Eduardo em 02/01/2027.
+  '125110000821': 1, '125110000817': 2, '42703': 1, '26505': 2
 };
 
 function connectorIdentity(charge = {}) {

@@ -31,6 +31,10 @@
     const months = UBY.state.months || [];
     const mName = mk => UBY.state.api?.monthName?.(mk) || mk;
     const expira = s?.expiresAt ? new Date(s.expiresAt) : s?.loginAt ? new Date(new Date(s.loginAt).getTime() + 12 * 3600000) : null;
+    const FX = window.UBY_FX || {}, fx = FX.choice || "", calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const fxHint = calm ? "O sistema deste aparelho pede menos movimento, e isso vale mais que a escolha daqui. Para ver as animações, desligue essa opção no sistema."
+      : fx === "lite" ? "Sem animações neste aparelho." : fx === "full" ? (FX.softwareRender ? "Animações ligadas. Este navegador está sem aceleração de vídeo, então só o fundo animado e os desfoques ficam desligados, para não travar. Se pesar, escolha Leves." : "Todas as animações ligadas.")
+      : FX.softwareRender ? "No automático, as animações estão reduzidas: este navegador está sem aceleração de vídeo. Escolha Ligadas para ver mesmo assim." : "A plataforma escolhe conforme o aparelho.";
     target.innerHTML = `
       <div class="hero"><div><p class="eyebrow">Ajustes</p><h1>Ajustes deste aparelho</h1>
         <p class="lead">Preferências que valem só para o celular ou computador que você está usando agora. Nada aqui muda os números nem os lançamentos da plataforma.</p></div></div>
@@ -41,7 +45,9 @@
             <button type="button" class="aj-theme light ${night ? "" : "on"}" data-theme-pick="light" role="radio" aria-checked="${!night}"><i aria-hidden="true"><b></b><b></b><b></b></i><strong>Claro</strong><small>Fundo claro, verde UBY</small></button>
             <button type="button" class="aj-theme night ${night ? "on" : ""}" data-theme-pick="night" role="radio" aria-checked="${night}"><i aria-hidden="true"><b></b><b></b><b></b></i><strong>Night</strong><small>Azul escuro, bom à noite</small></button>
           </div>
-          ${window.UBY_FX?.reduced?.() ? `<p class="aj-hint">Os efeitos de brilho e as animações estão reduzidos neste aparelho (o sistema pediu menos movimento ou o navegador está sem aceleração de vídeo).</p>` : ""}
+          <h3 class="aj-sub">Animações</h3>
+          <div class="seg aj-fx" role="radiogroup" aria-label="Animações">${[["", "Automático"], ["full", "Ligadas"], ["lite", "Leves"]].map(([v, l]) => `<button type="button" data-fx-pick="${v}" role="radio" aria-checked="${fx === v}" class="${fx === v ? "on" : ""}">${l}</button>`).join("")}</div>
+          <p class="aj-hint">${fxHint}</p>
         </section>
 
         <section class="section"><div class="section-head"><div><p class="kicker">Sua sessão</p><h2>${esc(s?.label || s?.email || "Sessão")}</h2><p>Quem está usando a plataforma neste aparelho.</p></div></div>
@@ -77,6 +83,11 @@
     target.querySelectorAll("[data-theme-pick]").forEach(b => b.onclick = () => {
       // Usa o mesmo botão do topo (a casca aplica o tema, guarda a escolha e redesenha a tela).
       if ((b.dataset.themePick === "night") !== isNight()) document.getElementById("themeButton")?.click();
+    });
+    target.querySelectorAll("[data-fx-pick]").forEach(b => b.onclick = () => {
+      if (b.dataset.fxPick === fx) return;
+      try { if (b.dataset.fxPick) localStorage.setItem("uby-fx-v1", b.dataset.fxPick); else localStorage.removeItem("uby-fx-v1"); } catch (_) { UBY.toast?.("Não consegui guardar a escolha neste navegador."); return; }
+      location.reload(); // os efeitos são decididos ao abrir a página
     });
     target.querySelector("#ajLogout").onclick = async () => { if (await UBY.confirm({ title: "Sair da plataforma?", text: "Só neste aparelho.", ok: "Sair" })) document.getElementById("logoutButton")?.click(); };
     target.querySelector("#ajRefresh").onclick = () => { document.getElementById("refreshButton")?.click(); UBY.toast?.("Buscando os dados mais recentes na nuvem…"); };

@@ -226,7 +226,9 @@
 
     const conns = window.UBY_DETALHE.connectors(d.connectors, info?.kind, d.equip);
     // Cena do carregador: dias do período (ou meses, no acumulado) e o mês anterior ao fundo. Números prontos do motor.
-    const k = hasUse ? u.kpis : null;
+    // Mês sem recarga: a análise de uso cai no último mês com dados. Aqui esses números não valem, senão R$ 0 apareceria com a ocupação do mês anterior.
+    const kFrom = hasUse ? new Date(u.kpis.window.start) : null;
+    const k = hasUse && (!month || `${kFrom.getFullYear()}-${String(kFrom.getMonth() + 1).padStart(2, "0")}` === month) ? u.kpis : null;
     const before = month && UBY.state.full ? UBY.state.months[UBY.state.months.indexOf(month) - 1] : "";
     let beforeDays = null;
     if (before) try { beforeDays = UBY.data("stationDetail", d.workId, d.station, before)?.days || null; } catch (_) {}
