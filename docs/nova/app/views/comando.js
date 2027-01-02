@@ -289,6 +289,8 @@
     target.innerHTML = `
       <section class="cena-sec" id="dayTrackSection"></section>
 
+      ${window.UBY_AO_VIVO?.slot() || ""}
+
       ${window.UBY_CENA.trail(r, r.days, r.monthly)}
 
       <section class="section" data-mod="rede" data-mod-nome="Rede consolidada">

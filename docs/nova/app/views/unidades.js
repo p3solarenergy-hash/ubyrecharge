@@ -40,6 +40,8 @@
         <p class="lead">Todas as estações com base salva, inclusive as que ficam fora da operação UBY, com ocupação pela disponibilidade configurada de cada ponto.</p></div>
         <div class="callout"><strong>${esc(periodLabel)} · ${all.length} estação(ões)</strong><small>Ocupação = kWh ÷ (potência × horas disponíveis no período), a mesma regra do painel original.</small></div></div>
 
+      ${window.UBY_AO_VIVO?.slot() || ""}
+
       <div class="toolbar">
         <div class="seg" id="unitFilter">${[["uby", "Operação UBY"], ["all", "Todas"], ["dc", "DC próprio"], ["ac", "AC próprio"], ["partner", "Parceiros"], ["out", "Fora da operação"]].map(([v, l]) => `<button data-v="${v}" class="${ui.filter === v ? "on" : ""}">${l}</button>`).join("")}</div>
         <span class="spacer"></span>
@@ -239,6 +241,8 @@
     target.innerHTML = `
       <div class="unit-top"><a href="#/unidades" style="font-weight:800;font-size:13px">← Unidades e carregadores</a></div>
       <div id="secResumo">${window.UBY_DETALHE.scene(cena)}</div>
+
+      ${window.UBY_AO_VIVO?.slot(d.workId, d.station) || ""}
 
       ${window.UBY_SEGUROS ? UBY_SEGUROS.carimboHtml({ workId: d.workId, station: d.station, model: ((st, n) => (st.find(x => String(x.workId) === String(d.workId) && n && window.UBY_SEGUROS_REGRAS.normEstacao(x.station) === n) || st.find(x => String(x.workId) === String(d.workId)) || {}).model)(UBY.data("financeStations") || [], window.UBY_SEGUROS_REGRAS ? UBY_SEGUROS_REGRAS.normEstacao(d.station) : "") }) : ""}
 
