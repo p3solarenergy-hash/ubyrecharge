@@ -93,9 +93,9 @@ function vida(el, o) {
   const { fmt, esc } = UBY, art = el.querySelector("svg");
   if (!art) return;
   const rec = n => `${fmt.int(n)} ${Number(n) === 1 ? "recarga" : "recargas"}`;
-  // Barra comparada com a unidade que mais carregou; o % ao lado é a ocupação real.
-  const maior = Math.max(...(o.units || []).map(u => u.occupancy), 0) || 1;
-  const linha = (u, i, on) => `<li class="${i === on ? "on" : ""}"><span>${esc(u.label)}</span><i><b style="width:${(u.occupancy / maior * 100).toFixed(1)}%"></b></i><em>${fmt.pct1(u.occupancy)}</em><strong>${fmt.brl(u.revenue)}</strong></li>`;
+  // Barra e "do total" = parte da unidade no faturamento do ponto (igual ao quadro Carregadores); ocupação é a da própria unidade.
+  const soma = (o.units || []).reduce((s, u) => s + u.revenue, 0), parte = u => soma > 0 ? u.revenue / soma * 100 : 0;
+  const linha = (u, i, on) => `<li class="${i === on ? "on" : ""}"><span>${esc(u.label)}</span><i><b style="width:${parte(u).toFixed(1)}%"></b></i><em>${fmt.pct1(parte(u))}</em><em>${fmt.pct1(u.occupancy)}</em><strong>${fmt.brl(u.revenue)}</strong></li>`;
   const show = on => {
     if (!tip) { tip = document.createElement("div"); tip.className = "un-tip"; tip.setAttribute("role", "status"); document.body.append(tip); addEventListener("scroll", sai, { passive: true, capture: true }); addEventListener("hashchange", sai); }
     const key = `${o.title}|${on}`;
@@ -103,7 +103,7 @@ function vida(el, o) {
       const same = !tip.hidden && tip.dataset.key?.startsWith(`${o.title}|`);
       tip.dataset.key = key; tip.classList.toggle("parado", same);
       tip.innerHTML = `<header><b>${esc(o.title)}</b><span>${fmt.pct1(o.total.occupancy)} ocupado</span></header><p><strong>${fmt.brl(o.total.revenue)}</strong><span>${rec(o.total.sessions)}</span></p>
-        ${o.units ? `<ol>${o.units.map((u, i) => linha(u, i, on)).join("")}</ol>` : o.many ? `<small>A planilha não separa as unidades neste período.</small>` : ""}`;
+        ${o.units ? `<ol><li class="cab" aria-hidden="true"><span></span><i></i><em>do total</em><em>ocupação</em><strong>faturou</strong></li>${o.units.map((u, i) => linha(u, i, on)).join("")}</ol>` : o.many ? `<small>A planilha não separa as unidades neste período.</small>` : ""}`;
       tip.hidden = false;
     }
     const a = art.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
