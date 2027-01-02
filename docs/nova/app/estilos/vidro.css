@@ -339,7 +339,7 @@ html:not(.fx-soft) .det-arte .w1{animation:det-onda 5s linear infinite}html:not(
   .det-cels{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(prefers-reduced-motion:reduce){.det-arte *{animation:none!important}}
-.det-dois.um .det-cons{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+.det-dois.um .det-cons{grid-template-columns:repeat(auto-fit,minmax(205px,1fr))}
 
 /* ---------- Carregador vivo: ao passar o mouse a unidade sobe, o líquido ondula e o cabo corre ---------- */
 .un{transition:transform .28s cubic-bezier(.2,1.4,.4,1),filter .2s}

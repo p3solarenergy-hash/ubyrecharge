@@ -95,12 +95,13 @@
   function connectors(list, kind, equip) {
     if (!list.length || (kind === "ac" && window.UBY_ARTE.unidades(kind, equip) < 2)) return "";
     const total = list.reduce((s, c) => s + num(c.revenue), 0);
-    return `<section class="section"><div class="section-head"><div><h2>${kind === "ac" ? "Unidades" : "Conectores"}</h2><p>Quanto ${kind === "ac" ? "cada carregador" : "cada pistola"} rendeu.</p></div></div><div class="det-cons">${list.map(c => {
+    // Um plug por carregador: o nome é só o carregador. Os nomes usados nas planilhas ficam na dica do mouse.
+    const single = list.every(c => /^Carregador \S+( · conector 1)?$/.test(c.label)), name = c => single ? c.label.replace(" · conector 1", "") : c.label;
+    return `<section class="section"><div class="section-head"><div><h2>${single ? "Carregadores" : "Conectores"}</h2><p>Quanto ${single ? "cada carregador" : "cada pistola"} rendeu.</p></div></div><div class="det-cons">${list.map(c => {
       const share = total > 0 ? c.revenue / total * 100 : 0;
-      return `<article><header><b>${esc(c.label)}</b><strong>${fmt.brl(c.revenue)}</strong></header><div class="det-pista"><span style="width:${share.toFixed(1)}%"></span></div>
+      return `<article${(c.names || []).length > 1 ? ` title="Nas planilhas: ${esc(c.names.join(", "))}"` : ""}><header><b>${esc(name(c))}</b><strong>${fmt.brl(c.revenue)}</strong></header><div class="det-pista"><span style="width:${share.toFixed(1)}%"></span></div>
         <p><span>${fmt.pct1(share)} do total</span><span>${fmt.int(c.sessions)} recargas</span><span>${fmt.kwh0(c.energy)}</span>${c.failures ? `<span class="ruim">${fmt.int(c.failures)} ${c.failures === 1 ? "falha" : "falhas"}</span>` : ""}</p>
-        ${(c.platforms || []).length > 1 ? `<p>${c.platforms.map(p => `<span>${esc(p.platform)} ${fmt.int(p.sessions)}</span>`).join("")}</p>` : ""}
-        ${(c.names || []).length > 1 ? `<p title="${esc(c.names.join(" | "))}">mesma pistola com ${c.names.length} nomes nas planilhas</p>` : ""}</article>`; }).join("")}</div></section>`;
+        ${(c.platforms || []).length > 1 ? `<p>${c.platforms.map(p => `<span>${esc(p.platform)} ${fmt.int(p.sessions)}</span>`).join("")}</p>` : ""}</article>`; }).join("")}</div></section>`;
   }
 
   // Passar o dedo, o mouse ou as setas lê cada coluna.
