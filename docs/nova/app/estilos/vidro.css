@@ -416,3 +416,5 @@ html:not([data-theme="night"]) .cal-d{background:rgba(var(--uby-heat),calc(var(-
 html:not([data-theme="night"]) .cal-d.hot{color:var(--uby-ink)}html:not([data-theme="night"]) .cal-d.hot .cal-occ .bar span{background:var(--uby-green)}
 @media(max-width:860px){html:not([data-theme="night"]) .det-corpo{background:linear-gradient(180deg,#F0F6FA,#C9E2EA calc(100% - 31px),#E4EBEE calc(100% - 30px))}}
 @media(min-width:861px){html:not([data-theme="night"]) .det .cena-leg{background:none}}
+/* O céu da cena termina em 2/3 da altura: sem isto ele aparecia por baixo da moldura translúcida, como uma linha azul que parava no meio. */
+.cena,html:not([data-theme="night"]) .cena{background-clip:padding-box}

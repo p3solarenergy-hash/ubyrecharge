@@ -93,7 +93,7 @@ window.UBY_ARTE = Object.assign(({ kind, equip, occ, on, units, wide }) => {
   if (!nDc) return parede();
   const pedestal = Number(equip?.dcPlugs) > 0 && equip.dcPlugs / nDc < 1.5, a = niveis.slice(0, nDc), b = acesos.slice(0, nDc);
   const chao = nDc === 1 ? MOD[pedestal ? "pedestal" : "bomba"](a[0], b[0]).replace(/^(<svg[^>]*>)([\s\S]*)<\/svg>$/, '$1<g class="un" data-u="0">$2</g></svg>')
-    : pedestal ? fila("pedestal", 120, a, b, wide ? 66 : 33) : fila("bomba", 150, a, b, wide ? 112 : 62);
+    : pedestal ? fila("pedestal", 120, a, b, wide ? 74 : 60) : fila("bomba", 150, a, b, wide ? 118 : 100);
   return nAc ? junta(chao, parede(), nDc) : chao;
 }, { unidades, vida });
 
