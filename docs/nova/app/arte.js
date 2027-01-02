@@ -64,7 +64,7 @@ pedestal(f,on){const k=id(),c=C.dc;return svg(120,210,defs3(k,c)+sombra(k,56,189
 parede(fs,ons){const k=id(),c=C.ac,n=fs.length,w=88+(n-1)*74,x2=8+w,y2=44+w*.2045;
  const wall=`<path d="M8 44L${x2} ${y2}V${y2+124}L8 168Z" fill="#14305a" opacity=".75"/><path d="M8 44L${x2} ${y2}L${x2+4} ${y2-2}L12 42Z" fill="#9dbfee" opacity=".7"/><path d="M${x2} ${y2}L${x2+4} ${y2-2}V${y2+122}L${x2} ${y2+124}Z" fill="#0a1830"/>${[31,62,93].map(y=>`<path d="M8 ${44+y}L${x2} ${y2+y}" stroke="#4d73aa" stroke-width=".8" opacity=".5"/>`).join('')}`;
  return svg(120+(n-1)*74,210+(n-1)*15,defs3(k,c)+wall+fs.map((f,i)=>{const on=ons[i],u=i?id():k;
-  return `${i?defs3(u,c):''}<g transform="translate(${i*74} ${(i*74*.2045).toFixed(1)})">${on?`<ellipse cx="52" cy="104" rx="46" ry="42" fill="url(#${u}r)" opacity=".8"/>`:''}${corpo(u,c,26,74,42,46,10,f,on,{r:12,by:18,bs:.8})}${cable('M52 130C52 156 30 158 30 144S52 132 62 146S76 176 82 152',c,on,4.200)}${plug(82,136,c,on,.78)}</g>`}).join(''))}
+  return `${i?defs3(u,c):''}<g transform="translate(${i*74} ${(i*74*.2045).toFixed(1)})"><g class="un" data-u="${i}"><rect x="18" y="66" width="78" height="100" fill="transparent"/>${on?`<ellipse cx="52" cy="104" rx="46" ry="42" fill="url(#${u}r)" opacity=".8"/>`:''}${corpo(u,c,26,74,42,46,10,f,on,{r:12,by:18,bs:.8})}${cable('M52 130C52 156 30 158 30 144S52 132 62 146S76 176 82 152',c,on,4.200)}${plug(82,136,c,on,.78)}</g></g>`}).join(''))}
 };
 
 // Regra (Eduardo, 02/01/2027): o desenho segue o cadastro do ponto (Parâmetros → carregadores e conectores), que chega em
@@ -72,7 +72,7 @@ parede(fs,ons){const k=id(),c=C.ac,n=fs.length,w=88+(n-1)*74,x2=8+w,y2=44+w*.204
 const MAX = 6; // acima disso o desenho ficaria ilegível; a tela mostra 6
 const fila = (modelo, larg, niveis, acesos, e) => {
   const n = niveis.length; let s = "";
-  for (let i = n - 1; i >= 0; i--) s += MOD[modelo](niveis[i], acesos[i]).replace(`<svg viewBox="0 0 ${larg} 210"`, `<svg x="${i * e}" y="${(n - 1 - i) * 7.5}" width="${larg * 182 / 210}" height="182" viewBox="0 0 ${larg} 210" overflow="visible"`);
+  for (let i = n - 1; i >= 0; i--) s += `<g class="un" data-u="${i}">${MOD[modelo](niveis[i], acesos[i]).replace(`<svg viewBox="0 0 ${larg} 210"`, `<svg x="${i * e}" y="${(n - 1 - i) * 7.5}" width="${larg * 182 / 210}" height="182" viewBox="0 0 ${larg} 210" overflow="visible"`)}</g>`;
   return svg(Math.round(larg * 182 / 210) + (n - 1) * e, 182 + (n - 1) * 7.5, s);
 };
 const unidades = (kind, equip) => Math.max(1, Math.min(MAX, Math.round(Number(kind === "ac" ? equip?.ac : equip?.dc) || 1)));
@@ -81,7 +81,40 @@ window.UBY_ARTE = Object.assign(({ kind, equip, occ, on, units, wide }) => {
   const niveis = own ? units.map(lim) : Array(n).fill(f), acesos = own ? niveis.map(x => x > 0) : Array(n).fill(!!on);
   if (kind === "ac") return MOD.parede(niveis, acesos);
   const pedestal = Number(equip?.dc) > 0 && Number(equip?.dcPlugs) > 0 && equip.dcPlugs / equip.dc < 1.5;
-  if (n === 1) return MOD[pedestal ? "pedestal" : "bomba"](niveis[0], acesos[0]);
+  if (n === 1) return MOD[pedestal ? "pedestal" : "bomba"](niveis[0], acesos[0]).replace(/^(<svg[^>]*>)([\s\S]*)<\/svg>$/, '$1<g class="un" data-u="0">$2</g></svg>');
   return pedestal ? fila("pedestal", 120, niveis, acesos, wide ? 66 : 33) : fila("bomba", 150, niveis, acesos, wide ? 112 : 62);
-}, { unidades });
+}, { unidades, vida });
+
+// ---------- ao passar o mouse (ou tocar, na tela do carregador): a unidade se mexe e abre o quadro dela ----------
+// o: { title, units: [{ label, occupancy, revenue, sessions }] | null, total: { occupancy, revenue, sessions }, many, touch }
+let tip = null;
+const sai = () => { if (tip) tip.hidden = true; };
+function vida(el, o) {
+  const { fmt, esc } = UBY, art = el.querySelector("svg");
+  if (!art) return;
+  const rec = n => `${fmt.int(n)} ${Number(n) === 1 ? "recarga" : "recargas"}`;
+  // Barra comparada com a unidade que mais carregou; o % ao lado é a ocupação real.
+  const maior = Math.max(...(o.units || []).map(u => u.occupancy), 0) || 1;
+  const linha = (u, i, on) => `<li class="${i === on ? "on" : ""}"><span>${esc(u.label)}</span><i><b style="width:${(u.occupancy / maior * 100).toFixed(1)}%"></b></i><em>${fmt.pct1(u.occupancy)}</em><strong>${fmt.brl(u.revenue)}</strong></li>`;
+  const show = on => {
+    if (!tip) { tip = document.createElement("div"); tip.className = "un-tip"; tip.setAttribute("role", "status"); document.body.append(tip); addEventListener("scroll", sai, { passive: true, capture: true }); addEventListener("hashchange", sai); }
+    const key = `${o.title}|${on}`;
+    if (tip.hidden || tip.dataset.key !== key) {
+      const same = !tip.hidden && tip.dataset.key?.startsWith(`${o.title}|`);
+      tip.dataset.key = key; tip.classList.toggle("parado", same);
+      tip.innerHTML = `<header><b>${esc(o.title)}</b><span>${fmt.pct1(o.total.occupancy)} ocupado</span></header><p><strong>${fmt.brl(o.total.revenue)}</strong><span>${rec(o.total.sessions)}</span></p>
+        ${o.units ? `<ol>${o.units.map((u, i) => linha(u, i, on)).join("")}</ol>` : o.many ? `<small>A planilha não separa as unidades neste período.</small>` : ""}`;
+      tip.hidden = false;
+    }
+    const a = art.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+    tip.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, a.left + a.width / 2 - w / 2))}px`;
+    tip.style.top = `${a.top - h - 10 > 8 ? a.top - h - 10 : Math.min(innerHeight - h - 8, a.bottom + 10)}px`;
+  };
+  const qual = e => { const u = e.target.closest?.(".un"); return u ? Number(u.dataset.u) : -1; };
+  el.addEventListener("pointermove", e => { if (e.pointerType !== "touch") show(qual(e)); });
+  el.addEventListener("pointerleave", e => { if (e.pointerType !== "touch") sai(); });
+  el.addEventListener("focus", () => { if (el.matches(":focus-visible")) show(-1); });
+  el.addEventListener("blur", sai);
+  if (o.touch) el.addEventListener("click", e => { const u = qual(e); show(u); });
+}
 })();

@@ -808,6 +808,7 @@
         lastStart: iso(today.map(c => c.startDate).filter(valid).sort((a, b) => b - a)[0] || null),
         points: Math.max(1, Number(config.acChargers || 0) + Number(config.dcChargers || 0), Number(config.acPlugs || 0) + Number(config.dcPlugs || 0)),
         hourly: spread(today, power, Math.max(1, Number(config.acChargers || 0) + Number(config.dcChargers || 0), Number(config.acPlugs || 0) + Number(config.dcPlugs || 0))) };
+      u.units = perUnit(today, all, row.kind === "ac" ? u.equip.ac : u.equip.dc, capNow, dayEnd);
       u.group = GROUP(u);
       return u;
     }).filter(Boolean).sort((a, b) => b.revenue - a.revenue);
@@ -911,6 +912,36 @@
     return { ac: Math.max(Number(config?.acChargers || 0), twin), dc: Number(config?.dcChargers || 0), dcPlugs: Number(config?.dcPlugs || 0) };
   }
 
+  // Identidade do equipamento de uma recarga: { key, label }, ou null quando a planilha não diz qual unidade foi.
+  function unitOfCharge(c) {
+    const j = jardinsUnit(c);
+    if (j) return { key: j, label: `Carregador ${j}` };
+    const id = /^c([^|]+)\|/.exec(connectorIdentity(c).key)?.[1];
+    if (!id) return null;
+    return id.startsWith("id") ? { key: id.slice(2), label: `Final ${id.slice(-3)}` } : { key: id, label: `Carregador ${id}` };
+  }
+  // Ocupação e faturamento de cada unidade do ponto no período (potência igual em todas: capacidade ÷ n).
+  // Devolve null se alguma recarga vier sem a unidade ou se aparecerem mais equipamentos do que o cadastro
+  // (troca de identificação no meio do período): melhor não separar do que atribuir errado.
+  function perUnit(charges, history, n, maxKWh, end) {
+    if (n < 2) return null;
+    const last = new Map(), from = end.getTime() - 35 * 86_400_000;
+    for (const c of charges) { const u = unitOfCharge(c); if (!u) return null; last.set(u.key, { ...u, t: Infinity }); }
+    if (last.size > n) return null;
+    const known = new Map();
+    (history || []).forEach(c => {
+      const t = c.startDate instanceof Date ? c.startDate.getTime() : NaN;
+      if (!(t >= from && t < end.getTime())) return;
+      const u = unitOfCharge(c); if (u && !last.has(u.key) && !(known.get(u.key)?.t > t)) known.set(u.key, { ...u, t });
+    });
+    [...known.values()].sort((a, b) => b.t - a.t).slice(0, n - last.size).forEach(u => last.set(u.key, u));
+    const cap = maxKWh / n;
+    return [...last.values()].sort((a, b) => a.key.localeCompare(b.key, "pt-BR", { numeric: true })).map(u => {
+      const own = charges.filter(c => unitOfCharge(c).key === u.key), m = opMetrics(own);
+      return { label: u.label, revenue: m.revenue, energy: m.energy, sessions: m.valid, failures: m.failures, occupancy: cap > 0 ? m.energy / cap * 100 : 0 };
+    });
+  }
+
   function stationDetail(workId, stationName, monthKey) {
     const unitData = getGeneralUnitData();
     const scoped = monthKey ? filterGeneralUnitDataByMonth(unitData, monthKey, true) : unitData;
@@ -934,8 +965,10 @@
       failures: (g.charges || []).filter(isFailedCharge).length,
       names: [...(g.names || [])], platforms: [...(g.platforms?.values() || [])] }));
     const histMonths = [...new Set((history?.charges || []).map(chargeMonthKey).filter(k => k !== "unknown"))].sort();
+    const equip = equipmentOf(config, history?.charges || charges), lastCharge = Math.max(...charges.map(c => c.startDate instanceof Date ? c.startDate.getTime() : 0), 0);
     return {
-      workId: row.workId, workName: row.workName, station: row.stationName, equip: equipmentOf(config, history?.charges || charges), power: occ.power, schedule: stationScheduleLabel(config),
+      units: perUnit(charges, history?.charges || charges, dcGroups.length ? equip.dc : equip.ac, occ.maxKWh, new Date(lastCharge + 1)),
+      workId: row.workId, workName: row.workName, station: row.stationName, equip, power: occ.power, schedule: stationScheduleLabel(config),
       occupancy: occ.pct, hours: occ.hours, band: occupationBand(occ.pct).label,
       metrics: { revenue: metrics.revenue, energy: metrics.energy, sessions: metrics.sessions, attempts: metrics.attempts, clients: metrics.clients, avgTicket: metrics.avgTicket,
         revenuePerKwh: metrics.revenuePerKwh, avgKwh: metrics.avgKwh, avgDuration: formatRechargeDuration(metrics.avgDuration),
