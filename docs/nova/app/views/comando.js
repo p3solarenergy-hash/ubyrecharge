@@ -171,19 +171,20 @@
 
   function dayWave(hourly, scale, nowHour, big) {
     const W = 240, H = big ? 64 : 44, top = 4, base = H - 2;
-    const last = Math.min(24, Math.ceil(nowHour));
+    // Hoje a onda para no "agora", com o valor da hora em andamento; dia fechado vai até 24h.
+    const until = Math.min(24, Math.max(.05, nowHour)), at = Math.min(23, Math.ceil(until) - 1), full = until >= 24 ? 24 : at;
     const x = i => (i + 0.5) / 24 * W;
     const yRev = v => base - (scale.rev > 0 ? v / scale.rev : 0) * (base - top);
-    const upto = hourly.slice(0, last);
-    const revPts = [[0, base], ...upto.map((h, i) => [x(i), yRev(h.revenue)]), [last / 24 * W, upto.length ? yRev(upto.at(-1).revenue) : base]];
+    const upto = hourly.slice(0, full);
+    const revPts = [[0, base], ...upto.map((h, i) => [x(i), yRev(h.revenue)]), [until / 24 * W, hourly[at] ? yRev(hourly[at].revenue) : base]];
     const rev = smoothPath(revPts, top, base);
-    const endX = (last / 24 * W).toFixed(1);
+    const endX = (until / 24 * W).toFixed(1);
     const tips = hourly.map((h, i) => `<rect x="${(i / 24 * W).toFixed(1)}" y="0" width="${(W / 24).toFixed(2)}" height="${H}" fill="transparent"><title>${hourLabel(i)}–${hourLabel(i + 1)} · ${fmt.int(h.starts || 0)} recarga(s) iniciada(s) · ${fmt.brl(h.revenue)} · ${fmt.kwh(h.energy)}</title></rect>`).join("");
     return `<svg class="dt-wave ${big ? "big" : ""}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Faturamento por hora">
       ${[6, 12, 18].map(h => `<line x1="${h / 24 * W}" x2="${h / 24 * W}" y1="${top}" y2="${base}" class="dt-gridline"/>`).join("")}
       <line x1="0" x2="${W}" y1="${base}" y2="${base}" class="dt-base"/>
       ${rev ? `<path d="${rev} L${endX},${base} L0,${base} Z" class="dt-rev-area"/><path d="${rev}" class="dt-rev"/>` : ""}
-      ${last < 24 ? `<rect x="${endX}" y="${top}" width="${(W - last / 24 * W).toFixed(1)}" height="${base - top}" class="dt-future"/><line x1="${endX}" x2="${endX}" y1="${top}" y2="${base}" class="dt-now"/>` : ""}
+      ${until < 24 ? `<rect x="${endX}" y="${top}" width="${(W - until / 24 * W).toFixed(1)}" height="${base - top}" class="dt-future"/><line x1="${endX}" x2="${endX}" y1="${top}" y2="${base}" class="dt-now"/>` : ""}
       ${tips}</svg>
       <div class="dt-hours"><span>0h</span><span>6h</span><span>12h</span><span>18h</span><span>24h</span></div>`;
   }

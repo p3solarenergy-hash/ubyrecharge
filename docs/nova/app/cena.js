@@ -8,19 +8,27 @@
   const { fmt, esc } = UBY;
   const hh = h => `${String(h).padStart(2, "0")}h`;
 
+  // Curva monótona: passa por cada hora sem inventar subida ou descida entre elas.
   function smooth(pts) {
-    const cl = v => Math.min(Math.max(v, TOP), BASE);
+    const n = pts.length, s = [], m = [];
+    for (let i = 0; i < n - 1; i++) s.push((pts[i + 1][1] - pts[i][1]) / ((pts[i + 1][0] - pts[i][0]) || 1));
+    for (let i = 0; i < n; i++) {
+      const l = s[i - 1], r = s[i];
+      m.push(l === undefined ? r || 0 : r === undefined ? l : l * r <= 0 ? 0 : 2 * l * r / (l + r));
+    }
     let p = `M${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
-    for (let i = 0; i < pts.length - 1; i++) {
-      const a = pts[i - 1] || pts[i], b = pts[i], c = pts[i + 1], d = pts[i + 2] || c;
-      p += ` C${(b[0] + (c[0] - a[0]) / 6).toFixed(1)},${cl(b[1] + (c[1] - a[1]) / 6).toFixed(1)} ${(c[0] - (d[0] - b[0]) / 6).toFixed(1)},${cl(c[1] - (d[1] - b[1]) / 6).toFixed(1)} ${c[0].toFixed(1)},${c[1].toFixed(1)}`;
+    for (let i = 0; i < n - 1; i++) {
+      const [x0, y0] = pts[i], [x1, y1] = pts[i + 1], k = (x1 - x0) / 3;
+      p += ` C${(x0 + k).toFixed(1)},${(y0 + m[i] * k).toFixed(1)} ${(x1 - k).toFixed(1)},${(y1 - m[i + 1] * k).toFixed(1)} ${x1.toFixed(1)},${y1.toFixed(1)}`;
     }
     return p;
   }
-  const line = (values, max, last) => {
-    const y = v => BASE - (max > 0 ? Math.min(v / max, 1) : 0) * (BASE - TOP), end = last / 24 * W;
-    const pts = [[0, BASE], ...values.slice(0, last).map((v, i) => [(i + .5) / 24 * W, y(v)])];
-    pts.push([end, pts.at(-1)[1]]);
+  // until = hora em que a linha para. Hoje ela termina no "agora", com o valor da hora em andamento.
+  const line = (values, max, until) => {
+    const y = v => BASE - (max > 0 ? Math.min(v / max, 1) : 0) * (BASE - TOP), end = until / 24 * W;
+    const at = Math.min(23, Math.ceil(until) - 1), full = until >= 24 ? 24 : at;
+    const pts = [[0, BASE], ...values.slice(0, full).map((v, i) => [(i + .5) / 24 * W, y(v)])];
+    pts.push([end, full === 24 ? pts.at(-1)[1] : y(values[at] || 0)]);
     return { d: smooth(pts), end, y: pts.at(-1)[1] };
   };
 
@@ -53,11 +61,12 @@
 
   /** o: { title, when, revenue, delta, hourly, previous, nowHour, isToday, units, controls, chips } */
   function scene(o) {
-    const last = Math.min(24, Math.max(1, Math.ceil(o.nowHour)));
+    const until = o.isToday ? Math.min(24, Math.max(.05, o.nowHour)) : 24, live = until < 24;
     const rev = o.hourly.map(h => h.revenue), prev = (o.previous || []).map(h => h.revenue);
     const max = Math.max(...rev, ...prev, 0);
-    const r = line(rev, max, last), p = prev.length ? line(prev, max, 24) : null;
+    const r = line(rev, max, until), p = prev.length ? line(prev, max, 24) : null;
     const peak = rev.reduce((b, v, i) => v > rev[b] ? i : b, 0);
+    const peakX = live && peak === Math.ceil(until) - 1 ? until : peak + .5;
     return `<div class="cena cena-${sky(o.isToday ? o.nowHour : 21)}">
       <div class="cena-top"><div class="cena-lead"><h1>${esc(o.title)}</h1><p class="cena-when">${esc(o.when)}</p>
         <strong class="cena-num v" data-count>${fmt.brl(o.revenue)}</strong>${o.delta}</div><div class="cena-ctl">${o.controls}</div></div>
@@ -65,8 +74,8 @@
         <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="cenaR" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#00FF85" stop-opacity=".62"/><stop offset=".55" stop-color="#00C49A" stop-opacity=".25"/><stop offset="1" stop-color="#0A1628" stop-opacity=".1"/></linearGradient></defs>
           ${p ? `<path class="cn-prev" d="${p.d} L${W},${BASE} L0,${BASE}Z"/>` : ""}
           <g class="cn-rise"><path class="cn-area" d="${r.d} L${r.end},${BASE} L0,${BASE}Z"/><path class="cn-rev" d="${r.d}"/></g></svg>
-        ${o.isToday && last < 24 ? `<i class="cn-now" style="left:${(o.nowHour / 24 * 100).toFixed(2)}%;--y:${(r.y / H * 100).toFixed(1)}%"></i>` : ""}
-        ${rev[peak] > 0 ? `<span class="cn-peak ${peak > 18 ? "esq" : ""}" style="left:${((peak + .5) / 24 * 100).toFixed(2)}%;top:${((BASE - rev[peak] / max * (BASE - TOP)) / H * 100).toFixed(1)}%">pico às ${hh(peak)}</span>` : ""}
+        ${live ? `<i class="cn-now" style="left:${(o.nowHour / 24 * 100).toFixed(2)}%;--y:${(r.y / H * 100).toFixed(1)}%"></i>` : ""}
+        ${rev[peak] > 0 ? `<span class="cn-peak ${peak > 18 ? "esq" : ""}" style="left:${(peakX / 24 * 100).toFixed(2)}%;top:${((BASE - rev[peak] / max * (BASE - TOP)) / H * 100).toFixed(1)}%">pico às ${hh(peak)}</span>` : ""}
         <span class="cn-tip" hidden></span></div>
       <div class="cena-hours" aria-hidden="true"><span>0h</span><span>6h</span><span>12h</span><span>18h</span><span>24h</span></div>
       <div class="cena-road ${o.units.some(u => u.sessions) ? "flui" : ""}"><div class="cena-totens">${byPlace(o.units).map(totem).join("")}</div></div>
