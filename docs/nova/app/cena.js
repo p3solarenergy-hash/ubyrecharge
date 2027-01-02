@@ -24,11 +24,11 @@
     return p;
   }
   // until = hora em que a linha para. Hoje ela termina no "agora", com o valor da hora em andamento.
-  const line = (values, max, until) => {
-    const y = v => BASE - (max > 0 ? Math.min(v / max, 1) : 0) * (BASE - TOP), end = until / 24 * W;
-    const at = Math.min(23, Math.ceil(until) - 1), full = until >= 24 ? 24 : at;
-    const pts = [[0, BASE], ...values.slice(0, full).map((v, i) => [(i + .5) / 24 * W, y(v)])];
-    pts.push([end, full === 24 ? pts.at(-1)[1] : y(values[at] || 0)]);
+  const line = (values, max, until, n = 24) => {
+    const y = v => BASE - (max > 0 ? Math.min(v / max, 1) : 0) * (BASE - TOP), end = until / n * W;
+    const at = Math.min(n - 1, Math.ceil(until) - 1), full = until >= n ? n : at;
+    const pts = [[0, n === 24 ? BASE : y(values[0] || 0)], ...values.slice(0, full).map((v, i) => [(i + .5) / n * W, y(v)])];
+    pts.push([end, full === n ? pts.at(-1)[1] : y(values[at] || 0)]);
     return { d: smooth(pts), end, y: pts.at(-1)[1] };
   };
 
@@ -118,5 +118,5 @@
       ${pct == null ? "" : `<div class="trilha-pista" role="img" aria-label="${esc(fmt.pct1(pct))} do total do mês anterior"><span style="width:${Math.min(pct, 100).toFixed(2)}%"></span></div>`}</section>`;
   }
 
-  window.UBY_CENA = Object.freeze({ scene, wire, trail });
+  window.UBY_CENA = Object.freeze({ scene, wire, trail, line, W, H, TOP, BASE });
 })();

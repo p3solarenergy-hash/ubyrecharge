@@ -215,48 +215,37 @@
       [UBY.stationHref(d.workId, d.station), "R$", "Centro de custos", "resultado, custos e margem deste ponto"],
       [`#/parametros/carregador/${ref}`, "✎", "Valores e parâmetros", "energia, repasses, custos e preço"],
       ...(u ? [["#secCal", "▦", "Análise de uso", "nesta página: calendário, semana e horários", "", "secCal"]] : []),
-      ...(d.breakdown?.totals.lines ? [["#secClientes", "◎", "Clientes deste carregador", `${fmt.int(d.breakdown.customers.filter(c => !c.anonymous).length)} no período · tarifas e pagamentos`, "", "secClientes"]] : []),
+      ...(d.breakdown?.totals.lines ? [["#secClientes", "◎", "Clientes", `${fmt.int(d.breakdown.customers.filter(c => !c.anonymous).length)} no período · tarifas e pagamentos`, "", "secClientes"]] : []),
       [cmpHref, "⇄", "Comparar períodos", "mês anterior × este, já neste carregador"],
       ...(own ? [[`#/precos/simulador/${ref}`, "⇅", "Estudo de preço", "margem por kWh e cenários"]] : []),
       ...(place ? [[`#/locais/${encodeURIComponent(place.key)}`, "⧉", `${esc(place.label)} · ${place.members.map(x => esc(x.kind)).join(" + ")}`, "os carregadores do local juntos"]] : []),
       [UBY.obraHref(d.workId), "⌑", "Obra vinculada", esc(d.workName || "cadastro, prazos e pendências")],
       [`#/importar/${encodeURIComponent(d.workId)}/${importMonth}/${encodeURIComponent(location.hash)}/${encodeURIComponent(d.station)}`, "⇪", "Importar planilha", "recargas desta estação", "primary"]
     ];
-    const jump = [["secResumo", "Resumo"], ["secRitmo", "Ritmo e histórico"], ...(u ? [["secCal", "Calendário"], ["secSemana", "Dia da semana"], ["secHorarios", "Horários e pagamentos"], ["secOcio", u.idleCount ? "Ociosidade e avaliações" : "Avaliações"], ["secTecnico", "Diagnóstico"]] : []), ...(d.breakdown?.totals.lines ? [["secClientes", "Clientes e pagamentos"]] : []), ["secSessoes", "Sessões"]];
+    const jump = [["secResumo", "Resumo"], ["secRitmo", "Mês a mês"], ...(u ? [["secCal", "Calendário"], ["secSemana", "Dia da semana"], ["secHorarios", "Horários e pagamentos"], ["secOcio", u.idleCount ? "Ociosidade e avaliações" : "Avaliações"], ["secTecnico", "Diagnóstico"]] : []), ...(d.breakdown?.totals.lines ? [["secClientes", "Clientes e pagamentos"]] : []), ["secSessoes", "Sessões"]];
+
+    // Cena do carregador: dias do período (ou meses, no acumulado) e o mês anterior ao fundo. Números prontos do motor.
+    const k = hasUse ? u.kpis : null;
+    const before = month && UBY.state.full ? UBY.state.months[UBY.state.months.indexOf(month) - 1] : "";
+    let beforeDays = null;
+    if (before) try { beforeDays = UBY.data("stationDetail", d.workId, d.station, before)?.days || null; } catch (_) {}
+    const cena = { d, k, m, kw, month, periodLabel, info, kind: info?.kind, beforeDays, beforeLabel: before ? UBY.state.api.monthName(before) : "",
+      badge: origin ? `<span class="badge ${origin.cls}">${origin.label}</span>` : "", obra: UBY.obraLink(d.workId, esc(d.workName)), band: bandText(d.band), editHref: `#/parametros/operacao/${ref}`,
+      pick: others.length > 1 ? `<select class="select" id="unitPick" aria-label="Trocar de carregador">${others.map(o => `<option value="${esc(UBY.unitHref(o.workId, o.station))}" ${String(o.workId) === String(d.workId) && normSt(o.station) === normSt(d.station) ? "selected" : ""}>${esc(UBY.shortStation(o.station))}${o.included ? "" : " (fora da operação)"}</option>`).join("")}</select>` : "" };
 
     target.innerHTML = `
-      <div class="unit-top"><a href="#/unidades" style="font-weight:800;font-size:12px">← Unidades e carregadores</a>
-        ${others.length > 1 ? `<label class="unit-pick"><span>Trocar de carregador</span><select class="select" id="unitPick">${others.map(o => `<option value="${esc(UBY.unitHref(o.workId, o.station))}" ${String(o.workId) === String(d.workId) && normSt(o.station) === normSt(d.station) ? "selected" : ""}>${esc(UBY.shortStation(o.station))}${o.included ? "" : " · fora da operação"}</option>`).join("")}</select></label>` : ""}</div>
-      <div class="hero"><div><p class="eyebrow">Unidade operacional · ${UBY.obraLink(d.workId, esc(d.workName))}</p><h1>${esc(d.station)}</h1>
-        <p class="lead">${origin ? `<span class="badge ${origin.cls}">${origin.label}</span> ` : ""}${d.power ? `${fmt.int(d.power)} kW · ` : ""}${esc(d.schedule || "disponibilidade padrão")} <a class="jump unit-edit" href="#/parametros/operacao/${ref}" title="Editar horários e potência">editar ✎</a></p></div>
-        <div class="callout"><strong>${esc(periodLabel)} · ocupação ${fmt.pct(d.occupancy)} (${bandText(d.band)})</strong><small>${fmt.n1(d.hours)} h disponíveis no período${info?.lastDate ? ` · última recarga ${fmt.date(info.lastDate)}` : ""}${info && !info.included ? " · fora da operação UBY: não entra nos destaques financeiros" : ""}.</small></div></div>
+      <div class="unit-top"><a href="#/unidades" style="font-weight:800;font-size:13px">← Unidades e carregadores</a></div>
+      <div id="secResumo">${window.UBY_DETALHE.scene(cena)}</div>
 
       ${window.UBY_SEGUROS ? UBY_SEGUROS.carimboHtml({ workId: d.workId, station: d.station, model: ((st, n) => (st.find(x => String(x.workId) === String(d.workId) && n && window.UBY_SEGUROS_REGRAS.normEstacao(x.station) === n) || st.find(x => String(x.workId) === String(d.workId)) || {}).model)(UBY.data("financeStations") || [], window.UBY_SEGUROS_REGRAS ? UBY_SEGUROS_REGRAS.normEstacao(d.station) : "") }) : ""}
 
-      <nav class="unit-hub" aria-label="Atalhos deste carregador">${hub.map(([h, i, l, sub, cls, anchor]) => `<a href="${h}"${cls ? ` class="${cls}"` : ""}${anchor ? ` data-jump="${anchor}"` : ""}><i aria-hidden="true">${i}</i><span><b>${l}</b><small>${sub}</small></span></a>`).join("")}</nav>
+      <nav class="det-ir" aria-label="Ir para">${hub.map(([h, i, l, sub, cls, anchor]) => `<a href="${h}" title="${String(sub).replace(/"/g, "&quot;")}"${cls ? ` class="${cls}"` : ""}${anchor ? ` data-jump="${anchor}"` : ""}>${l}</a>`).join("")}</nav>
 
       <nav class="unit-jump" aria-label="Partes desta página">${jump.map(([id, l]) => `<a href="#${id}" data-jump="${id}">${l}</a>`).join("")}</nav>
 
-      <div id="secResumo">${hasUse ? parts.kpiBlock(u.kpis, `${d.station}`, kw) : `
-      <div class="grid g6" style="margin-bottom:18px">
-        ${kpi("Ocupação", fmt.pct(d.occupancy), `${bandText(d.band)} · ${fmt.n1(d.hours)} h disponíveis`, "", "lead big")}
-        ${kpi("Faturamento", fmt.brl(m.revenue), `R$/kWh ${fmt.brl(m.revenuePerKwh)}`, "", "lead big")}
-        ${kpi("Recargas", fmt.int(m.sessions), `${fmt.int(m.attempts)} tentativas · tempo médio ${esc(m.avgDuration)}`)}
-        ${kpi("Energia", fmt.kwh(m.energy), `${fmt.n1(m.avgKwh)} kWh por recarga`, "", "warn")}
-        ${kpi("Clientes", fmt.int(m.clients), `ticket ${fmt.brl(m.avgTicket)}${m.idleValue > 0 ? ` · ociosidade ${fmt.brl(m.idleValue)}` : ""}`)}
-        ${kpi("Falhas", fmt.int(m.failed), `${fmt.int(m.shortOrZero)} curtas/zeradas`, "", m.failed ? "bad" : "")}
-      </div>
-      `}</div>
-      ${hasUse ? `<p class="source-line" style="margin:-6px 0 16px">${fmt.int(m.valid)} recargas válidas de ${fmt.int(m.attempts)} tentativas · ${fmt.int(m.clients)} clientes · ${fmt.int(m.shortOrZero)} curtas/zeradas · tempo médio ${esc(m.avgDuration)}</p>` : ""}
+      ${window.UBY_DETALHE.numbers(k, m, kw)}
 
-      <div class="split" id="secRitmo" style="margin-bottom:18px">
-        <section class="section"><div class="section-head"><div><p class="kicker">Ritmo</p><h2>Série diária</h2></div></div><div class="chart-box"><canvas id="chUnitDaily"></canvas></div></section>
-        <section class="section"><div class="section-head"><div><p class="kicker">Histórico</p><h2>Mês a mês</h2></div></div>
-          <div class="table-wrap" style="max-height:260px"><table><thead><tr><th>Mês</th><th class="num">Faturamento</th>${kw ? '<th class="num">R$/kW</th>' : ""}<th class="num">Recargas</th><th class="num">Energia</th></tr></thead>
-          <tbody>${d.monthly.slice().reverse().map(x => `<tr><td>${esc(x.label)}</td><td class="num">${fmt.brl(x.revenue)}</td>${kw ? `<td class="num">${perKwFmt(kw.monthly?.[x.key])}</td>` : ""}<td class="num">${fmt.int(x.sessions)}</td><td class="num">${fmt.kwh(x.energy)}</td></tr>`).join("")}</tbody></table></div>
-          ${d.connectors.length ? `<h3 style="margin:14px 0 8px">Conectores DC</h3><div class="list">${d.connectors.map(c => `<div class="list-row"><span>${esc(c.label)} <small>· ${c.sessions} recarga(s) · ${fmt.kwh0(c.energy)}${c.failures ? ` · ${c.failures} falhas` : ""}${(c.platforms || []).length > 1 ? ` · ${c.platforms.map(p => `${esc(p.platform)} ${p.sessions}`).join(" · ")}` : ""}</small>${(c.names || []).length > 1 ? `<small style="display:block;color:var(--uby-muted)" title="${esc(c.names.join(" | "))}">mesma pistola com ${c.names.length} nomes nas planilhas</small>` : ""}</span><strong>${fmt.brl(c.revenue)}</strong></div>`).join("")}</div>` : ""}
-        </section>
-      </div>
+      <div class="det-dois ${d.connectors.length && d.connectors.length <= 3 ? "" : "um"}" id="secRitmo">${window.UBY_DETALHE.months(d.monthly, kw, month)}${window.UBY_DETALHE.connectors(d.connectors)}</div>
 
       ${u ? parts.details(u, d.station, true) : ""}
 
@@ -284,26 +273,7 @@
     target.querySelectorAll("[data-jump]").forEach(a => a.onclick = e => { e.preventDefault(); document.getElementById(a.dataset.jump)?.scrollIntoView({ behavior: "smooth", block: "start" }); });
     if (u) parts.bind(target, u, () => renderDetail(target, workId, station));
     bindClients(target, d.breakdown, () => { const y = window.scrollY; renderDetail(target, workId, station); window.scrollTo(0, y); });
-    const opts = UBY.baseChartOptions;
-    // Degradê vertical do faturamento: azul embaixo, verde no topo (cores do tema night quando ativo).
-    const revGradient = (alphaLow, alphaHigh) => ({ chart }) => {
-      const area = chart.chartArea;
-      if (!area) return null;
-      const night = document.documentElement.dataset.theme === "night";
-      const g = chart.ctx.createLinearGradient(0, area.bottom, 0, area.top);
-      g.addColorStop(0, night ? `rgba(0,229,255,${alphaLow})` : `rgba(61,111,142,${alphaLow})`);
-      g.addColorStop(.7, night ? `rgba(0,224,122,${alphaHigh})` : `rgba(24,116,87,${alphaHigh})`);
-      return g;
-    };
-    UBY.chart("chUnitDaily", {
-      type: "line",
-      data: { labels: d.days.map(x => x.label), datasets: [
-        { label: "Faturamento (R$)", data: d.days.map(x => x.revenue), borderColor: revGradient(.9, 1), backgroundColor: revGradient(.02, .32), borderWidth: 2.4, fill: "origin", pointRadius: 0, pointHoverRadius: 4, cubicInterpolationMode: "monotone", yAxisID: "y" },
-        { label: "Falhas", data: d.days.map(x => x.failures), borderColor: "rgba(183,84,80,.55)", backgroundColor: "rgba(183,84,80,.55)", borderWidth: 1.4, borderDash: [4, 3], pointRadius: 0, pointHoverRadius: 3, cubicInterpolationMode: "monotone", yAxisID: "y1" }
-      ] },
-      options: opts({ plugins: { ...opts().plugins, tooltip: { ...(opts().plugins?.tooltip || {}), callbacks: { footer: items => items.length ? `Recargas: ${fmt.int(d.days[items[0].dataIndex]?.sessions || 0)}` : "" } } },
-        scales: { ...opts().scales, y: { ...opts().scales.y, beginAtZero: true }, y1: { beginAtZero: true, suggestedMax: Math.max(3, ...d.days.map(x => x.failures || 0)) * 3, position: "right", grid: { display: false }, ticks: { precision: 0, font: { size: 10 }, color: "rgba(183,84,80,.6)" } } } })
-    });
+    window.UBY_DETALHE.wire(target, cena);
   }
 
   UBY.register("unidades", {
