@@ -43,18 +43,15 @@
     const last = Math.min(24, Math.ceil(nowHour));
     const x = i => (i + 0.5) / 24 * W;
     const yRev = v => base - (scale > 0 ? v / scale : 0) * (base - top);
-    const yUse = v => base - Math.min(v, 100) / 100 * (base - top);
     const upto = hourly.slice(0, last);
     const rev = smoothPath([[0, base], ...upto.map((h, i) => [x(i), yRev(h.revenue)]), [last / 24 * W, upto.length ? yRev(upto.at(-1).revenue) : base]], top, base);
-    const use = smoothPath([[0, base], ...upto.map((h, i) => [x(i), yUse(h.use)]), [last / 24 * W, upto.length ? yUse(upto.at(-1).use) : base]], top, base);
     const endX = (last / 24 * W).toFixed(1);
     const hl = h => `${String(h).padStart(2, "0")}h`;
-    const tips = hourly.map((h, i) => `<rect x="${(i / 24 * W).toFixed(1)}" y="0" width="${(W / 24).toFixed(2)}" height="${H}" fill="transparent"><title>${hl(i)}–${hl(i + 1)} · ${fmt.int(h.starts || 0)} recarga(s) iniciada(s) · em uso ${fmt.pct(h.use)} da hora · ${fmt.brl(h.revenue)} · ${fmt.kwh(h.energy)}</title></rect>`).join("");
-    return `<svg class="dt-wave" style="height:${H}px" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Faturamento e uso por hora">
+    const tips = hourly.map((h, i) => `<rect x="${(i / 24 * W).toFixed(1)}" y="0" width="${(W / 24).toFixed(2)}" height="${H}" fill="transparent"><title>${hl(i)}–${hl(i + 1)} · ${fmt.int(h.starts || 0)} recarga(s) iniciada(s) · ${fmt.brl(h.revenue)} · ${fmt.kwh(h.energy)}</title></rect>`).join("");
+    return `<svg class="dt-wave" style="height:${H}px" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Faturamento por hora">
       ${[6, 12, 18].map(h => `<line x1="${h / 24 * W}" x2="${h / 24 * W}" y1="${top}" y2="${base}" class="dt-gridline"/>`).join("")}
       <line x1="0" x2="${W}" y1="${base}" y2="${base}" class="dt-base"/>
       ${rev ? `<path d="${rev} L${endX},${base} L0,${base} Z" class="dt-rev-area"/><path d="${rev}" class="dt-rev"/>` : ""}
-      ${use ? `<path d="${use}" class="dt-occ"/>` : ""}
       ${last < 24 ? `<rect x="${endX}" y="${top}" width="${(W - last / 24 * W).toFixed(1)}" height="${base - top}" class="dt-future"/><line x1="${endX}" x2="${endX}" y1="${top}" y2="${base}" class="dt-now"/>` : ""}
       ${tips}</svg>
       <div class="dt-hours"><span>0h</span><span>6h</span><span>12h</span><span>18h</span><span>24h</span></div>`;
@@ -119,7 +116,7 @@
             u ? dd(u.revenue, u.prevRevenue) : ""}</article>`).join("") : kpi("Recargas do dia", fmt.int(tot("valid")), fmt.kwh(tot("energy")), dd(tot("valid"), tot("prevValid")))}
         </div>
         <div class="dt-card dt-total" style="margin-top:14px"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><strong>${esc(v.place.label)} · hora a hora${v.members.length > 1 ? ` · ${v.members.map(m => esc(m.kind)).join(" + ")}` : ""} ${fmt.brl(tot("revenue"))} · ${fmt.int(tot("valid"))} recarga(s) · ${fmt.kwh(tot("energy"))}</strong>
-          <small class="dt-legend"><i class="dt-lg-rev"></i>Faturamento somado <i class="dt-lg-occ"></i>Em uso na hora</small></div>
+          <small class="dt-legend"><i class="dt-lg-rev"></i>Faturamento somado</small></div>
           ${wave(joined, Math.max(...joined.map(h => h.revenue), 0), nowHour, 120)}</div>
         ${v.members.length > 1 ? `<div class="grid g${Math.max(Math.min(units.length, 4), 1)}" style="margin-top:12px">${units.map((u, i) => `<div class="dt-card ${u && u.sessions ? "" : "dt-idle"}">
           <div style="display:flex;justify-content:space-between;gap:8px"><strong><span style="color:${colors[i]}">●</span> ${UBY.unitLink(v.members[i].workId, v.members[i].station, `${esc(v.members[i].kind)} · ${short(v.members[i].station)}`)}</strong><strong style="color:${colors[i]}">${fmt.brl(u?.revenue || 0)}</strong></div>

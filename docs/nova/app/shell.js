@@ -235,7 +235,7 @@
   function chart(canvasId, config) {
     const canvas = document.getElementById(canvasId);
     if (!canvas || !window.Chart) return null;
-    const instance = new Chart(canvas, isNight() ? nightify(config) : config);
+    const instance = new Chart(canvas, window.UBY_GRAF ? window.UBY_GRAF.style(isNight() ? nightify(config) : config, isNight(), nightify) : isNight() ? nightify(config) : config);
     state.charts.push(instance);
     return instance;
   }

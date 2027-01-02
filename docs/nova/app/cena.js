@@ -1,7 +1,6 @@
 /* UBY RECHARGE — cena viva da tela Comando e trilha do mês.
    Só desenha: todos os números chegam prontos do motor (UBY.data) pelas telas. Nenhuma conta de faturamento aqui.
    - Relevo verde = faturamento da rede hora a hora; relevo apagado atrás = dia anterior, na mesma escala.
-   - Linha azul = % de tempo em uso na hora (0 a 100% da altura).
    - Totem = carregador; a carga dentro dele é a ocupação do dia. Apagado = sem recarga no dia. */
 (function () {
   "use strict";
@@ -28,10 +27,15 @@
   // Luz do céu pela hora mostrada: madrugada, amanhecer, dia, entardecer, noite.
   const sky = h => h < 5 ? "noite" : h < 8 ? "amanhecer" : h < 17 ? "dia" : h < 20 ? "entardecer" : "noite";
 
+  // DC: totem de chão, alto. AC: wallbox pequeno de parede, com o cabo enrolado no gancho.
+  const ART = {
+    dc: `<svg viewBox="0 0 64 112" aria-hidden="true"><path class="ct-cord" d="M47 44c11 2 12 12 10 24s-3 26-11 26"/><rect class="ct-body" x="12" y="6" width="36" height="98" rx="10"/><rect class="ct-well" x="19" y="15" width="22" height="54" rx="6"/><rect class="ct-fill" x="19" y="15" width="22" height="54" rx="6"/><path class="ct-bolt" d="M32 26l-8 16h6l-2 13 9-17h-6l1-12z"/><path class="ct-foot" d="M8 106h44"/></svg>`,
+    ac: `<svg viewBox="0 0 64 112" aria-hidden="true"><path class="ct-post" d="M32 72v33"/><path class="ct-foot" d="M22 106h20"/><path class="ct-cord" d="M39 73c0 9 4 20 11 20s9-9 6-15-12-5-12 3 7 11 12 7"/><rect class="ct-body" x="14" y="36" width="36" height="38" rx="11"/><rect class="ct-well" x="21" y="43" width="22" height="24" rx="7"/><rect class="ct-fill" x="21" y="43" width="22" height="24" rx="7"/><path class="ct-bolt" d="M33 46l-6 10h4.500l-1.500 8 7-11h-4.500l.500-7z"/></svg>`
+  };
   const totem = u => {
     const occ = Math.max(0, Math.min(100, Number(u.occupancy) || 0)), lit = u.sessions > 0;
     return `<a class="ct ${lit ? "on" : "off"} ${u.kind === "ac" ? "ac" : "dc"}" href="${UBY.unitHref(u.workId, u.station)}" style="--occ:${(occ / 100).toFixed(3)}" aria-label="${esc(u.station)}: ${esc(fmt.brl(u.revenue))} no dia, ocupação ${esc(fmt.pct1(occ))}, ${esc(fmt.int(u.valid))} recargas. Abrir carregador.">
-      <svg viewBox="0 0 64 112" aria-hidden="true"><path class="ct-cord" d="M47 44c11 2 12 12 10 24s-3 26-11 26"/><rect class="ct-body" x="12" y="6" width="36" height="98" rx="10"/><rect class="ct-well" x="19" y="15" width="22" height="54" rx="6"/><rect class="ct-fill" x="19" y="15" width="22" height="54" rx="6"/><path class="ct-bolt" d="M32 26l-8 16h6l-2 13 9-17h-6l1-12z"/><path class="ct-foot" d="M8 106h44"/></svg>
+      ${ART[u.kind === "ac" ? "ac" : "dc"]}
       <span class="ct-txt"><b>${esc(UBY.shortStation(u.station))}${u.n > 1 ? ` <i>${u.n} carregadores</i>` : ""}</b><strong>${fmt.brl0(u.revenue)}</strong><small>${fmt.pct1(occ)} ocupado${u.failures ? `, <em>${fmt.int(u.failures)} ${u.failures === 1 ? "falha" : "falhas"}</em>` : ""}</small></span></a>`;
   };
 
@@ -52,7 +56,7 @@
     const last = Math.min(24, Math.max(1, Math.ceil(o.nowHour)));
     const rev = o.hourly.map(h => h.revenue), prev = (o.previous || []).map(h => h.revenue);
     const max = Math.max(...rev, ...prev, 0);
-    const r = line(rev, max, last), occ = line(o.hourly.map(h => h.use), 100, last), p = prev.length ? line(prev, max, 24) : null;
+    const r = line(rev, max, last), p = prev.length ? line(prev, max, 24) : null;
     const peak = rev.reduce((b, v, i) => v > rev[b] ? i : b, 0);
     return `<div class="cena cena-${sky(o.isToday ? o.nowHour : 21)}">
       <div class="cena-top"><div class="cena-lead"><h1>${esc(o.title)}</h1><p class="cena-when">${esc(o.when)}</p>
@@ -60,13 +64,13 @@
       <div class="cena-land" tabindex="0" role="img" aria-label="Faturamento da rede hora a hora. ${rev[peak] > 0 ? `Pico às ${hh(peak)}, com ${esc(fmt.brl(rev[peak]))}.` : "Sem faturamento no dia."}">
         <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="cenaR" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#00FF85" stop-opacity=".62"/><stop offset=".55" stop-color="#00C49A" stop-opacity=".25"/><stop offset="1" stop-color="#0A1628" stop-opacity=".1"/></linearGradient></defs>
           ${p ? `<path class="cn-prev" d="${p.d} L${W},${BASE} L0,${BASE}Z"/>` : ""}
-          <g class="cn-rise"><path class="cn-area" d="${r.d} L${r.end},${BASE} L0,${BASE}Z"/><path class="cn-rev" d="${r.d}"/><path class="cn-occ" d="${occ.d}"/></g></svg>
+          <g class="cn-rise"><path class="cn-area" d="${r.d} L${r.end},${BASE} L0,${BASE}Z"/><path class="cn-rev" d="${r.d}"/></g></svg>
         ${o.isToday && last < 24 ? `<i class="cn-now" style="left:${(o.nowHour / 24 * 100).toFixed(2)}%;--y:${(r.y / H * 100).toFixed(1)}%"></i>` : ""}
         ${rev[peak] > 0 ? `<span class="cn-peak ${peak > 18 ? "esq" : ""}" style="left:${((peak + .5) / 24 * 100).toFixed(2)}%;top:${((BASE - rev[peak] / max * (BASE - TOP)) / H * 100).toFixed(1)}%">pico às ${hh(peak)}</span>` : ""}
         <span class="cn-tip" hidden></span></div>
       <div class="cena-hours" aria-hidden="true"><span>0h</span><span>6h</span><span>12h</span><span>18h</span><span>24h</span></div>
       <div class="cena-road ${o.units.some(u => u.sessions) ? "flui" : ""}"><div class="cena-totens">${byPlace(o.units).map(totem).join("")}</div></div>
-      <p class="cena-leg"><span><i class="l1"></i>Faturamento por hora</span>${p ? `<span><i class="l2"></i>Dia anterior</span>` : ""}<span><i class="l3"></i>Tempo em uso</span><span><i class="l4"></i>Carga do totem: ocupação do dia</span></p>
+      <p class="cena-leg"><span><i class="l1"></i>Faturamento por hora</span>${p ? `<span><i class="l2"></i>Dia anterior</span>` : ""}<span><i class="l4"></i>Carga do totem: ocupação do dia</span></p>
       <div class="cena-chips">${o.chips}</div></div>`;
   }
 
@@ -79,7 +83,7 @@
       at = Math.max(0, Math.min(23, i));
       const h = o.hourly[at], p = o.previous?.[at];
       tip.hidden = false; tip.style.left = `${Math.min(Math.max((at + .5) / 24 * 100, 14), 86)}%`;
-      tip.innerHTML = `<b>${hh(at)} às ${hh(at + 1)}</b><span>${fmt.brl(h.revenue)}</span><small>${fmt.int(h.starts || 0)} recargas iniciadas, ${fmt.pct(h.use)} em uso${p ? `<br>Dia anterior: ${fmt.brl(p.revenue)}` : ""}</small>`;
+      tip.innerHTML = `<b>${hh(at)} às ${hh(at + 1)}</b><span>${fmt.brl(h.revenue)}</span><small>${fmt.int(h.starts || 0)} ${Number(h.starts) === 1 ? "recarga iniciada" : "recargas iniciadas"}${p ? `<br>Dia anterior: ${fmt.brl(p.revenue)}` : ""}</small>`;
     };
     const hide = () => { tip.hidden = true; };
     const move = e => { const b = land.getBoundingClientRect(); show(Math.floor((e.clientX - b.left) / b.width * 24)); };

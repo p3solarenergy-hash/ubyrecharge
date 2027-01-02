@@ -80,7 +80,7 @@
         const cls = ["cal-d", a > 0.55 ? "hot" : "", d === best && metric(d) > 0 ? "best" : "", !d.sessions && !d.failures ? "empty-day" : ""].join(" ");
         return `<div class="${cls}" style="--a:${(0.06 + a * 0.62).toFixed(2)}" title="${esc(d.label)}: ${fmt.brl(d.revenue)} · ${d.sessions} recargas · ${fmt.kwh0(d.energy)}${occ != null ? ` · ocupação ${fmt.pct1(occ)} (${fmt.n1(d.occHours)} h disponíveis)` : ""}${d.failures ? ` · ${d.failures} falha(s)` : ""}">
           <div class="cal-top"><span>${esc(d.label)}</span>${d.failures ? `<span class="cal-fail">${d.failures}✕</span>` : ""}</div>
-          <div class="cal-rev">${fmt.brl0(d.revenue)}</div>
+          <div class="cal-rev">${fmt.brl0(d.revenue).replace(/^R\$\s*/, "<i>R$ </i>")}</div>
           <div class="cal-sub">${d.sessions} rec. · ${fmt.kwh0(d.energy)}</div>
           <div class="cal-occ" title="Ocupação do dia">${occ != null ? `<div class="bar"><span style="width:${Math.min(occ / maxOcc * 100, 100)}%"></span></div>${fmt.pct1(occ)}` : `<span class="cal-sub">ocupação —</span>`}</div>
         </div>`; }).join("")}</div>`;
@@ -115,7 +115,6 @@
   // diagnóstico). Também usados na página de cada carregador (views/unidades.js), com single = true.
   function details(u, scopeLabel, single) {
     const t = u.totals;
-    const maxHour = Math.max(...u.hours.values, 1);
     const payTotal = u.payments.reduce((s, p) => s + p.count, 0) || 1;
     const couponTotal = u.coupons.reduce((s, c) => s + c.count, 0) || 1;
     return `
@@ -143,8 +142,7 @@
 
       <div class="grid g2" id="secHorarios" style="gap:18px;margin-bottom:18px">
         <section class="section" style="margin:0"><div class="section-head"><div><p class="kicker">Últimos 7 dias do período</p><h2>Horários mais procurados</h2></div></div>
-          <div style="display:grid;grid-template-columns:repeat(24,1fr);gap:3px;align-items:end;height:150px">${u.hours.values.map((v, h) => `<div title="${h}h: ${v} recarga(s)" style="height:${Math.max(v / maxHour * 100, 2)}%;background:${v === maxHour ? "var(--uby-forest)" : "var(--uby-green)"};border-radius:3px 3px 0 0;opacity:${v ? 1 : .25}"></div>`).join("")}</div>
-          <div style="display:grid;grid-template-columns:repeat(24,1fr);gap:3px;font-size:9px;color:var(--uby-muted);text-align:center;margin-top:4px">${u.hours.labels.map(h => `<span>${Number(h) % 3 === 0 ? h : ""}</span>`).join("")}</div>
+          <div class="chart-box sm"><canvas id="chHours"></canvas></div>
         </section>
         <section class="section" style="margin:0"><div class="section-head"><div><p class="kicker">Últimos 7 dias do período</p><h2>Tempo de permanência</h2></div></div><div class="chart-box sm"><canvas id="chStay"></canvas></div></section>
         <section class="section" style="margin:0"><div class="section-head"><div><p class="kicker">Formas de pagamento</p><h2>Como os clientes pagam</h2></div></div>
@@ -174,6 +172,9 @@
       </section>`;
   }
   function bind(target, u, rerender) {
+    const top = Math.max(...u.hours.values);
+    UBY.chart("chHours", { type: "bar", data: { labels: u.hours.labels.map(h => `${h}h`), datasets: [{ label: "Recargas", data: u.hours.values, backgroundColor: u.hours.values.map(v => v === top ? "#c6d449" : "#187457") }] },
+      options: UBY.baseChartOptions({ plugins: { legend: { display: false } } }) });
     UBY.chart("chStay", { type: "bar", data: { labels: u.stay.labels, datasets: [{ label: "Sessões", data: u.stay.values, backgroundColor: "#3d6f8e", borderRadius: 4 }] },
       options: UBY.baseChartOptions({ plugins: { legend: { display: false } } }) });
   }

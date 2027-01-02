@@ -146,13 +146,12 @@
           </div>
         </div>
 
-        <div class="split" style="margin-bottom:16px">
+        <div style="margin-bottom:16px">
           <div><h3 style="margin:0 0 8px">Tarifas praticadas</h3>${top ? `<p class="source-line" style="margin:-4px 0 8px">Preço padrão = o mais usado (${pk(top.price)}). Abaixo dele é cupom: cada preço com o horário de uso. Acima é ociosidade: tudo somado numa linha só.</p>` : ""}
             <div class="table-wrap" style="max-height:340px"><table><thead><tr><th class="num">R$/kWh</th><th class="num">Recargas</th><th class="num">Energia</th><th class="num">% do kWh</th><th>Horário de uso</th><th>Cupom</th><th>Período</th></tr></thead>
             <tbody>${tariffRows.map(x => x.idle ? `<tr><td class="num"><strong>Com ociosidade</strong><small>${pk(x.min)} a ${pk(x.max)}</small></td><td class="num">${fmt.int(x.sessions)}</td><td class="num">${fmt.kwh(x.energy)}</td><td class="num">${fmt.pct1(x.share)}</td>
               <td><small>${fmt.int(x.n)} preço(s) acima de ${pk(top.price)}</small></td><td>—</td><td><small>${fmt.date(x.first)} a ${fmt.date(x.last)}</small></td></tr>` : `<tr><td class="num"><strong>${pk(x.price)}</strong></td><td class="num">${fmt.int(x.sessions)}</td><td class="num">${fmt.kwh(x.energy)}</td><td class="num">${fmt.pct1(x.share)}</td>
               <td>${hourStrip(x.hours)}</td><td>${esc(x.coupon || "—")}</td><td><small>${fmt.date(x.first)} a ${fmt.date(x.last)}</small></td></tr>`).join("") || `<tr><td colspan="7" class="empty">Sem recargas válidas com valor.</td></tr>`}</tbody></table></div></div>
-          <div><h3 style="margin:0 0 8px">R$/kWh médio por hora do dia</h3><div class="chart-box" style="height:300px"><canvas id="chTariffHour"></canvas></div></div>
         </div>
 
         <div class="section-head" style="margin-top:4px"><div><h3 style="margin:0">Clientes deste carregador (${fmt.int(list.length)})</h3><p class="source-line" style="margin:2px 0 0">Ordenados pelo kWh no período escolhido no topo.</p></div>
@@ -176,20 +175,6 @@
     if (s) s.oninput = () => { ui.clientSearch = s.value; clearTimeout(s._t); s._t = setTimeout(() => { rerender(); const el = document.getElementById("cliSearch"); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }, 250); };
     const more = target.querySelector("#cliMore");
     if (more) more.onclick = () => { ui.clientLimit += 200; rerender(); };
-    const opts = UBY.baseChartOptions;
-    const hrs = b.hourly;
-    UBY.chart("chTariffHour", {
-      type: "line",
-      data: { labels: hrs.map(x => hh(x.hour)), datasets: [
-        { label: "R$/kWh médio", data: hrs.map(x => x.perKwh === null ? null : Math.round(x.perKwh * 1000) / 1000), borderColor: "rgba(24,116,87,.95)", backgroundColor: "rgba(24,116,87,.16)", borderWidth: 2.4, fill: "origin", spanGaps: true, pointRadius: 2, pointHoverRadius: 4, cubicInterpolationMode: "monotone", yAxisID: "y" },
-        { label: "kWh vendidos", data: hrs.map(x => Math.round(x.energy * 10) / 10), borderColor: "rgba(61,111,142,.6)", backgroundColor: "rgba(61,111,142,.10)", borderWidth: 1.4, fill: "origin", pointRadius: 0, cubicInterpolationMode: "monotone", yAxisID: "y1" }
-      ] },
-      options: opts({ plugins: { ...opts().plugins, tooltip: { ...(opts().plugins?.tooltip || {}), callbacks: {
-          label: it => it.datasetIndex === 0 ? `R$/kWh: ${pk(it.raw)}` : `kWh: ${fmt.n1(it.raw)}`,
-          footer: items => items.length ? `Recargas: ${fmt.int(hrs[items[0].dataIndex]?.sessions || 0)}` : "" } } },
-        scales: { ...opts().scales, y: { ...opts().scales.y, ticks: { ...(opts().scales.y?.ticks || {}), callback: v => `R$ ${Number(v).toFixed(2).replace(".", ",")}` } },
-          y1: { beginAtZero: true, position: "right", grid: { display: false }, ticks: { font: { size: 10 } } } } })
-    });
   }
 
   function renderDetail(target, workId, station) {
