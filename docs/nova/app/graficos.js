@@ -30,16 +30,18 @@
     const isLine = d => (d.type || cfg.type) === "line";
     const mixed = sets.some(isLine) && sets.some(d => !isLine(d));
     const stacked = Object.values(cfg.options?.scales || {}).some(s => s?.stacked);
+    const filled = sets.filter(d => isLine(d) && d.fill).length; // várias áreas juntas: tons mais calmos e transparentes
+    const calm = p => filled > 1 ? [0, 1, 2].map(i => Math.round(p[i] * .82 + (night ? [120, 150, 185] : [90, 110, 120])[i] * .18)).concat(p[3]) : p;
     sets.forEach(d => {
       if (round) { d.borderWidth = 0; d.spacing = n > 1 ? 3 : 0; d.borderRadius = 5; d.hoverOffset = 4; return; }
       if (isLine(d)) {
-        const p = color(d.borderColor);
+        const raw = color(d.borderColor), p = raw && calm(raw);
         if (p) { p[3] = 1; d.borderColor = d._cor = rgba(p, 1); }
         else if (typeof d.borderColor === "function") d._cor = toTheme("#187457"); // degradê próprio da tela: a legenda usa o verde da rede
         d.borderWidth = d.borderDash ? 1.8 : 2.6; d.borderCapStyle = "round"; d.borderJoinStyle = "round";
         d.cubicInterpolationMode = "monotone"; // a curva nunca passa do valor real
         d.pointRadius = n <= 1 ? 4 : n <= 14 && !d.borderDash ? 3 : 0; d.pointHoverRadius = 5; d.pointHitRadius = 12; d.pointBorderWidth = 0;
-        if (p) { d.pointBackgroundColor = rgba(p, 1); if (d.fill && typeof d.backgroundColor !== "function") d.backgroundColor = gradient(p, .30, 0); }
+        if (p) { d.pointBackgroundColor = rgba(p, 1); if (d.fill) d.backgroundColor = gradient(p, filled > 1 ? .20 : .30, filled > 1 ? .02 : 0); }
         if (mixed) d.order = -1; // a linha fica sempre à frente das barras
         return;
       }

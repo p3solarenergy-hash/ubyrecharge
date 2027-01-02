@@ -78,12 +78,12 @@
         const a = metric(d) / max;
         const occ = d.occ == null ? null : d.occ;
         const cls = ["cal-d", a > 0.55 ? "hot" : "", d === best && metric(d) > 0 ? "best" : "", !d.sessions && !d.failures ? "empty-day" : ""].join(" ");
-        return `<div class="${cls}" style="--a:${(0.06 + a * 0.62).toFixed(2)}" title="${esc(d.label)}: ${fmt.brl(d.revenue)} · ${d.sessions} recargas · ${fmt.kwh0(d.energy)}${occ != null ? ` · ocupação ${fmt.pct1(occ)} (${fmt.n1(d.occHours)} h disponíveis)` : ""}${d.failures ? ` · ${d.failures} falha(s)` : ""}">
+        return `<div class="${cls}" role="button" tabindex="0" data-dia="${esc(d.label)}: ${fmt.brl(d.revenue)}, ${fmt.int(d.sessions)} recargas, ${fmt.kwh0(d.energy)}${occ != null ? `, ocupação ${fmt.pct1(occ)}` : ""}${d.failures ? `, ${fmt.int(d.failures)} falha(s)` : ""}" style="--a:${(0.06 + a * 0.62).toFixed(2)}" title="${esc(d.label)}: ${fmt.brl(d.revenue)} · ${d.sessions} recargas · ${fmt.kwh0(d.energy)}${occ != null ? ` · ocupação ${fmt.pct1(occ)} (${fmt.n1(d.occHours)} h disponíveis)` : ""}${d.failures ? ` · ${d.failures} falha(s)` : ""}">
           <div class="cal-top"><span>${esc(d.label)}</span>${d.failures ? `<span class="cal-fail">${d.failures}✕</span>` : ""}</div>
           <div class="cal-rev">${fmt.brl0(d.revenue).replace(/^R\$\s*/, "<i>R$ </i>")}</div>
           <div class="cal-sub">${d.sessions} rec. · ${fmt.kwh0(d.energy)}</div>
           <div class="cal-occ" title="Ocupação do dia">${occ != null ? `<div class="bar"><span style="width:${Math.min(occ / maxOcc * 100, 100)}%"></span></div>${fmt.pct1(occ)}` : `<span class="cal-sub">ocupação —</span>`}</div>
-        </div>`; }).join("")}</div>`;
+        </div>`; }).join("")}</div><p class="cal-info" aria-live="polite">Toque num dia para ver recargas, energia e falhas.</p>`;
   }
 
   function calendarSummary(days) {
@@ -105,9 +105,9 @@
         <span class="wk-name">${esc(w.label)}${w === best && w.occ > 0 ? " · pico" : ""}</span>
         <strong class="wk-occ">${fmt.pct1(w.occ)}</strong>
         <div class="wk-meter" title="Ocupação ${fmt.pct1(w.occ)}"><span style="height:${Math.max(w.occ / maxOcc * 100, 3)}%"></span></div>
-        <small><b>${fmt.brl(w.revenue)}</b> · ${fmt.brl(w.avgRevenue)}/dia</small>
-        <small><b>${fmt.n1(w.days ? w.valid / w.days : 0)} recargas/dia</b> · ${w.valid} em ${w.days} dia(s)${w.failed ? ` · <span style="color:var(--uby-red)">${w.failed} falha(s)</span>` : ""}</small>
-        <small>${fmt.kwh0(w.energy)} · ticket ${fmt.brl(w.avgTicket)}</small>
+        <small class="wk-l"><b>${fmt.brl(w.revenue)}</b><span>${fmt.brl(w.avgRevenue)}/dia</span></small>
+        <small class="wk-l"><b>${fmt.n1(w.days ? w.valid / w.days : 0)} recargas/dia</b><span>${w.valid} em ${w.days} dia(s)</span>${w.failed ? `<span style="color:var(--uby-red)">${w.failed} falha(s)</span>` : ""}</small>
+        <small class="wk-l"><span>${fmt.kwh0(w.energy)}</span><span>ticket ${fmt.brl(w.avgTicket)}</span></small>
       </article>`).join("")}</div>`;
   }
 
@@ -129,7 +129,7 @@
         </div>
       </section>`}
 
-      <section class="section" id="secCal"><div class="section-head"><div><p class="kicker">Calendário</p><h2>Faturamento por dia</h2><p>Cor pelo faturamento do dia. Cada dia mostra também recargas, energia e a ocupação do dia (energia ÷ potência × horas disponíveis do dia). Passe o mouse para ver o detalhe.</p></div></div>
+      <section class="section" id="secCal"><div class="section-head"><div><p class="kicker">Calendário</p><h2>Faturamento por dia</h2><p>Cor pelo faturamento do dia. Cada dia mostra também recargas, energia e a ocupação do dia (energia ÷ potência × horas disponíveis do dia). Toque no dia para ver o detalhe.</p></div></div>
         ${calendar(u.days)}${calendarSummary(u.days)}</section>
 
       <section class="section" id="secSemana"><div class="section-head"><div><p class="kicker">Dinâmica semanal</p><h2>Ocupação por dia da semana</h2><p>Horas disponíveis de cada dia, recortadas ao período; hoje conta só as horas já passadas.</p></div></div>
@@ -172,6 +172,15 @@
       </section>`;
   }
   function bind(target, u, rerender) {
+    const cal = target.querySelector(".cal"), info = target.querySelector(".cal-info");
+    const pick = e => {
+      const d = e.target.closest("[data-dia]");
+      if (!d || !info || (e.type === "keydown" && e.key !== "Enter" && e.key !== " ")) return;
+      if (e.type === "keydown") e.preventDefault();
+      cal.querySelectorAll(".sel").forEach(x => x.classList.remove("sel"));
+      d.classList.add("sel"); info.textContent = d.dataset.dia;
+    };
+    if (cal) { cal.onclick = pick; cal.onkeydown = pick; }
     const top = Math.max(...u.hours.values);
     UBY.chart("chHours", { type: "bar", data: { labels: u.hours.labels.map(h => `${h}h`), datasets: [{ label: "Recargas", data: u.hours.values, backgroundColor: u.hours.values.map(v => v === top ? "#c6d449" : "#187457") }] },
       options: UBY.baseChartOptions({ plugins: { legend: { display: false } } }) });

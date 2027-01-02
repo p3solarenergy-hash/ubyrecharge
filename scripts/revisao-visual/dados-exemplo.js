@@ -15,9 +15,9 @@
   var s = 42; function rnd() { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }
   var works = [
     { id: "malassise", nome: "Posto Robert Koch R.K.", st: "ROBERT KOCH", kw: 60, n: 15, price: 1.79, plug: "DC 60kW" },
-    { id: "posto-central-jk", nome: "Posto Central JK", st: "POSTO CENTRAL JK", kw: 80, n: 12, price: 1.84, plug: "JK DC 80kW" },
-    { id: "aurora", nome: "Aurora DC", st: "AURORA DC", kw: 150, n: 19, price: 1.94, plug: "AURORA DC" },
-    { id: "aurora", ac: 1, nome: "Aurora DC", st: "SHOPPING AURORA AC", kw: 7, n: 2, price: 1.2, plug: "AC 7kW" },
+    { id: "posto-central-jk", nome: "Posto Central JK", st: "UBY RECHARGE - CENTRAL JK", kw: 80, n: 12, price: 1.84, plug: "JK DC 80kW" },
+    { id: "aurora", nome: "Aurora DC", st: "UBY RECHARGE - SHOPPING AURORA DC", kw: 150, n: 19, price: 1.94, plug: "AURORA DC" },
+    { id: "aurora", ac: 1, nome: "Aurora DC", st: "UBY RECHARGE - SHOPPING AURORA AC", kw: 7, n: 2, price: 1.2, plug: "AC 7kW" },
     { id: "rio", nome: "Rio Beach EV", st: "RIO BEACH AC", kw: 7, n: 2, price: 1.2, plug: "AC 7kW" }
   ];
   var cars = [["BYD", "Dolphin"], ["BYD", "Dolphin Mini"], ["BYD", "Song Plus"], ["GWM", "Ora 03"], ["Volvo", "EX30"], ["GWM", "Haval H6"]];

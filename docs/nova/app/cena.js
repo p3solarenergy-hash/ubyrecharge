@@ -92,19 +92,20 @@
     land.addEventListener("keydown", e => { if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); show(at + (e.key === "ArrowRight" ? 1 : -1)); } else if (e.key === "Escape") hide(); });
   }
 
-  /** Trilha do mês: uma luz por dia (brilho = faturamento do dia) e o caminho até o total do mês anterior. Sem meta inventada. */
+  /** Trilha do mês: uma barra por dia (altura = faturamento do dia) e o caminho até o total do mês anterior. Sem meta inventada. */
   function trail(r, days, monthly) {
     const key = days.find(d => d.key)?.key?.slice(0, 7), i = monthly.findIndex(m => m.key === key || m.monthKey === key);
     if (!key || days.some(d => d.key.slice(0, 7) !== key)) return ""; // acumulado: a trilha é de um mês só
     const [y, m] = key.split("-").map(Number), total = new Date(y, m, 0).getDate();
     const by = new Map(days.map(d => [Number(d.key.slice(8, 10)), d])), max = Math.max(...days.map(d => d.revenue), 0);
     const sum = days.reduce((s, d) => s + Number(d.revenue || 0), 0), lastDay = Math.max(...by.keys());
+    const label = k => k === 1 || k === lastDay || (k % 5 === 0 && Math.abs(k - lastDay) > 2); // número perto do último dia não encavala
     const before = i > 0 ? monthly[i - 1] : null, goal = before?.revenue || 0, pct = goal > 0 ? sum / goal * 100 : null;
     return `<section class="section trilha" data-mod="trilha" data-mod-nome="Trilha do mês">
-      <div class="section-head"><div><h2>Trilha do mês</h2><p>Cada luz é um dia; quanto mais forte, maior o faturamento.</p></div>
+      <div class="section-head"><div><h2>Trilha do mês</h2><p>Cada barra é um dia; quanto mais alta, maior o faturamento.</p></div>
         <div class="trilha-sum"><strong class="v" data-count>${fmt.brl(sum)}</strong><small>${pct == null ? "sem mês anterior para comparar" : pct >= 100 ? `já passou ${esc(before.label)}, que fechou em ${fmt.brl(goal)}` : `${fmt.pct1(pct)} do total de ${esc(before.label)} (${fmt.brl(goal)})`}</small></div></div>
       <ol class="trilha-dias" style="--n:${total}">${Array.from({ length: total }, (_, k) => { const d = by.get(k + 1), a = d && max > 0 ? d.revenue / max : 0;
-        return `<li class="${d ? "on" : ""} ${k + 1 === lastDay ? "hoje" : ""}" style="--a:${a.toFixed(3)};--i:${k}" title="${d ? `Dia ${k + 1}: ${esc(fmt.brl(d.revenue))}, ${fmt.int(d.sessions)} recargas` : `Dia ${k + 1}: sem dados`}"><i></i><span>${k + 1}</span></li>`; }).join("")}</ol>
+        return `<li class="${d ? "on" : ""} ${k + 1 === lastDay ? "hoje" : ""}" style="--a:${a.toFixed(3)};--i:${k}" title="${d ? `Dia ${k + 1}: ${esc(fmt.brl(d.revenue))}, ${fmt.int(d.sessions)} recargas` : `Dia ${k + 1}: sem dados`}"><i></i>${label(k + 1) ? `<span>${k + 1}</span>` : ""}</li>`; }).join("")}</ol>
       ${pct == null ? "" : `<div class="trilha-pista" role="img" aria-label="${esc(fmt.pct1(pct))} do total do mês anterior"><span style="width:${Math.min(pct, 100).toFixed(2)}%"></span></div>`}</section>`;
   }
 

@@ -72,7 +72,7 @@
   // Barra empilhada (divisão AC × DC e destino do faturamento).
   function stackBar(parts, total) {
     const ok = parts.filter(p => p.value > 0);
-    return `<div style="display:flex;height:14px;border-radius:7px;overflow:hidden;background:var(--uby-line)">${ok.map(p => `<span title="${esc(p.label)} ${fmt.pct1(pctOf(p.value, total))}" style="width:${pctOf(p.value, total)}%;background:${p.color}"></span>`).join("")}</div>`;
+    return `<div class="stack-bar" style="display:flex;height:14px;border-radius:7px;overflow:hidden;background:var(--uby-line)">${ok.map(p => `<span title="${esc(p.label)} ${fmt.pct1(pctOf(p.value, total))}" style="width:${pctOf(p.value, total)}%;background:${p.color}"></span>`).join("")}</div>`;
   }
   function shareRow(label, values, fmtv, colors) {
     const total = values.reduce((s, v) => s + v, 0);
@@ -211,7 +211,7 @@
         <section class="section"><div class="section-head"><div><p class="kicker">Horários</p><h2>Recargas por hora de início</h2><p>Quando cada carregador é procurado no período.</p></div>
             <div class="meta">${hourMax ? `pico às ${hourTot.indexOf(hourMax)}h` : ""}</div></div>
           <div class="chart-box"><canvas id="chPlaceHour"></canvas></div></section>
-        <section class="section"><div class="section-head"><div><p class="kicker">Semana</p><h2>Faturamento por dia da semana</h2><p>Soma do período; passe o mouse para ver as recargas.</p></div>
+        <section class="section"><div class="section-head"><div><p class="kicker">Semana</p><h2>Faturamento por dia da semana</h2><p>Soma do período; toque no gráfico para ver as recargas.</p></div>
             <div class="meta">${weekBest && weekBest.members.some(x => x.revenue) ? `mais forte: ${esc(weekBest.label)}` : ""}</div></div>
           <div class="chart-box"><canvas id="chPlaceWeek"></canvas></div></section>
       </div>
