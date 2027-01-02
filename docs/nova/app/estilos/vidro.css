@@ -214,8 +214,8 @@ html:not(.fx-soft) .vd-nasce .trilha-dias i{transform-origin:50% 100%;animation:
   .trilha-sum{text-align:left}
 }
 @media(prefers-reduced-motion:reduce){
-  .vd-nasce *,.cena-road.flui::before{animation:none!important}
-  .tab-pill,.ct{transition:none}
+  html:not(.fx-full) .vd-nasce *,html:not(.fx-full) .cena-road.flui::before{animation:none!important}
+  html:not(.fx-full) .tab-pill,html:not(.fx-full) .ct{transition:none}
 }
 @media(prefers-reduced-transparency:reduce){
   .sidebar,.tabbar,.cena-ctl>*,.cn-tip{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
@@ -318,7 +318,7 @@ html.fx-soft .cn-rev{filter:none}
 .det-pista{height:10px;margin:8px 0;border-radius:99px;background:var(--vd-in);box-shadow:inset 0 0 0 1px var(--vd-edge);overflow:hidden}
 .det-pista span{display:block;height:100%;border-radius:99px;background:var(--uby-green)}
 .det-cons p{display:flex;flex-wrap:wrap;gap:2px 14px;margin:0;color:var(--uby-muted);font-size:12.5px}.det-cons .ruim{color:var(--uby-red)}
-html:not(.fx-soft) .det-arte .flow{animation:det-flui 1.6s linear infinite}
+html:not(.fx-lite):not(.fx-soft) .det-arte .flow{animation:det-flui 1.6s linear infinite}
 html:not(.fx-soft) .det-arte .w1{animation:det-onda 5s linear infinite}html:not(.fx-soft) .det-arte .w2{animation:det-onda 8s linear infinite reverse}
 @keyframes det-flui{to{stroke-dashoffset:-32}}
 @keyframes det-onda{to{transform:translateX(40px)}}
@@ -339,20 +339,21 @@ html:not(.fx-soft) .det-arte .w1{animation:det-onda 5s linear infinite}html:not(
   .det-ir{flex-wrap:nowrap;overflow-x:auto;margin-inline:-4px;scrollbar-width:none}.det-ir a{flex:none;min-height:44px}
   .det-cels{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
-@media(prefers-reduced-motion:reduce){.det-arte *{animation:none!important}}
+@media(prefers-reduced-motion:reduce){html:not(.fx-full) .det-arte *{animation:none!important}}
 .det-dois.um .det-cons{grid-template-columns:repeat(auto-fit,minmax(205px,1fr))}
 
 /* ---------- Carregador vivo: ao passar o mouse a unidade sobe, o líquido ondula e o cabo corre ---------- */
 .un{transition:transform .28s cubic-bezier(.2,1.4,.4,1),filter .2s}
 .det-arte:focus-visible{outline:2px solid #00FF85;outline-offset:6px;border-radius:18px}
-@media(hover:hover){
-  .un:hover{transform:translateY(-12px);filter:brightness(1.18)}
-  .ct:hover{transform:none}
-  .ct .un:hover .w1{animation:det-onda 1.8s linear infinite}
-  .ct .un:hover .flow{animation:det-flui .7s linear infinite}
-  .det-arte .un:hover .w1{animation:det-onda 1.8s linear infinite}
-  .det-arte .un:hover .flow{animation:det-flui .6s linear infinite}
-}
+/* .vivo é posto pelo arte.js na unidade sob o mouse: não depende de o navegador dizer que o aparelho "tem mouse" */
+.un.vivo{transform:translateY(-12px);filter:brightness(1.18)}
+.ct:hover{transform:none}
+/* Parado também se mexe (devagar) quando as animações estão ligadas; no modo leve, só sob o mouse. */
+html:not(.fx-lite):not(.fx-soft) .ct .w1{animation:det-onda 4s linear infinite}
+html:not(.fx-lite):not(.fx-soft) .ct .w2{animation:det-onda 7s linear infinite reverse}
+html:not(.fx-lite):not(.fx-soft) .ct .flow{animation:det-flui 1.5s linear infinite}
+html .un.vivo.vivo .w1{animation:det-onda 1.8s linear infinite}
+html .un.vivo.vivo .flow{animation:det-flui .6s linear infinite}
 .un-tip{position:fixed;z-index:90;width:max-content;min-width:200px;max-width:calc(100vw - 16px);padding:12px 16px 14px;border:1px solid rgba(200,225,255,.28);border-radius:18px;color:#F5F7FA;background:#0b1930;box-shadow:inset 0 1px 0 rgba(225,240,255,.3),0 18px 44px -12px rgba(0,0,0,.7);pointer-events:none}
 .un-tip[hidden]{display:none}
 .un-tip header{display:flex;justify-content:space-between;gap:18px;font-size:13px}.un-tip header span,.un-tip p span,.un-tip small{color:#C3D0E0;font-size:12.5px}
@@ -364,7 +365,7 @@ html:not(.fx-soft) .det-arte .w1{animation:det-onda 5s linear infinite}html:not(
 .un-tip li i{height:7px;border-radius:9px;background:rgba(170,205,245,.18);overflow:hidden}.un-tip li i b{display:block;height:100%;border-radius:9px;background:#00FF85;transform-origin:0 50%}
 .un-tip li em{font-style:normal;text-align:right;color:#DCE6F2}.un-tip li strong{text-align:right;font-weight:700}
 html:not(.fx-soft) .un-tip:not(.parado) li b{animation:vd-cresce .45s cubic-bezier(.2,.8,.2,1) backwards}
-@media(prefers-reduced-motion:reduce){.un{transition:none}.un:hover{transform:none}.un-tip li b,.un:hover *{animation:none!important}}
+@media(prefers-reduced-motion:reduce){html:not(.fx-full) .un{transition:none}html:not(.fx-full) .un.vivo{transform:none}html:not(.fx-full) :is(.un-tip li b,.un *){animation:none!important}}
 @media(max-width:420px){.un-tip li{grid-template-columns:minmax(84px,auto) 34px 46px 54px minmax(74px,auto);gap:7px}}
 .det-troca{margin-top:4px;color:#8FE8FF}
 

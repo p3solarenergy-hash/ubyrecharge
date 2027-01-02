@@ -24,10 +24,12 @@
   // Escolha em Ajustes → Animações ("uby-fx-v1"): "full" = ligadas, "lite" = leves, sem escolha = automático.
   const choice = (() => { try { return localStorage.getItem("uby-fx-v1") || ""; } catch (_) { return ""; } })();
   const root = document.documentElement;
+  // Escolha explícita vale mais que o "reduzir movimento" do sistema (o Windows costuma vir com isso ligado em PC simples).
+  if (choice === "full") root.classList.add("fx-full");
   if (choice === "lite" || (softwareRender && choice !== "full")) root.classList.add("fx-lite", "fx-soft"); // fx-soft: nem as animações curtas do visual de vidro
   // Ligadas sem placa de vídeo: as animações rodam; só o fundo vivo e os desfoques ficam de fora (eram eles que travavam).
   else if (softwareRender) root.classList.add("fx-cpu");
-  const reduced = () => choice === "lite" || (choice !== "full" && softwareRender) || (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const reduced = () => choice === "lite" || (choice !== "full" && (softwareRender || !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches));
   const PRESS = ".btn, .seg button, .hub-tabs a, .nav-item, .kpi, .cc-jump button, .mini, .link-btn";
 
   function ping(x, y) {

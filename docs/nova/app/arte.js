@@ -122,11 +122,12 @@ function vida(el, o) {
     tip.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, a.left + a.width / 2 - w / 2))}px`;
     tip.style.top = `${a.top - h - 10 > 8 ? a.top - h - 10 : Math.min(innerHeight - h - 8, a.bottom + 10)}px`;
   };
+  const vivo = i => el.querySelectorAll(".un").forEach(u => u.classList.toggle("vivo", i >= 0 && Number(u.dataset.u) === i));
   const qual = e => { const u = e.target.closest?.(".un"); return u ? Number(u.dataset.u) : -1; };
-  el.addEventListener("pointermove", e => { if (e.pointerType !== "touch") show(qual(e)); });
-  el.addEventListener("pointerleave", e => { if (e.pointerType !== "touch") sai(); });
+  el.addEventListener("pointermove", e => { if (e.pointerType !== "touch") { const i = qual(e); show(i); vivo(i); } });
+  el.addEventListener("pointerleave", e => { if (e.pointerType !== "touch") { sai(); vivo(-1); } });
   el.addEventListener("focus", () => { if (el.matches(":focus-visible")) show(-1); });
-  el.addEventListener("blur", sai);
-  if (o.touch) el.addEventListener("click", e => { const u = qual(e); show(u); });
+  el.addEventListener("blur", () => { sai(); vivo(-1); });
+  if (o.touch) el.addEventListener("click", e => { const u = qual(e); show(u); vivo(u); });
 }
 })();

@@ -32,8 +32,8 @@
     const mName = mk => UBY.state.api?.monthName?.(mk) || mk;
     const expira = s?.expiresAt ? new Date(s.expiresAt) : s?.loginAt ? new Date(new Date(s.loginAt).getTime() + 12 * 3600000) : null;
     const FX = window.UBY_FX || {}, fx = FX.choice || "", calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const fxHint = calm ? "O sistema deste aparelho pede menos movimento, e isso vale mais que a escolha daqui. Para ver as animações, desligue essa opção no sistema."
-      : fx === "lite" ? "Sem animações neste aparelho." : fx === "full" ? (FX.softwareRender ? "Animações ligadas. Este navegador está sem aceleração de vídeo, então só o fundo animado e os desfoques ficam desligados, para não travar. Se pesar, escolha Leves." : "Todas as animações ligadas.")
+    const fxHint = fx === "lite" ? "Sem animações neste aparelho." : fx === "full" ? (FX.softwareRender ? "Animações ligadas. Este navegador está sem aceleração de vídeo, então só o fundo animado e os desfoques ficam desligados, para não travar. Se pesar, escolha Leves." : "Todas as animações ligadas.")
+      : calm ? "No automático, as animações estão reduzidas: o sistema deste aparelho pede menos movimento. Escolha Ligadas para ver mesmo assim."
       : FX.softwareRender ? "No automático, as animações estão reduzidas: este navegador está sem aceleração de vídeo. Escolha Ligadas para ver mesmo assim." : "A plataforma escolhe conforme o aparelho.";
     target.innerHTML = `
       <div class="hero"><div><p class="eyebrow">Ajustes</p><h1>Ajustes deste aparelho</h1>
