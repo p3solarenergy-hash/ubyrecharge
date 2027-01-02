@@ -200,6 +200,8 @@ html:not(.fx-soft) .vd-nasce .trilha-dias i{transform-origin:50% 100%;animation:
   .cena-ctl #dtScope{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,1fr)}
   .cena-ctl .select{min-width:0;width:100%;padding-inline:12px;font-size:14px}.cena-ctl .btn{padding-inline:14px}
   .det .det-ctl{display:block}
+  .cena-ctl .seg:not(#dtScope) button{min-width:30px;padding-inline:8px}.cena-ctl #cenaOrg{padding-inline:11px;font-size:14px}
+  .cena-ctl input.select{padding-inline:10px 8px;letter-spacing:-.02em}.cena-ctl input.select::-webkit-calendar-picker-indicator{margin:0;padding:0}
   .cena-ctl .seg,.cena-ctl .select,.cena-ctl .btn{height:44px;backdrop-filter:none;-webkit-backdrop-filter:none}
   .cena-ctl .seg button{height:36px;min-width:36px}
   .cena-land{height:170px;margin-top:22px}
