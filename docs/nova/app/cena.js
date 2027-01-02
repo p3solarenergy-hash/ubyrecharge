@@ -72,7 +72,7 @@
         ${live ? `<i class="cn-now" style="left:${(o.nowHour / 24 * 100).toFixed(2)}%;--y:${(r.y / H * 100).toFixed(1)}%"></i>` : ""}
         ${rev[peak] > 0 ? `<span class="cn-peak ${peak > 18 ? "esq" : ""}" style="left:${(peakX / 24 * 100).toFixed(2)}%;top:${((BASE - rev[peak] / max * (BASE - TOP)) / H * 100).toFixed(1)}%">pico às ${hh(peak)}</span>` : ""}
         <span class="cn-tip" hidden></span></div>
-      <div class="cena-hours" aria-hidden="true"><span>0h</span><span>6h</span><span>12h</span><span>18h</span><span>24h</span></div>
+      <div class="cena-hours" aria-hidden="true">${[0, 6, 12, 18, 24].map(h => `<span style="left:${h / 24 * 100}%">${h}h</span>`).join("")}</div>
       <div class="cena-road ${o.units.some(u => u.sessions) ? "flui" : ""}"><div class="cena-totens">${byPlace(o.units).map(totem).join("")}</div></div>
       <p class="cena-leg"><span><i class="l1"></i>Faturamento por hora</span>${p ? `<span><i class="l2"></i>Dia anterior</span>` : ""}<span><i class="l4"></i>Nível do carregador: ocupação do dia</span></p>
       <div class="cena-chips">${o.chips}</div></div>`;
